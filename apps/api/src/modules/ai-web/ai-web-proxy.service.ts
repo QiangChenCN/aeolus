@@ -66,12 +66,17 @@ export class AiWebProxyService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn(`DSH 可执行文件不存在：${this.dshBin}（请先 uv sync）`);
       return;
     }
+    // backend 被 kill -9 / 崩溃后，上一代 DSH 子进程会变孤儿继续占 3080，
+    // 导致新 DSH 启动 EADDRINUSE 死循环。启动前主动清理这类残留进程。
+    this.killStaleDsh();
     const venvBin = path.dirname(this.dshBin);
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       // 插件管理器会 spawn `dsh` 子进程；venv/bin 不在 PATH 时会报 spawn dsh ENOENT。
       PATH: `${venvBin}${path.delimiter}${process.env.PATH || ''}`,
       DSH_HOME: this.home,
+      // dsh-our-free-model 免费车道：未装 Bun 时走 legacy Node transport（上游可能仍以指纹/额度拒绝）。
+      OUR_FREE_MODEL_FREE_TRANSPORT: process.env.OUR_FREE_MODEL_FREE_TRANSPORT || 'node',
       // WebUI 内可再配模型；这里预填 API Key 让页面开箱可用（密钥只进子进程环境）。
       DEEPSEEK_API_KEY:
         process.env.DEEPSEEK_API_KEY ||
@@ -117,6 +122,33 @@ export class AiWebProxyService implements OnModuleInit, OnModuleDestroy {
       this.logger.warn(`DSH WebUI 退出（code=${code}, signal=${signal}），5 秒后重启`);
       setTimeout(() => { if (!this.stopped) this.spawn(); }, 5000).unref();
     });
+  }
+
+  /**
+   * 清理上一代 backend 遗留的 DSH web 子进程（Linux /proc 直读，不依赖 lsof/ss）。
+   * 只匹配本服务端口的 DSH runtime 进程，避免误杀用户手动起的其他 DSH 实例。
+   */
+  private killStaleDsh(): void {
+    if (process.platform !== 'linux') return;
+    let pids: string[];
+    try { pids = fs.readdirSync('/proc'); } catch { return; }
+    const portFlag = new RegExp(`--port\\s+${this.port}\\b`);
+    for (const pid of pids) {
+      if (!/^\d+$/.test(pid) || pid === String(process.pid)) continue;
+      let cmd = '';
+      try {
+        cmd = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').replace(/\0/g, ' ');
+      } catch {
+        continue;
+      }
+      if (!cmd.includes('deepseek-harness-sdk-runtime') || !/\bweb\b/.test(cmd) || !portFlag.test(cmd)) continue;
+      try {
+        process.kill(Number(pid), 'SIGKILL');
+        this.logger.warn(`清理残留 DSH 进程 pid=${pid}（占用端口 ${this.port}）`);
+      } catch {
+        /* 进程已退出 */
+      }
+    }
   }
 
   private readSavedApiKey(): string {

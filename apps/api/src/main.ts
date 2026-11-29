@@ -67,6 +67,9 @@ async function bootstrap(): Promise<void> {
   // bodyParser: false —— 必须自己注册：框架默认那对解析器（100kb）会先于下面注册，
   // 大 body 仍然会被它先拒掉，`useBodyParser` 加在默认之后是无效的（顺序即生效顺序）。
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+  // SIGTERM（manage.sh / systemd 重启）时触发 onModuleDestroy，让 DSH 子进程随 backend 一起退出。
+  // 否则 DSH 变孤儿占住 3080，新 backend 拉起的 DSH 反复 EADDRINUSE 启动失败 → 页面一直“重新连接中”。
+  app.enableShutdownHooks();
 
   // trust proxy 只信任回环（Nginx 与后端同机），让 req.secure 能识别 X-Forwarded-Proto，
   // 从而给会话 Cookie 正确加上 Secure 标志；不信任外部伪造的转发头。
@@ -74,6 +77,15 @@ async function bootstrap(): Promise<void> {
   // 再 app.set 已晚（router 已 lazy 创建），因此路径变体改由下面的早期中间件直接拒绝。
   const expressApp = app.getHttpAdapter().getInstance() as express.Express;
   expressApp.set('trust proxy', 'loopback');
+
+  // 官方 DSH WebUI 同域代理：必须在 compression / bodyParser 之前接管 /ai-official/*，
+  // 否则 POST body 被 express.json 消费、响应被 compression 缓冲，DSH 的 RPC 会失败导致前端一直重连。
+  // 会话闸门由中间件自己完成（复用 AuthService.getSession + hasPerm），不走全局 AccessGuard。
+  {
+    const auth = app.get(AuthService);
+    const aiWeb = app.get(AiWebProxyService);
+    app.use(createAiWebProxyMiddleware(auth, aiWeb));
+  }
 
   // 响应压缩：前端 bundle / API JSON 经 gzip 传输，显著降低首屏与刷新的传输体积。
   // 跳过 SSE（text/event-stream）实时日志流，避免缓冲破坏逐块推送。
@@ -142,14 +154,6 @@ async function bootstrap(): Promise<void> {
     if (!isMobile) return next();
     return res.redirect(302, '/m/');
   });
-
-  // 官方 DSH WebUI 同域代理：必须在 bodyParser 与静态资源/SPA 回退之前接管 /ai/*。
-  // 会话闸门由中间件自己完成（复用 AuthService.getSession + hasPerm），不走全局 AccessGuard。
-  {
-    const auth = app.get(AuthService);
-    const aiWeb = app.get(AiWebProxyService);
-    app.use(createAiWebProxyMiddleware(auth, aiWeb));
-  }
 
   // 静态资源托管（替代 @nestjs/serve-static 挂在 `/` 的整站拦截）：
   // serve-static 默认 fallthrough:false，会把 `/api` 的 POST（找不到同名文件）误判成 404，

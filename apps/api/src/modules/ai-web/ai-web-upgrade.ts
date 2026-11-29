@@ -51,6 +51,11 @@ export function handleAiWebUpgrade(
   const headers: http.OutgoingHttpHeaders = { ...req.headers };
   headers.host = `127.0.0.1:${new URL(proxy.upstreamUrl).port}`;
   if (headers.origin) headers.origin = proxy.upstreamUrl;
+  // 代理是纯 TCP pipe，不参与 WS 帧的压缩/解压。若把浏览器的 permessage-deflate 与
+  // accept-encoding 透传，DSH 回 101 时协商扩展，Chrome 收到压缩帧后解析失败 → 秒断重连。
+  // 与 HTTP 代理保持一致：剥离这两个头，让两端走未压缩的裸 WS。
+  delete headers['sec-websocket-extensions'];
+  delete headers['accept-encoding'];
 
   const upstream = http.request({
     hostname: '127.0.0.1',
@@ -60,16 +65,25 @@ export function handleAiWebUpgrade(
     headers,
   });
 
+  // DSH 若拒绝握手（非 101），只监听 upgrade 会让 socket 悬置 → 前端一直“重新连接中”。
+  upstream.on('response', (upstreamRes) => {
+    if (!socket.destroyed) deny(502, `AI WebUI 拒绝连接（${upstreamRes.statusCode}）`);
+  });
+
   upstream.on('upgrade', (upstreamRes, upstreamSocket, upstreamHead) => {
-    let raw =
+    const raw =
       `HTTP/1.1 ${upstreamRes.statusCode} ${upstreamRes.statusMessage || ''}\r\n` +
       Object.entries(upstreamRes.headers)
-        .filter(([k]) => !['connection', 'transfer-encoding'].includes(k.toLowerCase()))
+        // Connection/Upgrade 由下面统一写死；若保留上游的 upgrade 会变成
+        // `Upgrade: websocket, websocket`（重复头），Chrome 判定协议错误直接断开。
+        .filter(([k]) => !['connection', 'upgrade', 'transfer-encoding', 'sec-websocket-extensions'].includes(k.toLowerCase()))
         .map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`)
         .join('\r\n') +
       '\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n';
-    if (upstreamHead.length) raw += upstreamHead.toString('binary');
+    // 头用 UTF-8 写；upstreamHead 是二进制 WS 帧，必须作为 Buffer 原样写出，
+    // 否则 toString('binary') 拼进字符串再按 UTF-8 编码会损坏非 ASCII 字节 → 前端帧校验失败反复重连。
     socket.write(raw);
+    if (upstreamHead.length) socket.write(upstreamHead);
     if (head.length) upstreamSocket.write(head);
     upstreamSocket.pipe(socket);
     socket.pipe(upstreamSocket);

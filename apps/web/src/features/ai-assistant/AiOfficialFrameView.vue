@@ -14,7 +14,12 @@
 import { ref } from 'vue';
 
 const frameEl = ref(null);
-const src = '/ai-official/';
+// 开发环境：Vite 的 proxy 不转发 WS upgrade（页面能开但 WebSocket 一直重连），
+// 让 iframe 直连 NestJS 8787。cookie 是 host-only，5173/8787 共享，会话照常。
+// 生产环境：前端静态资源由 Nest 同域托管，用相对路径即可。
+const src = import.meta.env.DEV
+  ? `${window.location.protocol}//${window.location.hostname}:8787/ai-official/`
+  : '/ai-official/';
 </script>
 
 <style scoped>

@@ -104,15 +104,9 @@ export function createAiWebProxyMiddleware(
       }
     });
 
-    // bodyParser 已消费 body 并放在 req.body；上游写请求（POST /api/...）需要重新序列化。
+    // 代理挂在 bodyParser 之前，原始 body 未被消费：直接 pipe，完整保留 JSON/multipart/二进制。
     if (req.method !== 'GET' && req.method !== 'HEAD') {
-      const body = req.body;
-      const raw = body === undefined ? '' : typeof body === 'string' ? body : JSON.stringify(body);
-      if (raw) {
-        headers['content-length'] = Buffer.byteLength(raw);
-        if (!headers['content-type']) headers['content-type'] = 'application/json';
-      }
-      upstreamReq.end(raw);
+      req.pipe(upstreamReq);
     } else {
       upstreamReq.end();
     }
