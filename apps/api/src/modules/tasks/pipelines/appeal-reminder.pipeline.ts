@@ -130,7 +130,7 @@ export class AppealReminderPipeline implements TaskHandler {
   }> {
     const names = new Set<string>();
     for (const r of rows) {
-      for (const m of this.stationManagers.managersForTeam(r['站点'])) names.add(m);
+      for (const m of this.stationManagers.managersForTeam(r['所属团队'])) names.add(m);
     }
     const { resolved, missing } = await this.dingtalkIds.resolveNamesAuto(names);
     return { ids: resolved.map(([, oid]) => oid), missing: [...missing].sort(), resolved };
@@ -144,7 +144,7 @@ export class AppealReminderPipeline implements TaskHandler {
     const nameToOid = new Map(resolved);
     const out = new Map<string, { name: string; stations: Map<string, Record<string, string>[]> }>();
     for (const r of rows) {
-      for (const m of this.stationManagers.managersForTeam(r['站点'])) {
+      for (const m of this.stationManagers.managersForTeam(r['所属团队'])) {
         const oid = nameToOid.get(m);
         if (!oid) continue;
         let t = out.get(oid);
