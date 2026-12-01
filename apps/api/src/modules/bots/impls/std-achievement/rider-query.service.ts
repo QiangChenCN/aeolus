@@ -28,6 +28,10 @@ export interface RiderQueryResult {
   online_duration_hours?: number | null;
   /** 全天背单时长（小时）；考勤字段缺失/脏值为 null（背单时长未知）。 */
   full_day_carry_hours?: number | null;
+  /** 以下为考勤原始秒值，用于「x小时x分钟x秒」精确展示（小时字段仅保留 2 位，反推会丢精度）。 */
+  valid_duration_sec?: number | null;
+  online_duration_sec?: number | null;
+  full_day_carry_sec?: number | null;
   time_order_volume?: unknown;
   order_err?: string | null;
   att_err?: string | null;
@@ -140,6 +144,19 @@ function fmtDurationOrNull(sec: unknown): number | null {
   return Math.round((Math.max(0, v) / 3600) * 100) / 100;
 }
 
+/** 考勤原始秒值（非负整数）；脏值回 0。 */
+function rawSec(sec: unknown): number {
+  const v = Number(sec);
+  return Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
+}
+
+/** 考勤原始秒值；字段缺失/脏值返回 null（背单时长未知）。 */
+function rawSecOrNull(sec: unknown): number | null {
+  if (sec === null || sec === undefined || sec === '') return null;
+  const v = Number(sec);
+  return Number.isFinite(v) && v >= 0 ? Math.floor(v) : null;
+}
+
 @Injectable()
 export class RiderQueryService {
   private readonly logger = new Logger(RiderQueryService.name);
@@ -234,6 +251,9 @@ export class RiderQueryService {
     let validHours: number | null = null;
     let onlineHours: number | null = null;
     let carryHours: number | null = null;
+    let validSec: number | null = null;
+    let onlineSec: number | null = null;
+    let carrySec: number | null = null;
     let timeOrder: unknown = null;
     let riderName: string | null = null;
     let knightId: string | null = null;
@@ -248,6 +268,9 @@ export class RiderQueryService {
       validHours = fmtDuration(r.fullDayValidOnlineTime);
       onlineHours = fmtDuration(r.fullDayOnlineTime);
       carryHours = fmtDurationOrNull(r.fullDayDeliveryTime);
+      validSec = rawSec(r.fullDayValidOnlineTime);
+      onlineSec = rawSec(r.fullDayOnlineTime);
+      carrySec = rawSecOrNull(r.fullDayDeliveryTime);
       timeOrder = r.timeFinishOrder;
     }
     if (teamId != null) teamName = cfg.teamNames[String(teamId)] ?? String(teamId);
@@ -264,6 +287,9 @@ export class RiderQueryService {
         valid_duration_hours: validHours,
         online_duration_hours: onlineHours,
         full_day_carry_hours: carryHours,
+        valid_duration_sec: validSec,
+        online_duration_sec: onlineSec,
+        full_day_carry_sec: carrySec,
         order_err: orderErr,
         att_err: attErr,
         note,
@@ -287,6 +313,9 @@ export class RiderQueryService {
       valid_duration_hours: validHours,
       online_duration_hours: onlineHours,
       full_day_carry_hours: carryHours,
+      valid_duration_sec: validSec,
+      online_duration_sec: onlineSec,
+      full_day_carry_sec: carrySec,
       time_order_volume: timeOrder,
       order_err: orderErr,
       att_err: attErr,

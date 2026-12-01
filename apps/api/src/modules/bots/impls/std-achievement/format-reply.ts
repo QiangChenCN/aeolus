@@ -65,6 +65,16 @@ export function computeStandard(
   };
 }
 
+/** 秒 ->「x小时x分钟x秒」；缺失/非法返回 —。 */
+export function fmtHMS(sec: number | null | undefined): string {
+  if (sec == null || !Number.isFinite(Number(sec))) return '—';
+  const total = Math.max(0, Math.floor(Number(sec)));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return `${h}小时${m}分钟${s}秒`;
+}
+
 function riderHeader(data: RiderQueryResult): string {
   const name = data.rider_name || data.rider_id || '—';
   const kid = data.knight_id || '—';
@@ -97,9 +107,9 @@ export function formatReply(
     const reassign = fmt(d.reassign);
     const valid = fmt(d.valid);
     const excluded = d.excluded_accept || 0;
-    const online = fmt(data.online_duration_hours);
-    const dur = fmt(data.valid_duration_hours);
-    const carry = fmt(data.full_day_carry_hours);
+    const online = fmtHMS(data.online_duration_sec);
+    const dur = fmtHMS(data.valid_duration_sec);
+    const carry = fmtHMS(data.full_day_carry_sec);
     const carryThreshold = Number(carryMinHours) > 0 ? Number(carryMinHours) : 0;
 
     const excludedLine = excluded > 0 ? `• 非今日接单：${excluded} 单\n` : '';
@@ -116,9 +126,9 @@ export function formatReply(
 
     const durationBlock =
       `⏱ **在线时长**\n` +
-      `• 在线总时长：${online} 小时\n` +
-      `• 有效时长：**${dur} 小时**\n` +
-      `• 全天背单时长：${carry} 小时（门槛 ${carryThreshold > 0 ? carryThreshold : '不考核'}）`;
+      `• 在线总时长：${online}\n` +
+      `• 有效时长：**${dur}**\n` +
+      `• 全天背单时长：${carry}`;
 
     const std = computeStandard(
       d.valid as number,
