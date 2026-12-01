@@ -6,6 +6,7 @@ import { formatReply } from './format-reply';
 import { Standard } from './standards';
 import { RiderQueryService, RiderQueryResult, StdAchievementConfig } from './rider-query.service';
 import { ConfigService as AppConfigService } from '../../../config/config.service';
+import { BotManifestService } from '../../bot-manifest.service';
 
 /** 北京时间当前月份 YYYY-MM（运力达成按「月 × 站」取档位）。 */
 function bjMonth(): string {
@@ -35,8 +36,14 @@ export class StdAchievementBot implements Bot {
     private readonly config: ConfigService,
     private readonly riderQuery: RiderQueryService,
     private readonly appConfig: AppConfigService,
+    private readonly manifest: BotManifestService,
   ) {
     this.cfg = this.loadConfig();
+  }
+
+  /** 实例级全天背单门槛（小时）；0 表示不考核。 */
+  private carryMinHours(): number {
+    return this.manifest.getCarryMinHours(this.botId);
   }
 
   private loadConfig(): StdAchievementConfig {
@@ -116,7 +123,7 @@ export class StdAchievementBot implements Bot {
         if (!levels) return this.unconfiguredReply(data.team_id);
         return {
           kind: 'markdown',
-          content: formatReply(query, data, true, levels),
+          content: formatReply(query, data, true, levels, this.carryMinHours()),
           title: '查询结果',
           state: 'ok',
         };
@@ -174,7 +181,7 @@ export class StdAchievementBot implements Bot {
         if (!levels) return this.unconfiguredReply(data.team_id);
         return {
           kind: 'markdown',
-          content: formatReply(riderId, data, true, levels),
+          content: formatReply(riderId, data, true, levels, this.carryMinHours()),
           title: '查询结果',
           state: 'ok',
         };

@@ -84,7 +84,7 @@ export class BotController {
   @RequirePerm('admin:bot')
   @Post('bot/bots')
   async setBot(
-    @Body() b: { botId?: string; enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean },
+    @Body() b: { botId?: string; enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean; carryMinHours?: number },
   ) {
     if (!b?.botId) return { ok: false, error: 'botId 必填' };
     let needReload = false;
@@ -123,6 +123,11 @@ export class BotController {
     if (typeof b.aiCardTyping === 'boolean') {
       if (!this.manifest.setAiCardTyping(b.botId, b.aiCardTyping)) {
         return { ok: false, error: '打字效果保存失败（botId 不存在）' };
+      }
+    }
+    if (typeof b.carryMinHours === 'number') {
+      if (!this.manifest.setCarryMinHours(b.botId, b.carryMinHours)) {
+        return { ok: false, error: '全天背单门槛保存失败（botId 不存在或数值非法，须 0~24 小时）' };
       }
     }
     const reload = needReload ? await this.gateway.reload() : null;

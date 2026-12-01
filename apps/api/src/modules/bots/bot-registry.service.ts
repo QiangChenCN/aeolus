@@ -134,6 +134,7 @@ export class BotRegistryService {
     credentialsRef?: string;
     queryTimeout?: number;
     aiCardTyping?: boolean;
+    carryMinHours?: number;
   }[] {
     return [...this.all.values()].map((b) => ({
       botId: b.botId,
@@ -143,6 +144,7 @@ export class BotRegistryService {
       credentialsRef: this.manifest.getCredentialsRef(b.botId),
       queryTimeout: this.manifest.getQueryTimeout(b.botId),
       aiCardTyping: this.manifest.getAiCardTyping(b.botId),
+      carryMinHours: this.manifest.getCarryMinHours(b.botId),
     }));
   }
 }

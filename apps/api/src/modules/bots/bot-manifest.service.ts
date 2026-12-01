@@ -6,6 +6,18 @@ import { BOT_MANIFEST, ManifestBot } from './bots.manifest';
 
 /** 查询超时内置安全默认（秒）：仅当某实例未单独设置时使用，非可配置全局默认。 */
 const DEFAULT_QUERY_TIMEOUT = 60;
+/** 全天背单时长门槛内置默认（小时）：0 表示不考核。 */
+const DEFAULT_CARRY_MIN_HOURS = 4;
+
+/** 单个 bot 实例的运行时可写配置。 */
+interface BotOverride {
+  enabled?: boolean;
+  credentialsRef?: string;
+  displayName?: string;
+  queryTimeout?: number;
+  aiCardTyping?: boolean;
+  carryMinHours?: number;
+}
 
 /**
  * bot 清单的运行时覆盖（实例在线启停 + 凭据分组绑定）。
@@ -22,7 +34,7 @@ const DEFAULT_QUERY_TIMEOUT = 60;
 export class BotManifestService {
   private readonly logger = new Logger(BotManifestService.name);
   private readonly file: string;
-  private overrides: Record<string, { enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean }> = {};
+  private overrides: Record<string, BotOverride> = {};
 
   constructor(private readonly nest: NestConfigService) {
     const root = path.resolve(
@@ -32,14 +44,14 @@ export class BotManifestService {
     this.overrides = this.readFile();
   }
 
-  private readFile(): Record<string, { enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean }> {
+  private readFile(): Record<string, BotOverride> {
     try {
       const obj = JSON.parse(fs.readFileSync(this.file, 'utf-8')) || {};
       const raw = (obj.overrides && typeof obj.overrides === 'object' ? obj.overrides : {}) as Record<
         string,
         unknown
       >;
-      const out: Record<string, { enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean }> = {};
+      const out: Record<string, BotOverride> = {};
       for (const [k, v] of Object.entries(raw)) {
         // 兼容旧版 { [botId]: boolean } 写法
         if (typeof v === 'boolean') {
@@ -48,7 +60,7 @@ export class BotManifestService {
         }
         if (v && typeof v === 'object') {
           const o = v as Record<string, unknown>;
-          const entry: { enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean } = {};
+          const entry: BotOverride = {};
           if (typeof o.enabled === 'boolean') entry.enabled = o.enabled;
           // 仅当原文件里确实存在 credentialsRef 才写入该键：这样「覆盖里显式解绑（空串）」
           // 会保留键、读回为空串→回落 undefined（未绑定）；而「覆盖只改过启用态、从没碰过
@@ -57,6 +69,9 @@ export class BotManifestService {
           if (typeof o.displayName === 'string' && o.displayName.trim()) entry.displayName = o.displayName.trim();
           if (typeof o.queryTimeout === 'number') entry.queryTimeout = o.queryTimeout;
           if (typeof o.aiCardTyping === 'boolean') entry.aiCardTyping = o.aiCardTyping;
+          if (typeof o.carryMinHours === 'number' && Number.isFinite(o.carryMinHours)) {
+            entry.carryMinHours = o.carryMinHours;
+          }
           out[k] = entry;
         }
       }
@@ -177,6 +192,28 @@ export class BotManifestService {
     this.overrides[botId] = { ...(this.overrides[botId] || {}), aiCardTyping: enabled };
     this.writeFile();
     this.logger.log('bot %s AI 卡片打字已设为 %s', botId, enabled);
+    return true;
+  }
+
+  /** 全天背单时长门槛（小时）：实例级配置，缺省 4 小时；0 表示不考核。 */
+  getCarryMinHours(botId: string): number {
+    const o = this.overrides[botId];
+    if (o && typeof o.carryMinHours === 'number' && Number.isFinite(o.carryMinHours)) {
+      return Math.max(0, Math.min(24, o.carryMinHours));
+    }
+    return DEFAULT_CARRY_MIN_HOURS;
+  }
+
+  /** 写实例的全天背单门槛并落盘；botId 不存在或数值非法返回 false。 */
+  setCarryMinHours(botId: string, hours: number): boolean {
+    const exists = BOT_MANIFEST.bots.some((x) => x.botId === botId);
+    if (!exists) return false;
+    const v = Number(hours);
+    if (!Number.isFinite(v) || v < 0 || v > 24) return false;
+    const rounded = Math.round(v * 100) / 100;
+    this.overrides[botId] = { ...(this.overrides[botId] || {}), carryMinHours: rounded };
+    this.writeFile();
+    this.logger.log('bot %s 全天背单门槛已设为 %s 小时', botId, rounded);
     return true;
   }
 

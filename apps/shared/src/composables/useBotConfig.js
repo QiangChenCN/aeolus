@@ -149,6 +149,18 @@ export function useBotConfig() {
     } catch (e) { ElMessage.error(e.message || '操作失败'); }
     finally { row._saving = false; await loadStatus(); }
   }
+  /** 实例级全天背单门槛（小时）：0 表示不考核。 */
+  async function setBotCarryHours(row, v) {
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 24) { ElMessage.error('全天背单门槛需在 0~24 小时之间'); return; }
+    row._saving = true;
+    try {
+      const r = await patchBot(row.botId, { carryMinHours: Math.round(n * 100) / 100 });
+      if (!r.ok) ElMessage.error(r.error || '操作失败');
+      else ElMessage.success('已更新全天背单门槛');
+    } catch (e) { ElMessage.error(e.message || '操作失败'); }
+    finally { row._saving = false; await loadStatus(); }
+  }
   /** 实例级 AI 卡片打字效果开关。 */
   async function setBotTyping(row, enabled) {
     row._saving = true;
@@ -250,7 +262,7 @@ export function useBotConfig() {
     bot, savingBot, reloadingBot, status, lastUpdated, creds, credsLoading,
     credDialog, credEditing, savingCred, credForm,
     loadAll, loadStatus, saveBot, doReload,
-    toggleBot, bindBot, renameInstance, setBotTimeout, setBotTyping,
+    toggleBot, bindBot, renameInstance, setBotTimeout, setBotCarryHours, setBotTyping,
     refConnected, connOf, findCred, credExists, credEnabled, credHasSecret, channelMismatch,
     openCredAdd, openCredEdit, saveCred, deleteCred, credToPayload, typeLabel,
     activate, deactivate,

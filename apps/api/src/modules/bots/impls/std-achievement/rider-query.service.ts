@@ -26,6 +26,8 @@ export interface RiderQueryResult {
   } | null;
   valid_duration_hours?: number | null;
   online_duration_hours?: number | null;
+  /** 全天背单时长（小时）；考勤字段缺失/脏值为 null（背单时长未知）。 */
+  full_day_carry_hours?: number | null;
   time_order_volume?: unknown;
   order_err?: string | null;
   att_err?: string | null;
@@ -130,6 +132,14 @@ function fmtDuration(sec: unknown): number {
   }
 }
 
+/** 秒 -> 小时（保留 2 位）；字段缺失/脏值返回 null（背单时长未知，不拿 0 冒充）。 */
+function fmtDurationOrNull(sec: unknown): number | null {
+  if (sec === null || sec === undefined || sec === '') return null;
+  const v = Number(sec);
+  if (!Number.isFinite(v)) return null;
+  return Math.round((Math.max(0, v) / 3600) * 100) / 100;
+}
+
 @Injectable()
 export class RiderQueryService {
   private readonly logger = new Logger(RiderQueryService.name);
@@ -223,6 +233,7 @@ export class RiderQueryService {
 
     let validHours: number | null = null;
     let onlineHours: number | null = null;
+    let carryHours: number | null = null;
     let timeOrder: unknown = null;
     let riderName: string | null = null;
     let knightId: string | null = null;
@@ -236,6 +247,7 @@ export class RiderQueryService {
       teamId = r.teamId ?? null;
       validHours = fmtDuration(r.fullDayValidOnlineTime);
       onlineHours = fmtDuration(r.fullDayOnlineTime);
+      carryHours = fmtDurationOrNull(r.fullDayDeliveryTime);
       timeOrder = r.timeFinishOrder;
     }
     if (teamId != null) teamName = cfg.teamNames[String(teamId)] ?? String(teamId);
@@ -250,6 +262,8 @@ export class RiderQueryService {
         status: 'not_found',
         order_detail: orderDetail,
         valid_duration_hours: validHours,
+        online_duration_hours: onlineHours,
+        full_day_carry_hours: carryHours,
         order_err: orderErr,
         att_err: attErr,
         note,
@@ -272,6 +286,7 @@ export class RiderQueryService {
       order_detail: orderDetail,
       valid_duration_hours: validHours,
       online_duration_hours: onlineHours,
+      full_day_carry_hours: carryHours,
       time_order_volume: timeOrder,
       order_err: orderErr,
       att_err: attErr,

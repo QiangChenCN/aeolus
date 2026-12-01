@@ -6,40 +6,62 @@ export interface StandardResult {
   next: number | null;
   gap_orders: number;
   gap_hours: number;
+  gap_carry: number | null;
   is_max: boolean;
+  /** 背单时长数据缺失（门槛 > 0 时）；不判达成也不判未达成。 */
+  carry_unknown: boolean;
+  /** 背单时长低于门槛；任何等级都不给。 */
+  carry_short: boolean;
 }
 
 /**
- * 根据有效单量 + 有效在线时长，返回该骑手当前达成的运力等级 + 距下一级的差距。
- * 等级 N 的单量阈值与时长阈值同时满足才算达成 N 级（取两者短板）。
+ * 根据有效单量 + 有效在线时长 + 全天背单时长，返回当前运力等级 + 距下一级的差距。
+ * 等级 N 的单量/时长阈值须同时满足；背单时长门槛（carryMinHours，0 表示不考核）为
+ * 所有等级共用的前置条件，缺失记 carry_unknown、不足记 carry_short（等级归零）。
  */
 export function computeStandard(
   orders: number | null | undefined,
   hours: number | null | undefined,
   levels: Standard[],
+  carryHours: number | null | undefined = null,
+  carryMinHours = 0,
 ): StandardResult | null {
   if (orders == null || hours == null) return null;
   if (!levels || !levels.length) return null;
   const o = Number(orders);
   const h = Number(hours);
   if (Number.isNaN(o) || Number.isNaN(h)) return null;
+  const target = Number(carryMinHours) > 0 ? Number(carryMinHours) : 0;
+  const carryUnknown = target > 0 && (carryHours == null || Number.isNaN(Number(carryHours)));
+  const carryShort =
+    target > 0 && !carryUnknown && Number(carryHours) < target;
+  const gapCarry =
+    target > 0 && !carryUnknown
+      ? Math.round(Math.max(0, target - Number(carryHours)) * 100) / 100
+      : null;
   let current = 0;
-  for (const s of levels) {
-    if (o >= s.orders && h >= s.hours) current = s.level;
+  if (!carryUnknown && !carryShort) {
+    for (const s of levels) {
+      if (o >= s.orders && h >= s.hours) current = s.level;
+    }
   }
   const top = levels[levels.length - 1];
   if (current >= top.level) {
-    return { current, next: null, gap_orders: 0, gap_hours: 0, is_max: true };
+    return {
+      current, next: null, gap_orders: 0, gap_hours: 0, gap_carry: gapCarry,
+      is_max: true, carry_unknown: false, carry_short: false,
+    };
   }
   const nxt: Standard = levels[current]; // current=0 → 标准1
-  const lo = current === 0 ? 0 : levels[current - 1].orders;
-  const hi = nxt.orders;
   return {
     current,
     next: nxt.level,
     gap_orders: Math.max(0, nxt.orders - Math.floor(o)),
     gap_hours: Math.round(Math.max(0, nxt.hours - h) * 100) / 100,
+    gap_carry: gapCarry,
     is_max: false,
+    carry_unknown: carryUnknown,
+    carry_short: carryShort,
   };
 }
 
@@ -64,6 +86,7 @@ export function formatReply(
   data: RiderQueryResult,
   withHeader = true,
   levels: Standard[],
+  carryMinHours = 0,
 ): string {
   const status = data.status;
   if (status === 'ok') {
@@ -76,6 +99,8 @@ export function formatReply(
     const excluded = d.excluded_accept || 0;
     const online = fmt(data.online_duration_hours);
     const dur = fmt(data.valid_duration_hours);
+    const carry = fmt(data.full_day_carry_hours);
+    const carryThreshold = Number(carryMinHours) > 0 ? Number(carryMinHours) : 0;
 
     const excludedLine = excluded > 0 ? `• 非今日接单：${excluded} 单\n` : '';
     const separator = '\n\n──────────────\n\n';
@@ -92,12 +117,25 @@ export function formatReply(
     const durationBlock =
       `⏱ **在线时长**\n` +
       `• 在线总时长：${online} 小时\n` +
-      `• 有效时长：**${dur} 小时**`;
+      `• 有效时长：**${dur} 小时**\n` +
+      `• 全天背单时长：${carry} 小时（门槛 ${carryThreshold > 0 ? carryThreshold : '不考核'}）`;
 
-    const std = computeStandard(d.valid as number, data.valid_duration_hours as number, levels);
+    const std = computeStandard(
+      d.valid as number,
+      data.valid_duration_hours as number,
+      levels,
+      data.full_day_carry_hours,
+      carryThreshold,
+    );
     let stdBlock: string;
     if (std == null) {
       stdBlock = '🎯 运力等级：—（数据不全）';
+    } else if (std.carry_unknown) {
+      stdBlock = '🎯 运力等级：—（背单时长未知）';
+    } else if (std.carry_short) {
+      stdBlock =
+        `🎯 **运力等级：未达标（背单时长不足）**\n` +
+        `• 距背单门槛还差：${std.gap_carry} 小时`;
     } else if (std.is_max) {
       stdBlock = `🏆 运力等级：**标准 ${std.current}**（已达最高级）`;
     } else {

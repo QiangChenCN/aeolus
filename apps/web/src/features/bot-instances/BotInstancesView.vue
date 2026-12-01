@@ -13,7 +13,7 @@
           <template #default="{ row }">
             <el-input
               :model-value="row.displayName"
-              size="small"
+              size="default"
               :loading="!!row._saving"
               placeholder="实例展示名"
               @change="(v) => renameInstance(row, v)" />
@@ -24,7 +24,7 @@
           <template #default="{ row }">
             <el-tag
               v-if="row.credentialsRef && findCred(row.credentialsRef)"
-              size="small"
+              size="default"
               :type="findCred(row.credentialsRef).type === 'wecom' ? 'warning' : 'success'">
               {{ typeLabel(findCred(row.credentialsRef).type) }}
             </el-tag>
@@ -45,40 +45,55 @@
               :model-value="row.queryTimeout"
               :min="5"
               :max="600"
-              size="small"
+              size="default"
               controls-position="right"
               :loading="!!row._saving"
               @change="(v) => setBotTimeout(row, v)" />
+          </template>
+        </el-table-column>
+        <el-table-column label="全天背单门槛(h)" width="150">
+          <template #default="{ row }">
+            <el-input-number
+              :model-value="row.carryMinHours"
+              :min="0"
+              :max="24"
+              :step="0.5"
+              :precision="1"
+              size="default"
+              controls-position="right"
+              :loading="!!row._saving"
+              @change="(v) => setBotCarryHours(row, v)" />
           </template>
         </el-table-column>
         <el-table-column label="打字效果" width="100">
           <template #default="{ row }">
             <el-switch
               :model-value="row.aiCardTyping !== false"
+              size="default"
               :loading="!!row._saving"
               @change="(v) => setBotTyping(row, v)" />
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="140">
           <template #default="{ row }">
-            <el-tag v-if="!row.enabled" size="small" type="info">已禁用</el-tag>
-            <el-tag v-else-if="!row.credentialsRef" size="small" type="warning">未绑定凭据</el-tag>
-            <el-tag v-else-if="!credExists(row.credentialsRef)" size="small" type="danger">绑定凭据不存在</el-tag>
-            <el-tag v-else-if="channelMismatch(row)" size="small" type="danger">渠道不匹配</el-tag>
-            <el-tag v-else-if="!credEnabled(row.credentialsRef)" size="small" type="warning">凭据已停用</el-tag>
-            <el-tag v-else-if="!credHasSecret(row.credentialsRef)" size="small" type="danger">凭据缺少 Secret</el-tag>
-            <el-tag v-else-if="refConnected(row.credentialsRef)" size="small" type="success">运行中</el-tag>
-            <el-tag v-else size="small" type="warning">网关未连接</el-tag>
+            <el-tag v-if="!row.enabled" size="default" type="info">已禁用</el-tag>
+            <el-tag v-else-if="!row.credentialsRef" size="default" type="warning">未绑定凭据</el-tag>
+            <el-tag v-else-if="!credExists(row.credentialsRef)" size="default" type="danger">绑定凭据不存在</el-tag>
+            <el-tag v-else-if="channelMismatch(row)" size="default" type="danger">渠道不匹配</el-tag>
+            <el-tag v-else-if="!credEnabled(row.credentialsRef)" size="default" type="warning">凭据已停用</el-tag>
+            <el-tag v-else-if="!credHasSecret(row.credentialsRef)" size="default" type="danger">凭据缺少 Secret</el-tag>
+            <el-tag v-else-if="refConnected(row.credentialsRef)" size="default" type="success">运行中</el-tag>
+            <el-tag v-else size="default" type="warning">网关未连接</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="实例启用" width="100">
           <template #default="{ row }">
-            <el-switch :model-value="row.enabled" :loading="!!row._saving" @change="(v) => toggleBot(row, v)" />
+            <el-switch :model-value="row.enabled" size="default" :loading="!!row._saving" @change="(v) => toggleBot(row, v)" />
           </template>
         </el-table-column>
       </el-table>
       <p class="muted bi-tip">
-        「状态」列为本模块唯一的连接状态视图，「打字效果」为实例级开关（钉钉 AI 卡片逐字动画）。凭据绑定请在「全局配置」完成——那里一屏看全所有实例的绑定关系；未绑定的实例不参与消息收发。
+        「状态」列为本模块唯一的连接状态视图，「打字效果」为实例级开关（钉钉 AI 卡片逐字动画）；「全天背单门槛」用于运力达成评级（单位小时，0 表示不考核，缺省 4）。凭据绑定请在「全局配置」完成——那里一屏看全所有实例的绑定关系；未绑定的实例不参与消息收发。
       </p>
     </section>
   </div>
@@ -89,7 +104,7 @@ import { onMounted, onUnmounted } from 'vue';
 import { useBotConfig } from '@shared/composables/useBotConfig.js';
 
 const {
-  status, loadAll, toggleBot, renameInstance, setBotTimeout, setBotTyping,
+  status, loadAll, toggleBot, renameInstance, setBotTimeout, setBotCarryHours, setBotTyping,
   refConnected, credExists, credEnabled, credHasSecret, channelMismatch, typeLabel, findCred, activate, deactivate,
 } = useBotConfig();
 
