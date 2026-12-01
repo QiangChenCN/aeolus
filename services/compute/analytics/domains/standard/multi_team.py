@@ -201,6 +201,7 @@ def riders_all(teams, start, end, time_code=None, month=None):
         "scheduled_count": sum((r.get("summary") or {}).get("scheduled_count") or 0 for r in per),
         "unscheduled_count": sum((r.get("summary") or {}).get("unscheduled_count") or 0 for r in per),
         "achieved_count": sum((r.get("summary") or {}).get("achieved_count") or 0 for r in per),
+        "carry_unknown_count": sum((r.get("summary") or {}).get("carry_unknown_count") or 0 for r in per),
     }
     s["achieved_rate"] = (round(s["achieved_count"] * 1000 / max(1, s["rider_count"])) / 10
                           if s["rider_count"] else None)
@@ -209,6 +210,8 @@ def riders_all(teams, start, end, time_code=None, month=None):
     dt = {(r.get("summary") or {}).get("day_online_target_min") for r in per}
     s["day_order_target"] = ot.pop() if len(ot) == 1 else None
     s["day_online_target_min"] = dt.pop() if len(dt) == 1 else None
+    ct = {(r.get("summary") or {}).get("day_carry_target_min") for r in per}
+    s["day_carry_target_min"] = ct.pop() if len(ct) == 1 else None
     s["team_count"] = len(per)
     s["missing_teams"] = missing or None
     # 考勤取数时段：取第一个有值的站（一次全量刷新各站同一时段）

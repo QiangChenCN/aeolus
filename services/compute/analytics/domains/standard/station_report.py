@@ -110,7 +110,7 @@ def build_one(team_id, start, end, month, source="cache"):
     # 未设置时由下方标记 config_missing，让前端明确报错提醒。
     _tp, _cp = GS.site_threshold_cap(month, team_id)
     _missing = [n for n, v in (("门槛", _tp), ("封顶", _cp)) if v is None]
-    _cfg_ver = "cache#tp%s_cp%s" % (_tp, _cp)
+    _cfg_ver = "cache#tp%s_cp%s_carry%s" % (_tp, _cp, GS.site_carry_min_hours(month, team_id))
     cached = CACHE.get_result("station_report", team_id, date, month, _cfg_ver)
     if cached is not None:
         return cached
@@ -138,7 +138,9 @@ def build_one(team_id, start, end, month, source="cache"):
         lv = (r.get("grade") or {}).get("level") or 0
         if 0 <= lv <= 5:
             std[lv] += 1
-    achieved_num = sum(1 for r in rd_rows if r.get("achieved"))
+    achieved_num = sum(1 for r in rd_rows if r.get("achieved") is True)
+    # 背单时长未知：不判达成也不判未达成，仍计入达成率分母（user 2026-12-01 口径）。
+    carry_unknown_num = sum(1 for r in rd_rows if r.get("achieved") is None)
 
     # —— 排班目标（9999 全天行）——
     day_rows = AC._day_target_rows(sched)
@@ -163,14 +165,12 @@ def build_one(team_id, start, end, month, source="cache"):
     schedule_rate = _pct(scheduled_num, scale_target)
     attend_rate = _pct(attended, scale_target)
     achieved_rate = _pct(achieved_num, scale_target)
-    # 未达标人数 = (排班 ∪ 未排班但有单) − 已达标
-    #           = 实际出勤骑手数 − 达标人数（不再用规模目标做减法）
-    unachieved_num = len(rd_rows) - achieved_num
-    # 预计可达标 = 骑手维度「预计可达标」预测(std1_forecast，与骑手看板同一口径：已达成/轻松/一般/困难/时长未知/不可达标)
-    #           + 已达标骑手 = 全部实际出勤骑手 − 不可达标骑手（宽口径，含达成困难）
+    # 未达标人数 = (排班 ∪ 未排班但有单) − 已达标 − 背单时长未知
+    unachieved_num = len(rd_rows) - achieved_num - carry_unknown_num
+    # 预计可达标 = 骑手维度预测(std1_forecast)，排除「不可达标」与「背单时长未知」。
     expected_achievable_num = sum(
         1 for r in rd_rows
-        if (r.get("std1_forecast") or "不可达标") != "不可达标"
+        if (r.get("std1_forecast") or "不可达标") not in ("不可达标", RD.CARRY_UNKNOWN_LABEL)
     )
     expected_achievable_rate = _pct(expected_achievable_num, scale_target)
     peak_incentive = _pct(std[2] + std[3] + std[4] + std[5], scale_target)
@@ -205,6 +205,7 @@ def build_one(team_id, start, end, month, source="cache"):
         "achieved_num": achieved_num,
         "achieved_rate": achieved_rate,
         "unachieved_num": _int(unachieved_num),
+        "carry_unknown_num": _int(carry_unknown_num),
         "expected_achievable_num": expected_achievable_num,
         "expected_achievable_rate": expected_achievable_rate,
         "std1": std[1], "std2": std[2], "std3": std[3], "std4": std[4], "std5": std[5],

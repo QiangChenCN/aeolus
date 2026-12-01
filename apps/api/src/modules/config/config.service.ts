@@ -157,8 +157,9 @@ export class ConfigService {
   // ============================================================ 标准达成设置（按月份 × 站点）
   // 数据模型：standard_grade_settings.json =
   //   { schema_version, updated_at, updated_by,
-  //     default: { levels:[5], threshold_pct, cap_pct },   // 仅兜底/新站点填充用，前台已不再提供编辑
-  //     months: { "<YYYY-MM>": { "<team_id>": { levels:[5], threshold_pct, cap_pct } | {use_default:true} } } }
+  //     default: { levels:[5], threshold_pct, cap_pct, carry_min_hours },   // 仅兜底/新站点填充用，前台已不再提供编辑
+  //     months: { "<YYYY-MM>": { "<team_id>": { levels:[5], threshold_pct, cap_pct, carry_min_hours } | {use_default:true} } } }
+  // carry_min_hours：全天背单时长下限（小时），缺省 4，所有等级共用。
   // 「参与考核站点」已移除：某月下【配置了记录的站点】即参与考核（有设置就默认考核）。
   // 某月从未保存过时参与站点为空（前端提示），仅旧单套 schema 会套用旧名单做迁移。
   // 落盘于 services/compute/dashboard/standard/standard_grade_settings.json（计算侧按此路径读取，同源）。
@@ -171,6 +172,8 @@ export class ConfigService {
   ];
   private readonly SG_DEFAULT_THRESHOLD = 80;
   private readonly SG_DEFAULT_CAP = 100;
+  /** 全天背单时长下限（小时）；配置缺失时沿用 4 小时。 */
+  private readonly SG_DEFAULT_CARRY_HOURS = 4;
   /**
    * 旧单套 schema 的参与站点名单（顶层 participating_teams）。旧配置本就不分月份，
    * 迁移时把这份名单套用到【任何尚未单独配置的月份】，避免旧数据丢失；新写入一律走 months。
@@ -212,7 +215,14 @@ export class ConfigService {
     if (isNaN(f) || f < 0) throw new Error('封顶值不能为负数');
     return f;
   }
-  private sgTemplate(d: any): { levels: any[]; threshold_pct: number | null; cap_pct: number | null } {
+  /** 全天背单时长下限（小时）：空 → 默认 4；超范围按边界钳制。 */
+  private sgNormCarry(v: unknown): number {
+    if (v === null || v === undefined || v === '') return this.SG_DEFAULT_CARRY_HOURS;
+    const f = parseFloat(String(v));
+    if (!Number.isFinite(f)) return this.SG_DEFAULT_CARRY_HOURS;
+    return Math.max(0, Math.min(24, Math.round(f * 100) / 100));
+  }
+  private sgTemplate(d: any): { levels: any[]; threshold_pct: number | null; cap_pct: number | null; carry_min_hours: number } {
     // 优先用新 schema 的 default 模板；兼容旧单套 schema（levels/threshold/cap 在顶层）；
     // 都没有 → 回落代码内置默认。
     const tmpl = d && d.default;
@@ -222,6 +232,7 @@ export class ConfigService {
         levels: this.sgNormLevels(tmpl),
         threshold_pct: this.sgNormThreshold(tmpl.threshold_pct),
         cap_pct: this.sgNormCap(tmpl.cap_pct),
+        carry_min_hours: this.sgNormCarry(tmpl.carry_min_hours),
       };
     }
     if (d && (Array.isArray(d.levels) || d.threshold_pct != null || d.cap_pct != null)) {
@@ -229,12 +240,14 @@ export class ConfigService {
         levels: this.sgNormLevels(d),
         threshold_pct: this.sgNormThreshold(d.threshold_pct),
         cap_pct: this.sgNormCap(d.cap_pct),
+        carry_min_hours: this.sgNormCarry(d.carry_min_hours),
       };
     }
     return {
       levels: this.SG_DEFAULT_LEVELS.map((l) => ({ ...l })),
       threshold_pct: this.SG_DEFAULT_THRESHOLD,
       cap_pct: this.SG_DEFAULT_CAP,
+      carry_min_hours: this.SG_DEFAULT_CARRY_HOURS,
     };
   }
   private sgNormSite(cfg: any, dflt: any): any {
@@ -243,6 +256,7 @@ export class ConfigService {
         levels: dflt.levels.map((l: any) => ({ ...l })),
         threshold_pct: dflt.threshold_pct,
         cap_pct: dflt.cap_pct,
+        carry_min_hours: dflt.carry_min_hours,
         use_default: true,
       };
     }
@@ -251,6 +265,7 @@ export class ConfigService {
       levels: this.sgNormLevels(c),
       threshold_pct: this.sgNormThreshold(c.threshold_pct),
       cap_pct: this.sgNormCap(c.cap_pct),
+      carry_min_hours: this.sgNormCarry(c.carry_min_hours ?? dflt.carry_min_hours),
       use_default: false,
     };
   }
@@ -343,7 +358,7 @@ export class ConfigService {
       }
     } else {
       for (const tid of empty ? [] : this.sgLegacyTeams(raw)) {
-        teams[tid] = { levels: dflt.levels.map((l) => ({ ...l })), threshold_pct: dflt.threshold_pct, cap_pct: dflt.cap_pct, use_default: true };
+        teams[tid] = { levels: dflt.levels.map((l) => ({ ...l })), threshold_pct: dflt.threshold_pct, cap_pct: dflt.cap_pct, carry_min_hours: dflt.carry_min_hours, use_default: true };
       }
     }
     return {
@@ -382,6 +397,7 @@ export class ConfigService {
         levels: this.sgNormLevels(body.default),
         threshold_pct: this.sgNormThreshold(body.default.threshold_pct),
         cap_pct: this.sgNormCap(body.default.cap_pct),
+        carry_min_hours: this.sgNormCarry(body.default.carry_min_hours),
       };
     }
     // 必填：某月站点设置（全量覆盖该月）。
@@ -401,6 +417,7 @@ export class ConfigService {
             levels: this.sgNormLevels(c || {}),
             threshold_pct: this.sgNormThreshold(c && c.threshold_pct),
             cap_pct: this.sgNormCap(c && c.cap_pct),
+            carry_min_hours: this.sgNormCarry(c && c.carry_min_hours),
           };
         }
       }

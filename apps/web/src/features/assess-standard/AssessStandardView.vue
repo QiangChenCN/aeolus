@@ -85,6 +85,17 @@
             </div>
           </template>
         </el-table-column>
+        <el-table-column label="背单时长(h)" min-width="130" align="center">
+          <template #default="{ row }">
+            <div class="asv-pct">
+              <el-input-number
+                v-model="row.cfg.carryHours" :min="0" :max="24" :step="0.5" :precision="1"
+                :controls="false" placeholder="4"
+              />
+              <span class="asv-unit">h</span>
+            </div>
+          </template>
+        </el-table-column>
         <el-table-column label="操作" min-width="76" align="center">
           <template #default="{ row }">
             <el-button link type="danger" @click="onRemoveTeam(row.tid)">移除</el-button>
@@ -112,6 +123,7 @@ const FILL_LEVELS = [
 ];
 const FILL_THRESHOLD = 80;
 const FILL_CAP = 100;
+const FILL_CARRY_HOURS = 4;
 
 const allTeams = ref([]);
 const month = ref(currentMonth());
@@ -152,6 +164,7 @@ function newSite() {
     levels: FILL_LEVELS.map((l) => ({ ...l })),
     thresholdPct: FILL_THRESHOLD,
     capPct: FILL_CAP,
+    carryHours: FILL_CARRY_HOURS,
   };
 }
 
@@ -183,6 +196,7 @@ async function load() {
         })),
         thresholdPct: cfg.threshold_pct != null ? Number(cfg.threshold_pct) : null,
         capPct: cfg.cap_pct != null ? Number(cfg.cap_pct) : null,
+        carryHours: cfg.carry_min_hours != null ? Number(cfg.carry_min_hours) : FILL_CARRY_HOURS,
       };
     }
     teams.value = nt;
@@ -206,6 +220,13 @@ function _pct(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+/** 背单时长：清空/非法 → 默认 4 小时（与后端 sgNormCarry 一致）。 */
+function _carry(v) {
+  if (v === '' || v === null || v === undefined) return FILL_CARRY_HOURS;
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.max(0, Math.min(24, n)) : FILL_CARRY_HOURS;
+}
+
 async function save() {
   saving.value = true;
   savedInfo.value = false;
@@ -216,6 +237,7 @@ async function save() {
         levels: _levels(cfg.levels),
         threshold_pct: _pct(cfg.thresholdPct),
         cap_pct: _pct(cfg.capPct),
+        carry_min_hours: _carry(cfg.carryHours),
       };
     }
     const res = await saveStandardGradeGlobal(body);

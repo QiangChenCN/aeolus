@@ -8,11 +8,11 @@ Python 计算侧按此路径读取，与看板、机器人同源）：
   {
     "schema_version": 2,
     "updated_at": "...", "updated_by": "...",
-    "default": { "levels":[5 档], "threshold_pct": 80, "cap_pct": 100 },   # 默认档位模板
+    "default": { "levels":[5 档], "threshold_pct": 80, "cap_pct": 100, "carry_min_hours": 4 },   # 默认档位模板
     "months": {
       "<YYYY-MM>": {
-        "<team_id>": { "levels":[5 档], "threshold_pct":.., "cap_pct":.. }   # 独立配置
-                   | { "use_default": true }                                # 沿用默认模板
+        "<team_id>": { "levels":[5 档], "threshold_pct":.., "cap_pct":.., "carry_min_hours":.. }   # 独立配置
+                   | { "use_default": true }                                                     # 沿用默认模板
       }
     }
   }
@@ -28,6 +28,7 @@ Python 计算侧按此路径读取，与看板、机器人同源）：
   site_settings(month, team)       → 某 (月,站) 配置，回落默认模板
   site_levels(month, team)         → 6 档 level（level0=未定级 + 标准1..5），喂 rider_dimension / assessment_overview
   site_threshold_cap(month, team)  → (门槛%, 封顶%)；任一为 None 表示未设置
+  site_carry_min_hours(month, team) → 全天背单时长下限（小时）；缺省 4
 """
 
 from analytics.core.paths import ROOT, PY_HOME, _ROOT, dirs# noqa: E402,F401 <<<
@@ -50,6 +51,8 @@ DEFAULT_LEVELS = [
 ]
 DEFAULT_THRESHOLD = 80.0
 DEFAULT_CAP = 100.0
+# 全天背单时长下限（小时）：配置未写该字段时沿用 4 小时。
+DEFAULT_CARRY_HOURS = 4.0
 
 
 def _bj_now():
@@ -102,28 +105,46 @@ def _norm_pct(v, cap=None):
     return f
 
 
+def _norm_carry(v):
+    """全天背单时长下限（小时）：空/脏值 → 默认 4，超范围钳制 0~24。"""
+    if v is None or v == "":
+        return DEFAULT_CARRY_HOURS
+    try:
+        f = float(v)
+    except (ValueError, TypeError):
+        return DEFAULT_CARRY_HOURS
+    if not 0 <= f <= 24:
+        f = max(0.0, min(24.0, f))
+    return round(f, 2)
+
+
 def _template(d):
     """解析默认档位模板：优先 default 键；兼容旧单套 schema（顶层 levels/threshold/cap）；否则内置默认。"""
     d = d or {}
     tmpl = d.get("default")
     if isinstance(tmpl, dict) and (
-        isinstance(tmpl.get("levels"), list) or tmpl.get("threshold_pct") is not None or tmpl.get("cap_pct") is not None
+        isinstance(tmpl.get("levels"), list) or tmpl.get("threshold_pct") is not None
+        or tmpl.get("cap_pct") is not None or tmpl.get("carry_min_hours") is not None
     ):
         return {
             "levels": _norm_levels(tmpl.get("levels")),
             "threshold_pct": _norm_pct(tmpl.get("threshold_pct"), 100),
             "cap_pct": _norm_pct(tmpl.get("cap_pct")),
+            "carry_min_hours": _norm_carry(tmpl.get("carry_min_hours")),
         }
-    if isinstance(d.get("levels"), list) or d.get("threshold_pct") is not None or d.get("cap_pct") is not None:
+    if (isinstance(d.get("levels"), list) or d.get("threshold_pct") is not None
+            or d.get("cap_pct") is not None or d.get("carry_min_hours") is not None):
         return {
             "levels": _norm_levels(d.get("levels")),
             "threshold_pct": _norm_pct(d.get("threshold_pct"), 100),
             "cap_pct": _norm_pct(d.get("cap_pct")),
+            "carry_min_hours": _norm_carry(d.get("carry_min_hours")),
         }
     return {
         "levels": _norm_levels(DEFAULT_LEVELS),
         "threshold_pct": DEFAULT_THRESHOLD,
         "cap_pct": DEFAULT_CAP,
+        "carry_min_hours": DEFAULT_CARRY_HOURS,
     }
 
 
@@ -133,6 +154,7 @@ def _norm_site(cfg, dflt):
             "levels": [dict(lv) for lv in dflt["levels"]],
             "threshold_pct": dflt["threshold_pct"],
             "cap_pct": dflt["cap_pct"],
+            "carry_min_hours": dflt["carry_min_hours"],
             "use_default": True,
         }
     cfg = cfg or {}
@@ -140,6 +162,7 @@ def _norm_site(cfg, dflt):
         "levels": _norm_levels(cfg.get("levels")),
         "threshold_pct": _norm_pct(cfg.get("threshold_pct"), 100),
         "cap_pct": _norm_pct(cfg.get("cap_pct")),
+        "carry_min_hours": _norm_carry(cfg.get("carry_min_hours")),
         "use_default": False,
     }
 
@@ -181,6 +204,7 @@ def grade_settings(month=None):
                 "levels": [dict(lv) for lv in dflt["levels"]],
                 "threshold_pct": dflt["threshold_pct"],
                 "cap_pct": dflt["cap_pct"],
+                "carry_min_hours": dflt["carry_min_hours"],
                 "use_default": True,
             }
     return {
@@ -209,6 +233,7 @@ def site_settings(month, team):
             "levels": [dict(lv) for lv in d["levels"]],
             "threshold_pct": d["threshold_pct"],
             "cap_pct": d["cap_pct"],
+            "carry_min_hours": d["carry_min_hours"],
             "use_default": True,
         }
     return t
@@ -232,6 +257,12 @@ def site_threshold_cap(month, team):
     """某 (月,站) 门槛/封顶百分比（小数）；任一为 None 表示未设置。"""
     t = site_settings(month, team)
     return t["threshold_pct"], t["cap_pct"]
+
+
+def site_carry_min_hours(month, team):
+    """某 (月,站) 全天背单时长下限（小时）；配置缺失时按 DEFAULT_CARRY_HOURS=4。"""
+    t = site_settings(month, team)
+    return _norm_carry(t.get("carry_min_hours"))
 
 
 if __name__ == "__main__":

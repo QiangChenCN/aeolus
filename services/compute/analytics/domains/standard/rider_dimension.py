@@ -3,12 +3,14 @@
 """标准达成看板 —— 骑手维度计算逻辑。
 
 把「实时考勤(骑手级) / 运单明细(有效单量) / 等级标准(全天阈值)」三源关联到
-骑手粒度，算出每个骑手的 12 项指标，供 /api/standard/riders 渲染。
+骑手粒度，算出每个骑手的指标，供 /api/standard/riders 渲染。
 
 与 achievement.py（站点×日期 全天维度）互补：本模块把同一批数据下钻到「骑手」。
 
 **全天口径（2026-09-09 起）**：标准达成一律按整天统计，不再逐时段判定。
   · 有效单量 / 有效在线时长 都取**全天**值（不再取时段切片）
+  · 全天背单时长（fullDayDeliveryTime，秒）也纳入达成：须 ≥「标准达成设置」
+    中该 (月,站) 的 carry_min_hours（默认 4 小时），三条件同时满足才算达成。
   · 达成门槛取等级标准的「标准1」全天阈值（考勤接口没有全天目标字段，
     只有 timeFinishOrderTarget 这类时段目标，全天口径下不可用）
   · 时段码 time_code 仍会传给考勤接口（该接口必须传才返回数据），
@@ -20,7 +22,9 @@
   3  team_id / team_name   所属站点
   4  valid_orders          全天有效单量（接单时间归属当天 + 配送完成 + 剔除逆向单/改派单）
   5  valid_online_min      全天有效在线时长（分钟，fullDayValidOnlineTime）
-  6  achieved              达成标准（全天：有效单量≥标准1 且 有效在线时长≥标准1）
+  5b full_day_carry_min    全天背单时长（分钟，fullDayDeliveryTime）
+  6  achieved              达成标准（全天：有效单量≥标准1 且 有效在线时长≥标准1 且 背单时长≥配置阈值）
+                           背单时长缺失时为 None（背单时长未知，不判达成也不判未达成）
   7  next_level_order_gap  距离下一等级单量差值（升一级还差多少有效单量）
   8  prev_level_duration_gap 距离上一等级有效时长差值（升一级还差多少有效在线分钟）
   9  online_status         在线状态
@@ -55,6 +59,16 @@ from analytics.core.teams_config import TEAM_NAMES  # 站点名唯一兜底源�
 # 全天达成门槛取自等级标准的第几档（levels[0]=未定级，levels[1]=标准1）。
 # 业务上「达成」= 至少达到最低一档标准，因此默认取 1（标准1）；要调高门槛改这里即可。
 ACHIEVE_LEVEL_INDEX = 1
+
+# 全天背单时长：实时考勤原始字段 fullDayDeliveryTime（秒）。
+# 已用「实时出勤数据.xlsx」的「全天背单时长」列对账：各时段 timeDeliveryTime 之和 = 全天值。
+CARRY_FIELD = "fullDayDeliveryTime"
+CARRY_UNKNOWN_LABEL = "背单时长未知"
+
+
+def _cfg_ver(month, team_id):
+    """配置指纹：背单时长门槛变更后旧结果缓存不再命中（不依赖跨进程失效回调）。"""
+    return "carry%s" % GS.site_carry_min_hours(month, team_id)
 
 # 时段窗口（北京分钟数）：与 jobs/attendance/attendance.py TIME_SLOTS 对齐。
 # 仅用于「考勤接口取数」——该接口必须传 time_code 才返回数据。
@@ -134,6 +148,17 @@ def _to_min(sec):
     except (ValueError, TypeError):
         sec = 0.0
     return sec / 60.0
+
+
+def _carry_minutes(r):
+    """全天背单时长（分钟）。考勤快照缺字段/脏值 → None（背单时长未知，不拿 0 冒充）。"""
+    v = r.get(CARRY_FIELD) if isinstance(r, dict) else None
+    if v is None or v == "":
+        return None
+    try:
+        return max(0.0, float(v) / 60.0)
+    except (ValueError, TypeError):
+        return None
 
 
 def _ms_to_bj(ms):
@@ -386,16 +411,27 @@ def riders_with_completed_orders_today(orders, team_id, today_ymd):
 
 
 # ===================== 等级判定 =====================
-def _grade(full_valid_orders, full_valid_min, levels):
-    """按全天有效单量 + 全天有效在线分钟，定位当前等级与升一级的缺口。
+def _grade(full_valid_orders, full_valid_min, levels, carry_min=None, carry_target_min=0.0):
+    """按全天有效单量 + 全天有效在线分钟 + 全天背单时长，定位当前等级与升一级的缺口。
     levels 由 grade_standards.site_levels(month, team) 提供（按月份 × 站点）；约定
       levels[0] = 未定级，levels[1..5] = 标准1..5（按老板截图口径）。
     full_valid_min 传 None 表示「全天有效在线时长未知（典型：未排班骑手，
     考勤接口未返回）」—— 此时按时长轴无法定位，按未排班处理返回未定级，
     且 next_duration_gap=None（避免对运营产生"还差 360 分钟"等误导）。
+    carry_gap：距全天背单时长统一门槛的分钟差；背单时长未知 → None。
     """
+    # 背单时长是单站单月一个门槛，所有等级共用；缺失或不足 → 任何等级都不给。
+    carry_ok = (carry_target_min <= 0) or (
+        carry_min is not None and carry_min >= carry_target_min)
+    # 全天背单时长差异：距统一门槛还差多少分钟；未知 → None（前端显示「—」）。
+    if carry_target_min <= 0:
+        carry_gap = 0.0
+    elif carry_min is None:
+        carry_gap = None
+    else:
+        carry_gap = max(0.0, carry_target_min - carry_min)
     cur = levels[0]
-    if full_valid_min is not None:
+    if full_valid_min is not None and carry_ok:
         for g in levels:
             if full_valid_orders >= g["min_valid_orders"] and full_valid_min >= g["min_valid_minutes"]:
                 cur = g
@@ -416,6 +452,7 @@ def _grade(full_valid_orders, full_valid_min, levels):
         "next_level": nxt["name"] if nxt else None,
         "next_order_gap": order_gap,
         "next_duration_gap": dur_gap,
+        "carry_gap": carry_gap,
     }
 
 
@@ -444,11 +481,14 @@ _AHEAD_COMFORT = 0.15           # 单量进度领先时间进度 ≥15% 视为�
 _CATCHUP_MAX_PACE_FACTOR = 1.5  # 落后时，假定剩余时间最多可按正常节奏的 1.5 倍冲单来追
 
 
-def _predict_std1(valid_orders, valid_online_min, target_orders, target_minutes, remaining_min, recent_pace=None):
+def _predict_std1(valid_orders, valid_online_min, target_orders, target_minutes, remaining_min,
+                  recent_pace=None, carry_min=None, carry_target_min=0.0):
     """预测骑手在当天能否达成『标准一』，并给出难度档（时间进度对照口径）。
 
-    返回 (label, level)：level 4 已达成 | 3 轻松 | 2 一般 | 1 困难 | 0 时长未知 | -1 不可达标。
-    口径：标准一 = 全天有效单量 ≥ target_orders 且 全天有效在线 ≥ target_minutes。
+    返回 (label, level)：level 4 已达成 | 3 轻松 | 2 一般 | 1 困难 | 0 时长未知
+    | -1 不可达标 | -2 背单时长未知。
+    口径：标准一 = 全天有效单量 ≥ target_orders 且 全天有效在线 ≥ target_minutes
+    且 全天背单时长 ≥ carry_target_min（配置阈值，0 表示不考核）。
     remaining_min 由调用方按「查询日 24:00(北京时间) − now」计算（历史日 → 0）。
 
     判定（时间进度对照，单调、稳健，不受近窗节奏噪声影响）：
@@ -472,14 +512,17 @@ def _predict_std1(valid_orders, valid_online_min, target_orders, target_minutes,
     tgt_m = target_minutes or 0
     need_o = max(0, tgt_o - done)
     need_m = 0 if cur is None else max(0, tgt_m - cur)
-    if need_o == 0 and need_m == 0:
+    if carry_target_min > 0 and carry_min is None:
+        return (CARRY_UNKNOWN_LABEL, -2)
+    need_c = max(0.0, carry_target_min - carry_min) if carry_target_min > 0 else 0.0
+    if need_o == 0 and need_m == 0 and need_c == 0:
         return ("已达成", 4)
     if cur is None:
         return ("时长未知", 0)
     R = remaining_min
     # 前置条件：只要时长能达标（need_m <= R，剩余时间够补足在线时长），
     # 绝不判不可达标——不可达标仅保留给"时长物理不可达"。
-    if need_m > R:
+    if need_m > R or need_c > R:
         return ("不可达标", -1)
     # 时间进度 vs 单量进度
     elapsed = max(0.0, min(_FULL_DAY_MIN, _FULL_DAY_MIN - R))  # 已过分钟（钳到 [0,1440]）
@@ -495,8 +538,8 @@ def _predict_std1(valid_orders, valid_online_min, target_orders, target_minutes,
         s = -margin
         tolerable = (_CATCHUP_MAX_PACE_FACTOR - 1.0) * (R / _FULL_DAY_MIN)
         label, level = ("一般", 2) if s <= tolerable else ("困难", 1)
-    # 时长仍未达标不报轻松：仍有上线补足风险，封顶一般
-    if need_m > 0 and level == 3:
+    # 时长仍未达标不报轻松：仍有上线补足风险，封顶一般（背单时长同理）
+    if (need_m > 0 or need_c > 0) and level == 3:
         label, level = ("一般", 2)
     return (label, level)
 
@@ -555,6 +598,8 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
         day_online_target_min = base_level["min_valid_minutes"]
     else:
         day_order_target, day_online_target_min = 0, 0.0
+    # 全天背单时长门槛：按 (月,站) 配置，默认 4 小时；配置 0 表示不考核。
+    day_carry_target_min = GS.site_carry_min_hours(month, team_id) * 60.0
 
     # —— 骑手集合 = 今日排班(考勤快照 status==2) ∪ 今日未排班但有完成单的骑手 ——
     # 考勤快照返回整个站点骑手（含休息 status==1 / 其他状态），只有 status==2 才是"今日排班"。
@@ -603,6 +648,7 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
                 "fullDayFinishOrder": src.get("fullDayFinishOrder"),
                 "fullDayOnlineTime": src.get("fullDayOnlineTime", 0),
                 "fullDayValidOnlineTime": src.get("fullDayValidOnlineTime", 0),
+                CARRY_FIELD: src.get(CARRY_FIELD),
                 "timeFinishOrderTarget": src.get("timeFinishOrderTarget", 0),
                 "timeOnlineTimeTarget": src.get("timeOnlineTimeTarget", 0),
                 "_unscheduled": True,
@@ -642,29 +688,44 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
         full_day_orders = allday_all.get(str(rid), 0)       # 4b 全天单量（含非有效，归属当天+去重）
         valid_online_min = full_day_valid_min              # 5 全天有效在线时长（分钟）
 
-        # 6) 达成标准（全天口径）：全天有效单量 ≥ 标准1单量 且 全天有效在线 ≥ 标准1时长。
-        #    2026-09-09 老板确认：未排班骑手**不特殊**，与排班骑手同一套判定标准
-        #    （考勤快照里他们同样带真实单量 / 时长），不再因"无排班目标"记 None。
-        #    目标为 0 视为该轴无需考核；时长缺失(None)时不拿缺失当达成。
+        # 5b) 全天背单时长（分钟）：fullDayDeliveryTime（秒）；缺失 → None（未知，不拿 0 冒充）
+        full_day_carry_min = _carry_minutes(r)
+
+        # 6) 达成标准（全天口径）：全天有效单量 ≥ 标准1单量 且 全天有效在线 ≥ 标准1时长
+        #    且 全天背单时长 ≥ (月,站) 配置阈值。目标为 0 视为该轴无需考核。
+        #    背单时长缺失 → achieved=None（背单时长未知，不判达成也不判未达成）；
+        #    其它时长缺失仍按未达成处理，不拿缺失当达成。
         order_ok = (day_order_target == 0) or (valid_orders >= day_order_target)
         dur_ok = (day_online_target_min == 0) or (
             valid_online_min is not None and valid_online_min >= day_online_target_min)
-        achieved = bool(order_ok and dur_ok)
-        achieved_label = "达成" if achieved else "未达成"
-        # 达成标准（档位名）：命中最高档即显示「标准N」；未命中标准1 时，
-        # 未排班且时长未知记「时长未知」，其余记「未达标」。
-        g = _grade(valid_orders, full_day_valid_min, levels)
-        achieved_standard = (g["name"] if g["level"] > 0
-                            else ("时长未知" if (unscheduled and full_day_valid_min is None)
-                                  else "未达标"))
+        carry_unknown = (day_carry_target_min > 0 and full_day_carry_min is None)
+        carry_ok = (day_carry_target_min <= 0) or (
+            full_day_carry_min is not None and full_day_carry_min >= day_carry_target_min)
+        if carry_unknown:
+            achieved = None
+            achieved_label = CARRY_UNKNOWN_LABEL
+        else:
+            achieved = bool(order_ok and dur_ok and carry_ok)
+            achieved_label = "达成" if achieved else "未达成"
+        # 达成标准（档位名）：命中最高档即显示「标准N」；背单时长缺失显示「背单时长未知」，
+        # 其余未命中标准1 时按原口径记「时长未知」（仅未排班在线时长缺失）/「未达标」。
+        g = _grade(valid_orders, full_day_valid_min, levels,
+                   carry_min=full_day_carry_min, carry_target_min=day_carry_target_min)
+        if carry_unknown:
+            achieved_standard = CARRY_UNKNOWN_LABEL
+        else:
+            achieved_standard = (g["name"] if g["level"] > 0
+                                else ("时长未知" if (unscheduled and full_day_valid_min is None)
+                                      else "未达标"))
         # 10) 预计达成预测：统一使用下方 std1_forecast（与站点"预计达成"同一口径），不再计算 est_achievable。
-        # 10b) 标准一达成预测（按当天剩余时间外推；难度 已达成/轻松/一般/困难/时长未知/不可达标）
+        # 10b) 标准一达成预测（按当天剩余时间外推；难度 已达成/轻松/一般/困难/时长未知/背单时长未知/不可达标）
         #      recent_pace：近窗有效单 / 窗口分钟，作为前瞻节奏；样本不足(RECENT_MIN_COUNT)则传 None 回退累计。
         _recent_o = recent_orders_by_rider.get(str(rid), 0)
         _recent_pace = (_recent_o / RECENT_WINDOW_MIN) if _recent_o >= RECENT_MIN_COUNT else None
         fc_label, fc_level = _predict_std1(
             valid_orders, valid_online_min, day_order_target, day_online_target_min,
-            remaining_min, recent_pace=_recent_pace)
+            remaining_min, recent_pace=_recent_pace,
+            carry_min=full_day_carry_min, carry_target_min=day_carry_target_min)
 
         # 等级 + 7/8 缺口（_grade 自身会处理 valid_min=None 的情况）
         rows.append({
@@ -677,21 +738,26 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
             "valid_orders": valid_orders,                       # 4 全天有效单量
             "valid_online_min": (None if valid_online_min is None
                                   else round(valid_online_min, 1)),  # 5 全天有效在线时长
-            "achieved": achieved,                               # 6 达成标准（全天口径）
+            "full_day_carry_min": (None if full_day_carry_min is None
+                                   else round(full_day_carry_min, 1)),  # 5b 全天背单时长
+            "carry_min_target": round(day_carry_target_min, 1),  # 背单时长门槛（分钟）
+            "achieved": achieved,                               # 6 达成标准（None=背单时长未知）
             "achieved_label": achieved_label,
-            "achieved_standard": achieved_standard,             # 6b 达成标准档位名（标准1..5 / 未达标 / 时长未知）
+            "achieved_standard": achieved_standard,             # 6b 档位名（标准1..5 / 未达标 / 时长未知 / 背单时长未知）
             "next_level_order_gap": g["next_order_gap"],        # 7 距下一等级单量差值
             # 8 距上一等级有效时长差值（浮点，保留 1 位，避免前端出现 2.5500000000000114）
             "prev_level_duration_gap": (round(g["next_duration_gap"], 1)
                                         if g["next_duration_gap"] is not None else None),
+            "carry_gap_min": (round(g["carry_gap"], 1)
+                              if g["carry_gap"] is not None else None),  # 距全天背单时长门槛差值
             "online_status": _status_label(ws),  # 9 在线状态（真实上下线：在线/小休/下线；不再把未排班骑手覆盖为"未排班"，"排班/未排班有单"由 rider_set 与骑手姓名圆点区分）
             "online_status_code": ws,
             "delivering_orders": _norm_int(r.get("deliveryOrder")),  # 配送中单量（引用实时考勤 deliveryOrder，与考勤看板同源）
             "non_today_orders": non_today_by_rider.get(str(rid), 0),  # 非今日订单（接单时间不在查询日）
             "reverse_orders": reverse_by_rider.get(str(rid), 0),      # 逆向单（是否逆向单=是）
             "reassign_orders": reassign_by_rider.get(str(rid), 0),    # 改派单（是否发生改派=是）
-            "std1_forecast": fc_label,                          # 10 标准一达成预测标签（已达成/轻松/一般/困难/时长未知/不可达标）
-            "std1_forecast_level": fc_level,                    # 10b 预测难度档（4/3/2/1/0）便于排序
+            "std1_forecast": fc_label,                          # 10 预测标签（已达成/轻松/一般/困难/时长未知/背单时长未知/不可达标）
+            "std1_forecast_level": fc_level,                    # 10b 预测难度档（4/3/2/1/0/-1/-2）便于排序
             "full_day_orders": full_day_orders,                 # 11 全天单量（含非有效）
             "full_day_online_min": (None if full_day_online_min is None
                                        else round(full_day_online_min, 1)),  # 12 全天在线时长
@@ -699,8 +765,7 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
             "att_time_code": target_tc,   # 仅考勤取数用的时段码，不参与达成判定
         })
 
-    # 默认排序：达成在前 → 未达成 → 有效单量升序 → 姓名
-    # （未排班不再单列一档：判定标准已与排班骑手统一，achieved 恒为 bool）
+    # 默认排序：达成在前 → 未达成 → 背单时长未知 → 有效单量升序 → 姓名
     def _sort_key(x):
         if x["achieved"]:
             return (0, 0, x["valid_orders"], str(x["rider_name"]))
@@ -716,9 +781,12 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
         "unscheduled_count": n_unsched,
         "achieved_count": achieved_n,
         "achieved_rate": (round(achieved_n * 1000 / max(1, len(rows))) / 10) if rows else None,
+        # 背单时长未知：不判达成也不判未达成，但仍计入达成率分母。
+        "carry_unknown_count": sum(1 for x in rows if x["achieved"] is None),
         # 以下两个是「达成门槛」与「考勤取数时段」，供前端展示口径说明
         "day_order_target": day_order_target,
         "day_online_target_min": round(day_online_target_min, 1),
+        "day_carry_target_min": round(day_carry_target_min, 1),
         "att_time_code": target_tc,
         "att_time_name": TIME_SLOTS.get(target_tc, (None, None, "未知"))[2],
     }
@@ -746,6 +814,7 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
         "grade_thresholds": {  # 5 个标准的实际取值，方便前端在表头/侧栏展示
             "orders": [int(l["min_valid_orders"]) for l in levels[1:6]],
             "duration_h": [round(l["min_valid_minutes"] / 60.0, 2) for l in levels[1:6]],
+            "carry_h": round(day_carry_target_min / 60.0, 2),
         },
     }
 
@@ -814,8 +883,9 @@ def compute(team_id, time_code=None, start=None, end=None, month=None,
                       "%s: %s" % (type(ex).__name__, ex),
                       month=month, time_code=time_code)
     res = _build(team_id, s, e, month, riders_raw, orders, target_tc, "live")
-    CACHE.put_result("rider", team_id, s, month, "live", res)
-    CACHE.put_result("rider", team_id, s, month, "cache", res)
+    _cv = _cfg_ver(month, team_id)
+    CACHE.put_result("rider", team_id, s, month, "live#" + _cv, res)
+    CACHE.put_result("rider", team_id, s, month, "cache#" + _cv, res)
     return res
 
 
@@ -832,7 +902,7 @@ def recompute(team_id, time_code=None, start=None, end=None, month=None):
     e = end or _std_ymd(today)
     if not month:
         month = today.strftime("%Y-%m")
-    cached = CACHE.get_result("rider", team_id, s, month, "cache")
+    cached = CACHE.get_result("rider", team_id, s, month, "cache#" + _cfg_ver(month, team_id))
     if cached is not None:
         return cached
     orders = CACHE.load_raw("orders", team_id, s)
@@ -844,7 +914,7 @@ def recompute(team_id, time_code=None, start=None, end=None, month=None):
     _log("本地重算 运单%d条 考勤%d人 时段%s" % (
         len(orders), len(riders_raw), target_tc))
     res = _build(team_id, s, e, month, riders_raw, orders, target_tc, "cache")
-    CACHE.put_result("rider", team_id, s, month, "cache", res)
+    CACHE.put_result("rider", team_id, s, month, "cache#" + _cfg_ver(month, team_id), res)
     return res
 
 

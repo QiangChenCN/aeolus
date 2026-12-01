@@ -118,6 +118,9 @@
                 <el-table-column v-if="colVisible('valid_online_min')" prop="valid_online_min" label="有效出勤时长" :min-width="riderColWidths['valid_online_min']" align="center" sortable="custom">
                   <template #default="{ row }">{{ fmtDur(row.valid_online_min) }}</template>
                 </el-table-column>
+                <el-table-column v-if="colVisible('full_day_carry_min')" prop="full_day_carry_min" label="全天背单时长" :min-width="riderColWidths['full_day_carry_min']" align="center" sortable="custom">
+                  <template #default="{ row }">{{ fmtDur(row.full_day_carry_min) }}</template>
+                </el-table-column>
                 <el-table-column v-if="colVisible('achieved_standard')" prop="achieved_standard" label="达成标准" :min-width="riderColWidths['achieved_standard']" align="center" sortable="custom">
                   <template #default="{ row }"><el-tag size="small" :type="stdType(row.achieved_standard)">{{ row.achieved_standard }}</el-tag></template>
                 </el-table-column>
@@ -129,6 +132,9 @@
                 </el-table-column>
                 <el-table-column v-if="colVisible('prev_level_duration_gap')" prop="prev_level_duration_gap" label="距下一标准时长差异" :min-width="riderColWidths['prev_level_duration_gap']" align="center" sortable="custom">
                   <template #default="{ row }"><span :class="{ 'dv-zero-gray': Number(row.prev_level_duration_gap) === 0 }">{{ fmtDur(row.prev_level_duration_gap) }}</span></template>
+                </el-table-column>
+                <el-table-column v-if="colVisible('carry_gap_min')" prop="carry_gap_min" label="全天背单时长差异" :min-width="riderColWidths['carry_gap_min']" align="center" sortable="custom">
+                  <template #default="{ row }"><span :class="{ 'dv-zero-gray': Number(row.carry_gap_min) === 0 }">{{ fmtDur(row.carry_gap_min) }}</span></template>
                 </el-table-column>
                 <el-table-column v-if="colVisible('online_status_code')" prop="online_status_code" label="在线状态" :min-width="riderColWidths['online_status_code']" align="center" sortable="custom">
                   <template #default="{ row }"><el-tag size="small" :type="onlineTagType(row.online_status_code)">{{ row.online_status || '—' }}</el-tag></template>
@@ -395,10 +401,12 @@ const RIDER_COLUMNS = [
   { prop: 'team_name', label: '所属站点' },
   { prop: 'valid_orders', label: '有效完成单量' },
   { prop: 'valid_online_min', label: '有效出勤时长', fmt: fmtDur },
+  { prop: 'full_day_carry_min', label: '全天背单时长', fmt: fmtDur },
   { prop: 'achieved_standard', label: '达成标准', tag: true },
   { prop: 'std1_forecast_level', label: '预计可达标', tag: true },
   { prop: 'next_level_order_gap', label: '距下一标准单量差值' },
   { prop: 'prev_level_duration_gap', label: '距下一标准时长差异', fmt: fmtDur },
+  { prop: 'carry_gap_min', label: '全天背单时长差异', fmt: fmtDur },
   { prop: 'online_status_code', label: '在线状态', tag: true, statusText: true },
   { prop: 'delivering_orders', label: '配送中单量' },
   { prop: 'non_today_orders', label: '非今日订单' },
@@ -440,7 +448,9 @@ const COL_GROUPS = [
   ]},
   { name: '时长', cols: [
     { prop: 'valid_online_min', label: '有效出勤时长' },
+    { prop: 'full_day_carry_min', label: '全天背单时长' },
     { prop: 'prev_level_duration_gap', label: '距下一标准时长差异' },
+    { prop: 'carry_gap_min', label: '全天背单时长差异' },
   ]},
   { name: '达成', cols: [
     { prop: 'achieved_standard', label: '达成标准' },
@@ -451,17 +461,19 @@ const COL_GROUPS = [
 const colVis = reactive({
   valid_orders: true, delivering_orders: true, non_today_orders: true,
   reverse_orders: true, reassign_orders: true, next_level_order_gap: true,
-  valid_online_min: true, prev_level_duration_gap: true,
+  valid_online_min: true, full_day_carry_min: true, prev_level_duration_gap: true,
+  carry_gap_min: true,
   achieved_standard: true, std1_forecast_level: true, online_status_code: true,
 });
 function colVisible(prop) { return colVis[prop] === true; }
-const STD_RANK = { '标准5': 5, '标准4': 4, '标准3': 3, '标准2': 2, '标准1': 1, '未达标': 0, '时长未知': -1 };
+const STD_RANK = { '标准5': 5, '标准4': 4, '标准3': 3, '标准2': 2, '标准1': 1, '未达标': 0, '时长未知': -1, '背单时长未知': -2 };
 function stdRank(label) { return STD_RANK[label] ?? -2; }
 function stdType(label) {
   if (label === '标准5' || label === '标准4') return 'success';
   if (label === '标准3') return 'warning';
   if (label === '标准2' || label === '标准1') return 'primary';
   if (label === '未达标') return 'danger';
+  if (label === '背单时长未知') return 'warning';
   return 'info';
 }
 /* 在线状态（来自实时考勤 workStatus）：3=下线 / 2=小休 / 其他=在线 / null=未知 */
@@ -478,12 +490,13 @@ function onlineSort(code) {
   return 2;                   // 在线
 }
 /* 标准一达成预测（剩余时间外推）的排序与配色 */
-const FC_RANK = { '已达成': 4, '轻松': 3, '一般': 2, '困难': 1, '时长未知': 0, '不可达标': -1 };
+const FC_RANK = { '已达成': 4, '轻松': 3, '一般': 2, '困难': 1, '时长未知': 0, '不可达标': -1, '背单时长未知': -2 };
 function fcRank(level) { return level == null ? -1 : (level); }
 function fcType(label) {
   if (label === '已达成' || label === '轻松') return 'success';
   if (label === '一般') return 'warning';
   if (label === '困难' || label === '不可达标') return 'danger';
+  if (label === '背单时长未知') return 'warning';
   return 'info';
 }
 
