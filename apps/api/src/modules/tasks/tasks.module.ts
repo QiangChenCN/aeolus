@@ -15,6 +15,7 @@ import { RuleDocPipeline } from './pipelines/rule-doc.pipeline';
 import { TaskBoardPipeline } from './pipelines/task-board.pipeline';
 import { AppealReminderPipeline } from './pipelines/appeal-reminder.pipeline';
 import { AttendancePipeline } from './pipelines/attendance.pipeline';
+import { PeriodShortfallPipeline } from './pipelines/period-shortfall.pipeline';
 import { TaskEquipmentPipeline } from './pipelines/task-equipment.pipeline';
 import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipeline';
 
@@ -38,6 +39,7 @@ import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipel
     TaskBoardPipeline,
     AppealReminderPipeline,
     AttendancePipeline,
+    PeriodShortfallPipeline,
     TaskEquipmentPipeline,
     OrangeStormAppealPipeline,
   ],

@@ -114,6 +114,87 @@
       "confirm": "将向钉钉群发送实时在线播报并 @ 站长，这是真实的群消息，无法撤回。确认继续？"
     },
     {
+      "id": "period_shortfall",
+      "name": "时段未达标提醒",
+      "group": "attendance",
+      "desc": "按考核设置的时段单量/时长要求折算当前时段，筛未达标骑手 → 渲染图片 → 上传 MinIO → 发生产群并按站点 @ 负责人",
+      "nodes": [
+        {
+          "id": "fetch",
+          "name": "拉取实时考勤并判定未达标",
+          "desc": "当前时段 + 考核时段配置折算要求，逐骑手判定单量/时长是否达标"
+        },
+        {
+          "id": "render",
+          "name": "渲染图片",
+          "desc": "把 summary JSON 渲染成 period_shortfall.png（版式仿照实时在线播报）"
+        },
+        {
+          "id": "upload",
+          "name": "上传图片到MinIO",
+          "desc": "PNG 上传 MinIO 拿公网直链（供 markdown 内联图）"
+        },
+        {
+          "id": "send",
+          "name": "发送消息到钉钉",
+          "desc": "组装 markdown 并发送（默认发生产群，按站点精准 @ 负责人）"
+        }
+      ],
+      "params": [
+        {
+          "flag": "--begin",
+          "label": "开始节点",
+          "type": "select",
+          "default": "fetch",
+          "options_source": "nodes",
+          "options": []
+        },
+        {
+          "flag": "--end",
+          "label": "结束节点",
+          "type": "select",
+          "default": "send",
+          "options_source": "nodes",
+          "options": []
+        },
+        {
+          "flag": "--teams",
+          "label": "选择站点",
+          "type": "multi-team",
+          "default": "",
+          "placeholder": "不选则沿用上次选择的站点"
+        },
+        {
+          "flag": "--group",
+          "label": "目标群",
+          "type": "group",
+          "default": "",
+          "placeholder": "留空用默认群（站点日常管理通知群）"
+        },
+        {
+          "flag": "--no-at",
+          "label": "不 @ 站长",
+          "type": "switch",
+          "default": false
+        },
+        {
+          "flag": "--no-dm",
+          "label": "不私发负责人",
+          "type": "switch",
+          "default": false
+        }
+      ],
+      "risk": "external",
+      "timeout": 600,
+      "outputs": [
+        "apps/api/runtime/jobs/period_shortfall/out/period_shortfall.png",
+        "apps/api/runtime/jobs/period_shortfall/out/period_shortfall_summary.json",
+        "apps/api/runtime/jobs/period_shortfall/out/period_shortfall_raw/"
+      ],
+      "artifact_keep": 1,
+      "confirm": "将向钉钉群发送时段未达标提醒并 @ 站长，同时按站点私发负责人专属图。这是真实消息，无法撤回。确认继续？"
+    },
+    {
       "id": "appeal_reminder",
       "name": "不满意单申诉提醒",
       "group": "unsat",

@@ -24,12 +24,15 @@ import {
 export type TeamItem = [string, string];
 /** 单站点统计六元组：[排班, 在线, 下线, 小休, 下线背单, 小休背单]。 */
 export type TeamStat = [number, number, number, number, number, number];
-export type TeamStats = Record<string, TeamStat>;
+/** 时段未达标统计五元组：[应排, 实排, 达标, 预计达标, 不可达标]。 */
+export type ShortfallStat = [number, number, number, number, number];
+export type TeamStats = Record<string, TeamStat | ShortfallStat>;
 
 interface AllTeamsRow {
   knightName: string;
   site: string;
   state: string;
+  achievement?: string;
   delivering: number | string;
   slotFinish: number | string;
   slotValid: string;
@@ -161,6 +164,10 @@ export class ReportRenderService {
     stats: TeamStats,
     outPath?: string,
     queryTime?: string,
+    title = '实时在线播报',
+    emptyText = '✓ 当前时段所有有排班骑手均已在线配送',
+    variant: 'attendance' | 'shortfall' = 'attendance',
+    showSiteCards = true,
   ): string {
     const out = outPath || this.out('apps/api/runtime/jobs/attendance/out/attendance_absent.png');
     const rawTime = queryTime || fmtNow();
@@ -173,32 +180,46 @@ export class ReportRenderService {
 
     const headerH = 250;
     const statsY = headerH + 30;
-    const statsH = 190;
+    const statsH = variant === 'shortfall' ? 260 : 190;
     const sectionF = 30;
     const sectionBottomGap = 18;
-    const siteCardH = 140;
+    const siteCardH = variant === 'shortfall' ? 188 : 140;
     const siteGap = 16;
     const tableTopGap = 34;
     const tableHdrH = 80;
     const rowH = 84;
     const bottomPad = 40;
 
-    const cols: [string, number][] = [
-      ['骑手姓名', 150],
-      ['站点', 290],
-      ['状态', 110],
-      ['配送中单量', 150],
-      ['当前时段完成单量', 220],
-      ['当前时段有效在线时长', 260],
-      ['全天完成单量', 200],
-      ['全天有效在线时长', 212],
-    ];
+    const cols: [string, number][] = variant === 'shortfall'
+      ? [
+          ['骑手姓名', 150],
+          ['站点', 260],
+          ['状态', 100],
+          ['达标', 110],
+          ['配送中单量', 130],
+          ['当前时段完成单量', 200],
+          ['当前时段有效在线时长', 240],
+          ['全天完成单量', 190],
+          ['全天有效在线时长', 212],
+        ]
+      : [
+          ['骑手姓名', 150],
+          ['站点', 290],
+          ['状态', 110],
+          ['配送中单量', 150],
+          ['当前时段完成单量', 220],
+          ['当前时段有效在线时长', 260],
+          ['全天完成单量', 200],
+          ['全天有效在线时长', 212],
+        ];
 
     const nRows = Math.max(allRows.length, 1);
     const siteStartY = statsY + statsH + 28;
-    const sitesH = teamItems.length
-      ? teamItems.length * siteCardH + (teamItems.length - 1) * siteGap
-      : siteCardH;
+    const sitesH = !showSiteCards
+      ? 0
+      : teamItems.length
+        ? teamItems.length * siteCardH + (teamItems.length - 1) * siteGap
+        : siteCardH;
     const sec2Y = siteStartY + sitesH + tableTopGap;
     const tableY = sec2Y + sectionF + 10 + sectionBottomGap;
     const tableH = tableHdrH + nRows * rowH;
@@ -208,53 +229,105 @@ export class ReportRenderService {
 
     // 1. 品牌色页头
     fillRect(ctx, 0, 0, W, headerH, C.BRAND);
-    drawLeft(ctx, 48, 44, `${queryName}实时在线播报`, 46, C.WHITE, true);
+    drawLeft(ctx, 48, 44, `${queryName}${title}`, 46, C.WHITE, true);
     drawLeft(ctx, 48, 116, `时段：${rangeLabel}`, 28, C.WHITE);
     drawLeft(ctx, 48, 166, `查询时间：${fetchTime}`, 28, C.WHITE);
 
-    // 2. 六项统计卡：排班 / 在线 / 在线率 / 小休 / 下线 / 下线背单
-    const tot: TeamStat = [0, 0, 0, 0, 0, 0];
-    for (const [teamId] of teamItems) {
-      const s = stats[teamId] || [0, 0, 0, 0, 0, 0];
-      for (let i = 0; i < 6; i++) tot[i] += s[i];
-    }
+    // 2. 统计卡：实时在线播报 6 项一行 / 时段未达标提醒 9 项两行
     roundRect(ctx, PAD, statsY, CONTENT, statsH, 20, { fill: C.WHITE });
-    const metrics: [string, string, string][] = [
-      ['排班', String(tot[0]), C.TEXT_PRIMARY],
-      ['在线', String(tot[1]), C.TEXT_PRIMARY],
-      ['在线率', `${fmtRate(tot[1], tot[0])}%`, rateColor(tot[0] ? (tot[1] * 100) / tot[0] : 0)],
-      ['小休', String(tot[3]), C.TEXT_PRIMARY],
-      ['下线', String(tot[2]), C.TEXT_PRIMARY],
-      ['下线背单', String(tot[4] + tot[5]), C.TEXT_PRIMARY],
-    ];
-    metrics.forEach(([label, value, color], i) => {
-      const cx = PAD + (CONTENT * (i + 0.5)) / metrics.length;
-      const vsz = fitFontSize(ctx, value, CONTENT / metrics.length - 32, 52, 28);
-      drawCenter(ctx, cx, statsY + 58, value, vsz, color, true);
-      drawCenter(ctx, cx, statsY + 124, label, 26, C.TEXT_TERTIARY);
-    });
+    if (variant === 'shortfall') {
+      const tot = [0, 0, 0, 0, 0];
+      for (const [teamId] of teamItems) {
+        const s = (stats[teamId] as ShortfallStat | undefined) || [0, 0, 0, 0, 0];
+        for (let i = 0; i < 5; i++) tot[i] += s[i];
+      }
+      const [target, sched, achieved, predicted, noCatchUp] = tot;
+      const pct = (a: number, b: number) => `${fmtRate(a, b)}%`;
+      const clr = (a: number, b: number) => rateColor(b ? (a * 100) / b : 0);
+      const rows: [string, string, string][][] = [
+        [
+          ['应排', String(target), C.TEXT_PRIMARY],
+          ['实排', String(sched), C.TEXT_PRIMARY],
+          ['达标', String(achieved), C.TEXT_PRIMARY],
+          ['预计达标', String(predicted), C.TEXT_PRIMARY],
+          ['不可达标', String(noCatchUp), C.DANGER],
+        ],
+        [
+          ['应排达成率', pct(achieved, target), clr(achieved, target)],
+          ['实排达标率', pct(achieved, sched), clr(achieved, sched)],
+          ['预计达成率', pct(predicted, target), clr(predicted, target)],
+          ['预计达标率', pct(predicted, sched), clr(predicted, sched)],
+        ],
+      ];
+      rows.forEach((row, ri) => {
+        const vy = statsY + (ri === 0 ? 48 : 150);
+        row.forEach(([label, value, color], i) => {
+          const cx = PAD + (CONTENT * (i + 0.5)) / row.length;
+          const vsz = fitFontSize(ctx, value, CONTENT / row.length - 32, 46, 24);
+          drawCenter(ctx, cx, vy, value, vsz, color, true);
+          drawCenter(ctx, cx, vy + 58, label, 22, C.TEXT_TERTIARY);
+        });
+      });
+    } else {
+      const tot: TeamStat = [0, 0, 0, 0, 0, 0];
+      for (const [teamId] of teamItems) {
+        const s = (stats[teamId] as TeamStat | undefined) || [0, 0, 0, 0, 0, 0];
+        for (let i = 0; i < 6; i++) tot[i] += s[i];
+      }
+      const metrics: [string, string, string][] = [
+        ['排班', String(tot[0]), C.TEXT_PRIMARY],
+        ['在线', String(tot[1]), C.TEXT_PRIMARY],
+        ['在线率', `${fmtRate(tot[1], tot[0])}%`, rateColor(tot[0] ? (tot[1] * 100) / tot[0] : 0)],
+        ['小休', String(tot[3]), C.TEXT_PRIMARY],
+        ['下线', String(tot[2]), C.TEXT_PRIMARY],
+        ['下线背单', String(tot[4] + tot[5]), C.TEXT_PRIMARY],
+      ];
+      metrics.forEach(([label, value, color], i) => {
+        const cx = PAD + (CONTENT * (i + 0.5)) / metrics.length;
+        const vsz = fitFontSize(ctx, value, CONTENT / metrics.length - 32, 52, 28);
+        drawCenter(ctx, cx, statsY + 58, value, vsz, color, true);
+        drawCenter(ctx, cx, statsY + 124, label, 26, C.TEXT_TERTIARY);
+      });
+    }
 
-    // 3. 站点卡片（站点名 + 右侧百分比 + 进度条 + 排班/在线/小休/下线）
+    // 3. 站点卡片（站点名 + 右侧百分比 + 进度条 + 分项指标）
     let sy = siteStartY;
-    for (const [teamId, name] of teamItems) {
-      const s = stats[teamId] || [0, 0, 0, 0, 0, 0];
-      const rateStr = fmtRate(s[1], s[0]);
-      const rateNum = Math.max(0, Math.min(100, Number(rateStr) || 0));
-      roundRect(ctx, PAD, sy, CONTENT, siteCardH, 18, { fill: C.WHITE });
-      drawLeft(ctx, PAD + 24, sy + 22, name, 30, C.TEXT_PRIMARY, true);
-      drawRight(ctx, PAD + CONTENT - 24, sy + 22, `${rateStr}%`, 30, C.BRAND, true);
+    if (showSiteCards) for (const [teamId, name] of teamItems) {
       const barX = PAD + 24;
-      const barY = sy + 78;
       const barW = CONTENT - 48;
       const barH = 12;
-      roundRect(ctx, barX, barY, barW, barH, barH / 2, { fill: '#F2F3F5' });
-      if (rateNum > 0) {
-        roundRect(ctx, barX, barY, Math.max(barH, (barW * rateNum) / 100), barH, barH / 2, { fill: C.BRAND });
+      if (variant === 'shortfall') {
+        const s = (stats[teamId] as ShortfallStat | undefined) || [0, 0, 0, 0, 0];
+        const [target, sched, achieved, predicted, noCatchUp] = s;
+        const rateStr = fmtRate(predicted, sched);
+        const rateNum = Math.max(0, Math.min(100, Number(rateStr) || 0));
+        roundRect(ctx, PAD, sy, CONTENT, siteCardH, 18, { fill: C.WHITE });
+        drawLeft(ctx, barX, sy + 22, name, 30, C.TEXT_PRIMARY, true);
+        drawRight(ctx, PAD + CONTENT - 24, sy + 22, `${rateStr}%`, 30, C.BRAND, true);
+        drawLeft(ctx, barX, sy + 62, `应排 ${target} · 实排 ${sched} · 达标 ${achieved} · 预计达标 ${predicted} · 不可达标 ${noCatchUp}`, 23, C.TEXT_TERTIARY);
+        drawLeft(ctx, barX, sy + 96, `应排达成 ${fmtRate(achieved, target)}% · 实排达标 ${fmtRate(achieved, sched)}% · 预计达成 ${fmtRate(predicted, target)}% · 预计达标 ${rateStr}%`, 23, C.TEXT_TERTIARY);
+        const barY = sy + 138;
+        roundRect(ctx, barX, barY, barW, barH, barH / 2, { fill: '#F2F3F5' });
+        if (rateNum > 0) {
+          roundRect(ctx, barX, barY, Math.max(barH, (barW * rateNum) / 100), barH, barH / 2, { fill: C.BRAND });
+        }
+      } else {
+        const s = (stats[teamId] as TeamStat | undefined) || [0, 0, 0, 0, 0, 0];
+        const rateStr = fmtRate(s[1], s[0]);
+        const rateNum = Math.max(0, Math.min(100, Number(rateStr) || 0));
+        roundRect(ctx, PAD, sy, CONTENT, siteCardH, 18, { fill: C.WHITE });
+        drawLeft(ctx, PAD + 24, sy + 22, name, 30, C.TEXT_PRIMARY, true);
+        drawRight(ctx, PAD + CONTENT - 24, sy + 22, `${rateStr}%`, 30, C.BRAND, true);
+        const barY = sy + 78;
+        roundRect(ctx, barX, barY, barW, barH, barH / 2, { fill: '#F2F3F5' });
+        if (rateNum > 0) {
+          roundRect(ctx, barX, barY, Math.max(barH, (barW * rateNum) / 100), barH, barH / 2, { fill: C.BRAND });
+        }
+        drawLeft(ctx, barX, sy + 104, `排班 ${s[0]} · 在线 ${s[1]} · 小休 ${s[3]} · 下线 ${s[2]}`, 24, C.TEXT_TERTIARY);
       }
-      drawLeft(ctx, barX, sy + 104, `排班 ${s[0]} · 在线 ${s[1]} · 小休 ${s[3]} · 下线 ${s[2]}`, 24, C.TEXT_TERTIARY);
       sy += siteCardH + siteGap;
     }
-    if (!teamItems.length) {
+    if (showSiteCards && !teamItems.length) {
       roundRect(ctx, PAD, sy, CONTENT, siteCardH, 18, { fill: C.WHITE });
       drawLeft(ctx, PAD + 24, sy + (siteCardH - 26) / 2, '暂无站点数据', 26, C.TEXT_TERTIARY);
     }
@@ -281,29 +354,47 @@ export class ReportRenderService {
         const ry = tableY + tableHdrH + i * rowH;
         fillRect(ctx, tableX, ry, tableW, rowH, i % 2 === 0 ? C.WHITE : '#FAFBFC');
         hLine(ctx, tableX, ry + rowH, tableX + tableW, '#F0F1F3', 1);
-        const values = [
-          String(r.knightName),
-          String(r.site),
-          String(r.state),
-          String(r.delivering),
-          String(r.slotFinish),
-          String(r.slotValid),
-          String(r.fullFinish),
-          String(r.fullValid),
-        ];
+        const values = variant === 'shortfall'
+          ? [
+              String(r.knightName),
+              String(r.site),
+              String(r.state),
+              r.achievement || '',
+              String(r.delivering),
+              String(r.slotFinish),
+              String(r.slotValid),
+              String(r.fullFinish),
+              String(r.fullValid),
+            ]
+          : [
+              String(r.knightName),
+              String(r.site),
+              String(r.state),
+              String(r.delivering),
+              String(r.slotFinish),
+              String(r.slotValid),
+              String(r.fullFinish),
+              String(r.fullValid),
+            ];
         let cx = tableX;
         cols.forEach(([name, w], idx) => {
           const val = values[idx];
           const sz = fitFontSize(ctx, val, w - 48, 24, 14);
-          const isZero = idx >= 3 && (val === '0' || val === '0m');
-          const color = idx === 2 ? C.DANGER : isZero ? C.TEXT_TERTIARY : C.TEXT_REGULAR;
-          drawLeft(ctx, cx + 24, ry + (rowH - sz) / 2, val, sz, color, idx === 2);
+          const numericStart = variant === 'shortfall' ? 4 : 3;
+          const isZero = idx >= numericStart && (val === '0' || val === '0m');
+          const isAch = variant === 'shortfall' && idx === 3;
+          const color = isAch
+            ? val === '不可达标' ? C.DANGER : C.WARNING
+            : idx === 2 ? C.DANGER
+            : isZero ? C.TEXT_TERTIARY
+            : C.TEXT_REGULAR;
+          drawLeft(ctx, cx + 24, ry + (rowH - sz) / 2, val, sz, color, isAch);
           void name;
           cx += w;
         });
       });
     } else {
-      drawLeft(ctx, tableX + 24, tableY + tableHdrH + 24, '✓ 当前时段所有有排班骑手均已在线配送', 24, C.SUCCESS);
+      drawLeft(ctx, tableX + 24, tableY + tableHdrH + 24, emptyText, 24, C.SUCCESS);
     }
     ctx.restore();
     roundRect(ctx, tableX, tableY, tableW, tableH, 18, { stroke: '#E5E6EB', lineWidth: 2 });
