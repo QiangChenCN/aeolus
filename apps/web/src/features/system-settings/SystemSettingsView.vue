@@ -6,7 +6,7 @@
       <RouterLink to="/settings/integrations" class="card">
         <div>
           <div class="card-t">三方集成</div>
-          <div class="card-d">钉钉授权 / SSO 与 dws CLI 配置（共 32 项，分 8 类）；机器人凭据与实例请在「机器人」模块管理</div>
+          <div class="card-d">钉钉（授权 / SSO / dws CLI）与企业微信（官方 CLI 授权与命令调用）两个 tab；机器人凭据与实例请在「机器人」模块管理</div>
         </div>
         <el-icon class="card-arw"><ArrowRight /></el-icon>
       </RouterLink>

@@ -82,7 +82,8 @@ export function navIsActive(it, route) {
   // 三方集成（侧栏叶子项，位于系统设置下，内容标题仍为钉钉集成）：授权 / SSO / DWS 单页命中即高亮
   if (it.kind === 'sys-integrations') {
     const r = resolveRoute(route);
-    return (r.meta && r.meta.kind) === 'sys-integrations';
+    const k = r.meta && r.meta.kind;
+    return k === 'sys-integrations' || k === 'sys-dingtalk' || k === 'sys-wecom';
   }
   // 外部服务凭证（侧栏叶子项）：其下任一子页（风神 / MinIO）命中即高亮
   if (it.kind === 'sys-credentials') {

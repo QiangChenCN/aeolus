@@ -34,6 +34,7 @@ import SettingsTabShell from '../features/system-settings/SettingsTabShell.vue';
 import SourceRegistryView from '../features/source-registry/SourceRegistryView.vue';
 import RbacView from '../features/rbac/RbacView.vue';
 import DingtalkSettingsView from '../features/dingtalk-settings/DingtalkSettingsView.vue';
+import WecomSettingsView from '../features/wecom-settings/WecomSettingsView.vue';
 import AeolusSettingsView from '../features/aeolus-settings/AeolusSettingsView.vue';
 import MinioSettingsView from '../features/minio-settings/MinioSettingsView.vue';
 import BotRobotView from '../features/bot-robot/BotRobotView.vue';
@@ -109,13 +110,25 @@ const routes = [
       { path: 'settings/ai', name: 'ai-settings', component: AiSettingsView, meta: { title: 'AI 设置', kind: 'aiSettings', id: '', perm: 'view' } },
       { path: 'groups', name: 'groups', component: GroupsView, meta: { title: '群组' } },
       { path: 'settings', name: 'system-settings', component: SystemSettingsView, meta: { title: '系统设置', kind: 'syscfg' } },
-      // 三方集成：留在系统设置，承载钉钉授权 / SSO / DWS（平台侧配置，与机器人实例配置解耦）。
-      // URL 用 integrations（复数），便于后续接入企微/飞书等第三方而不必再改路由。
+      // 三方集成：钉钉授权 / SSO / DWS 与企业微信 CLI 合并为同一入口的两个 tab
+      // （复用 SettingsTabShell，与「外部凭证」同范式）。父路由保留原 name/meta，
+      // 旧钉钉深链重定向仍指向 integrations-settings，会落到默认钉钉 tab。
       {
         path: 'settings/integrations',
         name: 'integrations-settings',
-        component: DingtalkSettingsView,
-        meta: { title: '三方集成', kind: 'sys-integrations', perm: 'admin:bot' },
+        component: SettingsTabShell,
+        redirect: { name: 'integrations-dingtalk' },
+        meta: {
+          title: '三方集成', kind: 'sys-integrations', perm: 'admin:bot',
+          tabs: [
+            { label: '钉钉', to: '/settings/integrations/dingtalk' },
+            { label: '企业微信', to: '/settings/integrations/wecom' },
+          ],
+        },
+        children: [
+          { path: 'dingtalk', name: 'integrations-dingtalk', component: DingtalkSettingsView, meta: { title: '钉钉集成', kind: 'sys-dingtalk', id: '', perm: 'admin:bot' } },
+          { path: 'wecom', name: 'wecom-settings', component: WecomSettingsView, meta: { title: '企业微信集成', kind: 'sys-wecom', id: '', perm: 'admin:bot' } },
+        ],
       },
       // 机器人：一级分组，含全局配置（置首）、凭证管理与实例管理；差异化渠道配置仍在各自系统设置页。
       // 纯分组路由（无 component / 无 meta.tabs），子页直接渲染，唯一入口在侧栏二级菜单。

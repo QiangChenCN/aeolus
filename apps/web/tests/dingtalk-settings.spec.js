@@ -85,13 +85,13 @@ test.beforeEach(async ({ page }) => {
 
 test('已登录可进入系统设置钉钉集成页并渲染 SSO 配置表单', async ({ page }) => {
   await page.goto('/settings/integrations');
-  // 守卫放行：停留在三方集成页而非跳登录
-  await expect(page).toHaveURL(/\/settings\/integrations$/);
+  // 守卫放行，父路由落到默认钉钉 tab（tab 化后 URL 带 /dingtalk）
+  await expect(page).toHaveURL(/\/settings\/integrations\/dingtalk$/);
+  await expect(page.locator('.tabshell-tabs').getByText('钉钉', { exact: true })).toBeVisible();
 
   // 收敛到页面容器 .dt，避免与侧边栏同名菜单项触发严格模式冲突
   const dt = page.locator('.dt');
   await expect(dt).toBeVisible();
-  await expect(dt.getByText('钉钉集成')).toBeVisible();
 
   // SSO 配置卡片（关键配置项：AppKey / AppSecret / OAuth2 回跳地址）
   await expect(dt.getByText('钉钉单点登录', { exact: false })).toBeVisible();

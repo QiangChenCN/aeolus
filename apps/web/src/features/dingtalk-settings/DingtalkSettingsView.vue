@@ -1,6 +1,5 @@
 <template>
   <div class="dt">
-    <h2 class="v-title">钉钉集成</h2>
 
     <!-- 钉钉 DWS：授权状态 + 发消息设置 + CLI 配置（同一卡片内） -->
     <el-card class="blk" shadow="never">

@@ -9,12 +9,26 @@ describe('机器人与三方集成路由结构', () => {
     const r = routeByPath('/settings/integrations');
     expect(r).toBeTruthy();
     expect(r.name).toBe('integrations-settings');
-    // 网页标题（meta.title → document.title）为三方集成，内容标题仍为钉钉集成
+    // 网页标题（meta.title → document.title）为三方集成，子页标题为钉钉集成
     expect(r.meta.title).toBe('三方集成');
     expect(r.meta.kind).toBe('sys-integrations');
     expect(r.meta.perm).toBe('admin:bot');
     // 旧钉钉地址仅作兼容重定向
     expect(routeByPath('/settings/dingtalk').redirect.name).toBe('integrations-settings');
+  });
+
+  it('三方集成为 TabShell 合并页：钉钉/企业微信两个 tab，父 name 与旧重定向保持', () => {
+    const parent = routeByPath('/settings/integrations');
+    expect(parent.redirect.name).toBe('integrations-dingtalk');
+    expect(parent.meta.tabs.map((t) => t.to)).toEqual([
+      '/settings/integrations/dingtalk',
+      '/settings/integrations/wecom',
+    ]);
+    for (const p of ['/settings/integrations/dingtalk', '/settings/integrations/wecom']) {
+      const r = routeByPath(p);
+      expect(r, p).toBeTruthy();
+      expect(r.meta.perm, p).toBe('admin:bot');
+    }
   });
 
   it('机器人分组为纯分组路由：无 component、无 meta.tabs，避免侧栏与 Tab 双重入口', () => {

@@ -182,6 +182,8 @@ packages/shared/dist/
 
 # 仓库根运行时数据目录（整体忽略；org_tree.json 已移除跟踪，各环境自行生成）
 apps/api/runtime/
+# 企业微信 CLI 配置与加密凭据（wecom-cli 自带沙箱拒绝写入 runtime/，故独立放此处）
+apps/api/wecom_cli/
 
 # 时段设置按月落盘的运行时配置（「考核设置→时段设置」UI 写入，每月一个文件；已跟踪的 2026-09 为初始基线，仍保留）
 services/compute/analytics/core/period_config_*.json

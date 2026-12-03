@@ -38,6 +38,7 @@ import { AttendPeriodModule } from './modules/attend-period/attend-period.module
 import { OperationLogMiddleware } from './modules/operation-log/operation-log.middleware';
 import { AiModule } from './modules/ai/ai.module';
 import { AiWebProxyModule } from './modules/ai-web/ai-web-proxy.module';
+import { WecomModule } from './modules/wecom/wecom.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { AiWebProxyModule } from './modules/ai-web/ai-web-proxy.module';
     AttendPeriodModule,
     AiModule,
     AiWebProxyModule,
+    WecomModule,
   ],
   // 统一访问闸门：机器令牌闸门 + RBAC 会话鉴权（见 AccessGuard）
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }],
