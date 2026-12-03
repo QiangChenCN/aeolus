@@ -68,11 +68,15 @@
             <el-table-column prop="rider_with_order" label="有单" min-width="90" align="center" sortable="custom" />
             <el-table-column prop="achieved_num" label="达标" min-width="90" align="center" sortable="custom" />
             <el-table-column prop="achieved_rate" label="达标率" min-width="110" align="center" sortable="custom" show-overflow-tooltip>
-              <template #default="{ row }"><span :class="rateCls(row.achieved_rate)">{{ fmtPct(row.achieved_rate) }}</span></template>
+              <template #default="{ row }">
+                <span :class="gradientRateCell(row, 'achieved_rate').cls" :style="gradientRateCell(row, 'achieved_rate').style">{{ fmtPct(row.achieved_rate) }}</span>
+              </template>
             </el-table-column>
             <el-table-column prop="expected_achievable_num" label="预计达成" min-width="110" align="center" sortable="custom" show-overflow-tooltip />
             <el-table-column prop="expected_achievable_rate" label="预计达成率" min-width="120" align="center" sortable="custom" show-overflow-tooltip>
-              <template #default="{ row }"><span :class="rateCls(row.expected_achievable_rate)">{{ fmtPct(row.expected_achievable_rate) }}</span></template>
+              <template #default="{ row }">
+                <span :class="gradientRateCell(row, 'expected_achievable_rate').cls" :style="gradientRateCell(row, 'expected_achievable_rate').style">{{ fmtPct(row.expected_achievable_rate) }}</span>
+              </template>
             </el-table-column>
           </el-table>
         </el-card>
@@ -182,6 +186,8 @@ const teams = ref([]);
 const teamSel = ref('__all__');
 /* 站点下拉严格按「标准达成设置」里当前月份的参与站点（partIds）显示，不回落全部站点、不回落默认站点 */
 const partIds = ref(new Set());
+/* 「标准达成设置」里的门槛/封顶百分比（与 achieved_rate 同为百分数口径），用于达标率渐变配色 */
+const gradeCfg = ref({ default: { threshold: null, cap: null }, teams: {} });
 const monthConfigured = ref(true);
 const teamOptions = computed(() => (teams.value || []).filter((t) => partIds.value.has(String(t.id))));
 const noStationConfig = computed(() => partIds.value.size === 0);
@@ -302,6 +308,55 @@ function rateCls(v) {
   if (v >= 80) return 'rate-good';
   if (v >= 50) return 'rate-mid';
   return 'rate-bad';
+}
+
+/* 达标率 / 预计达成率配色：门槛以下红，门槛~100% 红橙渐变，100% 橙，100%~封顶 橙绿渐变，封顶以上绿。
+   门槛/封顶优先取「标准达成设置」的百分比配置（与率字段同为百分数口径），
+   合计行按汇总后的门槛/封顶人数与天应排换算；配置缺失则回退原有三档色。 */
+const RATE_RED = '#f56c6c';
+const RATE_ORANGE = '#e6a23c';
+const RATE_GREEN = '#1aac5a';
+function mixHex(a, b, t) {
+  const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const [r1, g1, b1] = rgb(a);
+  const [r2, g2, b2] = rgb(b);
+  const k = Math.max(0, Math.min(1, t));
+  const ch = (x, y) => Math.round(x + (y - x) * k);
+  return `rgb(${ch(r1, r2)}, ${ch(g1, g2)}, ${ch(b1, b2)})`;
+}
+function countBounds(row) {
+  const target = Number(row.scale_target);
+  if (!Number.isFinite(target) || target <= 0 || row.threshold_count == null || row.cap_count == null) return null;
+  return {
+    threshold: (Number(row.threshold_count) / target) * 100,
+    cap: (Number(row.cap_count) / target) * 100,
+  };
+}
+function boundsFor(row) {
+  if (row._isTotal) return countBounds(row);
+  const cfg = (gradeCfg.value.teams && gradeCfg.value.teams[String(row.team_id)]) || gradeCfg.value.default;
+  if (cfg && Number.isFinite(cfg.threshold) && Number.isFinite(cfg.cap)) {
+    return { threshold: cfg.threshold, cap: cfg.cap };
+  }
+  return countBounds(row);
+}
+function gradientRateColor(row, key) {
+  const rate = Number(row[key]);
+  if (!Number.isFinite(rate)) return null;
+  const b = boundsFor(row);
+  if (!b || !Number.isFinite(b.threshold) || !Number.isFinite(b.cap)) return null;
+  if (rate < b.threshold) return RATE_RED;
+  if (rate < 100) return mixHex(RATE_RED, RATE_ORANGE, b.threshold < 100 ? (rate - b.threshold) / (100 - b.threshold) : 0);
+  if (rate <= 100) return RATE_ORANGE;
+  if (b.cap > 100) {
+    if (rate < b.cap) return mixHex(RATE_ORANGE, RATE_GREEN, (rate - 100) / (b.cap - 100));
+    return RATE_GREEN;
+  }
+  return RATE_GREEN;
+}
+function gradientRateCell(row, key) {
+  const color = gradientRateColor(row, key);
+  return color ? { cls: 'rate-colored', style: { color } } : { cls: rateCls(row[key]), style: {} };
 }
 
 /* 骑手看板 */
@@ -523,11 +578,21 @@ async function refreshParticipating() {
     const res = await fetchStandardGradeGlobal(monthOf());
     partIds.value = new Set(Object.keys((res && res.teams) || {}));
     monthConfigured.value = !!(res && res.configured);
+    const pct = (cfg) => ({
+      threshold: cfg && cfg.threshold_pct != null && cfg.threshold_pct !== '' ? Number(cfg.threshold_pct) : null,
+      cap: cfg && cfg.cap_pct != null && cfg.cap_pct !== '' ? Number(cfg.cap_pct) : null,
+    });
+    const teamsCfg = {};
+    for (const [tid, cfg] of Object.entries((res && res.teams) || {})) {
+      teamsCfg[String(tid)] = pct(cfg);
+    }
+    gradeCfg.value = { default: pct(res && res.default), teams: teamsCfg };
     if (teamSel.value !== '__all__' && !partIds.value.has(String(teamSel.value))) {
       teamSel.value = '__all__';
     }
   } catch (e) {
     monthConfigured.value = true; // 配置接口异常时不误报「未配置」
+    gradeCfg.value = { default: { threshold: null, cap: null }, teams: {} };
   }
 }
 
@@ -740,6 +805,7 @@ onUnmounted(() => {
 .rate-good { color: #1aac5a; font-weight: var(--fw-bold); }
 .rate-mid { color: #e6a23c; font-weight: var(--fw-bold); }
 .rate-bad { color: #f56c6c; font-weight: var(--fw-bold); }
+.rate-colored { font-weight: var(--fw-bold); }
 /* 列设置弹层：按指标分组勾选 */
 .col-set { display: flex; flex-direction: column; gap: 12px; }
 .col-set-group { display: flex; flex-direction: column; gap: 4px; }
