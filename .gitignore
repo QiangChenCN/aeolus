@@ -105,7 +105,7 @@ apps/api/runtime/logs/
 apps/api/logs/
 apps/api/runtime/pace_state.json
 # 考核/看板结果缓存与运行期导出 JSON（刷新产物，各环境自行生成，不进版本控制）
-# 注：apps/api/runtime/*.json 仅忽略「非点开头」的导出文件；已跟踪的 org_tree.json 与 jobs/ 不受影响。
+# 注：apps/api/runtime/*.json 仅忽略「非点开头」的导出文件；org_tree.json 已移除跟踪，jobs/ 历史产物仍跟踪。
 apps/api/runtime/results/
 apps/api/runtime/assessment-refresh-cooldown.json
 apps/api/runtime/*.json
@@ -180,7 +180,7 @@ packages/shared/dist/
 # CodeBuddy 工具数据（本地，不提交）
 .codebuddy/
 
-# 仓库根运行时数据目录（整体忽略未跟踪的刷新产物；已跟踪的 org_tree.json 等不受影响）
+# 仓库根运行时数据目录（整体忽略；org_tree.json 已移除跟踪，各环境自行生成）
 apps/api/runtime/
 
 # 时段设置按月落盘的运行时配置（「考核设置→时段设置」UI 写入，每月一个文件；已跟踪的 2026-09 为初始基线，仍保留）
