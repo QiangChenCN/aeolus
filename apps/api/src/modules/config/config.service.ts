@@ -714,14 +714,15 @@ export class ConfigService {
   private static readonly SQ_LEGACY_TIERS: Array<{ key: string; score: number }> = [
     { key: 't0', score: 0 }, { key: 't60', score: 60 }, { key: 't100', score: 100 },
   ];
-  /** 单个阈值归一化：空 → null（未设置）；负数/超范围（%）→ null（丢弃脏值）。 */
+  /** 单个阈值归一化：空 → null（未设置）；负数/超范围（%）→ null（丢弃脏值）。
+   *  保留输入的小数位，不四舍五入——档位顺序校验与打分都按原始精度比较/计算。 */
   private sqNormNum(v: unknown, metric: string): number | null {
     if (v === null || v === undefined || v === '') return null;
     const f = parseFloat(String(v));
     if (isNaN(f) || f < 0) return null;
     const m = RT_METRICS.find((x) => x.key === metric);
     if (m && m.unit === '%' && f > 100) return null;
-    return Math.round(f * 100) / 100;
+    return f;
   }
   /** 档位列表归一化：[{key,score}]，score 0~100、key 非空且唯一，按 score 升序；脏条目剔除；
    *  不足 2 档 → []（未设置；不再注入默认三档）。 */
