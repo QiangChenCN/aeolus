@@ -156,6 +156,23 @@ jobs:
             -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
             apps/api/tasks.json \
             "$ECS_USER@$ECS_HOST:/opt/aeolus/apps/api/tasks.json"
+          # 服务器侧依赖同步：本 workflow 只在 runner 上装依赖、下发 dist，
+          # 服务器的 node_modules 还停留在初始化时的快照；新增运行时依赖后
+          # 后端启动即 MODULE_NOT_FOUND → systemd 反复重启 → nginx 502。
+          # （2026-12-03 @wecom/aibot-node-sdk 实际踩过）
+          rsync -az \
+            -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            package.json pnpm-lock.yaml pnpm-workspace.yaml \
+            "$ECS_USER@$ECS_HOST:/opt/aeolus/"
+          for PKG in apps/api/package.json apps/web/package.json apps/mobile/package.json packages/shared/package.json; do
+            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+              "$ECS_USER@$ECS_HOST" "mkdir -p /opt/aeolus/$(dirname "$PKG")"
+            rsync -az \
+              -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+              "$PKG" "$ECS_USER@$ECS_HOST:/opt/aeolus/$PKG"
+          done
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "$ECS_USER@$ECS_HOST" 'cd /opt/aeolus && corepack pnpm install --frozen-lockfile --prod'
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "$ECS_USER@$ECS_HOST" 'systemctl restart aeolus-backend aeolus-worker'
 
