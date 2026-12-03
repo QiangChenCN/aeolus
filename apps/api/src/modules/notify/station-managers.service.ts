@@ -118,7 +118,7 @@ export class StationManagersService {
     const cfg = this.readFile() || { managers: [], stations: [] };
     const names = new Set<string>();
     for (const s of cfg.stations) for (const m of s.managers) names.add(m);
-    for (const m of cfg.managers) names.add(m.name);
+    // 只解析站点路由实际引用的姓名；顶层 managers 是历史遗留，不参与任务 @
     // 姓名解析委托钉钉ID 取数基座（本服务只收集映射里引用到的姓名）
     const r = await this.dingtalkIds.resolveNamesAuto([...names]);
     return { ...r, group: '通讯录' };
@@ -216,7 +216,7 @@ export class StationManagersService {
       .map((s) => s.name || s.station_name || s.station_id || '(未命名站点)');
     const names = new Set<string>();
     for (const s of cfg.stations) for (const m of s.managers || []) if (m.trim()) names.add(m.trim());
-    for (const m of cfg.managers || []) if (m.name?.trim()) names.add(m.name.trim());
+    // 顶层 managers 是历史遗留（不参与站点路由），不再纳入一致性告警
     if (!names.size) return out;
     let rows: { name: string; status: string }[] = [];
     try {
@@ -274,13 +274,13 @@ export class StationManagersService {
       return { ...this.get(), ok: false, error: 'stations 必须是数组' };
     }
 
-    // managers：显式传了才覆盖（一般只有旧数据迁移/手动修正才用）
-    const managersRaw = Array.isArray(input?.managers) ? input.managers : null;
-    const existing = this.readFile();
+    // 顶层 managers 是历史遗留（不参与站点路由）：UI 不维护它，普通保存直接清空，
+    // 避免已删除人员残留在旧配置里反复触发校验/告警。仅在显式传入时才写入。
+    const managersRaw = Array.isArray(input?.managers) ? input.managers : [];
     const nameSet = new Set<string>();
     const oidSet = new Set<string>();
     const managers: { name: string; mobile?: string; title?: string; open_id: string }[] = [];
-    for (const m of managersRaw || existing?.managers || []) {
+    for (const m of managersRaw) {
       const name = typeof m?.name === 'string' ? m.name.trim() : '';
       const mobile = typeof m?.mobile === 'string' ? m.mobile.trim() : '';
       const title = typeof m?.title === 'string' ? m.title.trim() : '';
@@ -335,10 +335,7 @@ export class StationManagersService {
 
     // 保存前校验：负责人姓名必须能在花名册中精确命中，避免手输错名/已删除人员再次落盘。
     // 花名册不可用时跳过校验（与 consistency() 一致），不阻塞配置保存。
-    const referenced = Array.from(new Set([
-      ...managers.map((m) => m.name),
-      ...stations.flatMap((s) => s.managers),
-    ])).filter(Boolean);
+    const referenced = Array.from(new Set(stations.flatMap((s) => s.managers))).filter(Boolean);
     if (referenced.length) {
       try {
         const rows = await this.pg.query<{ name: string }>(
