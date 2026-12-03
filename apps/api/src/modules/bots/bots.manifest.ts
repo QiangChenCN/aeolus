@@ -21,5 +21,11 @@ export const BOT_MANIFEST: BotManifest = {
       displayName: '运力达成查询',
       enabled: true,
     },
+    {
+      botId: 'std-achievement-wecom',
+      type: 'wecom',
+      displayName: '运力达成查询（企微）',
+      enabled: true,
+    },
   ],
 };

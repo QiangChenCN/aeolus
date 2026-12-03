@@ -16,10 +16,10 @@ export const CHANNEL_META = {
   },
   wecom: {
     label: '企业微信',
-    clientIdLabel: 'CorpID',
-    secretLabel: 'AppSecret',
-    secretHint: '企业微信应用凭据',
-    extra: [{ key: 'agentId', label: 'AgentId', placeholder: '企业应用 AgentId' }],
+    clientIdLabel: 'BotID',
+    secretLabel: 'Secret',
+    secretHint: '智能机器人长连接 BotID（长连接专用 Secret）',
+    extra: [],
   },
   feishu: {
     label: '飞书',

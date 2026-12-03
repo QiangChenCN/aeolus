@@ -23,9 +23,9 @@ type Candidate = NonNullable<RiderQueryResult['candidates']>[number];
  */
 @Injectable()
 export class StdAchievementBot implements Bot {
-  readonly botId = 'std-achievement';
-  readonly type = 'dingtalk';
-  readonly displayName = '运力达成查询';
+  readonly botId: string = 'std-achievement';
+  readonly type: string = 'dingtalk';
+  readonly displayName: string = '运力达成查询';
   private readonly logger = new Logger(StdAchievementBot.name);
   private readonly cfg: StdAchievementConfig;
   /** 同名歧义：记住最近一次给某用户展示的候选，供其回复序号选择（带过期）。 */

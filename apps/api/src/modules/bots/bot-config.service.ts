@@ -24,9 +24,9 @@ import { ChannelType, isChannelType } from './channel.interface';
 export interface CredentialGroup {
   id: string;
   label: string;
-  /** 主应用标识：钉钉 AppKey / 企微 CorpID / 飞书 AppID。 */
+  /** 主应用标识：钉钉 AppKey / 企微智能机器人 BotID / 飞书 AppID。 */
   clientId: string;
-  /** 主应用密钥：钉钉 AppSecret / 企微 AppSecret / 飞书 AppSecret。 */
+  /** 主应用密钥：钉钉 AppSecret / 企微长连接专用 Secret / 飞书 AppSecret。 */
   secret: string;
   enabled: boolean;
   /** 渠道类型；老数据缺省视为 dingtalk。 */

@@ -1,0 +1,207 @@
+import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
+import type { WsFrame } from '@wecom/aibot-node-sdk';
+import { BotRegistryService } from '../bot-registry.service';
+import { BotReply, IncomingMessage } from '../bot.interface';
+import { BotConfigService } from '../bot-config.service';
+import { ChannelConnection, ChannelGateway, GatewayReloadResult } from '../channel.interface';
+import { WecomClientProvider } from './wecom-client.provider';
+
+type WsClient = ReturnType<WecomClientProvider['getClient']>;
+type TextFrame = WsFrame<{
+  msgid?: string;
+  aibotid?: string;
+  chatid?: string;
+  chattype?: string;
+  from?: { userid?: string };
+  msgtype?: string;
+  text?: { content?: string };
+  [key: string]: unknown;
+}>;
+
+/**
+ * 企业微信智能机器人长连接网关：基于官方 `@wecom/aibot-node-sdk` 的 WSClient 收消息。
+ *
+ * 对齐钉钉 Stream 多连接网关：每个「已配置且被启用 bot 引用」的凭据分组各自建一条
+ * 长连接；入站消息携带来源 ref，`registry.dispatch(msg, ref)` 只路由给绑定该分组的 bot。
+ *
+ * 第一版能力：文本消息收发 + markdown 回复 + 实例绑定。流式/模板卡片留到第二版。
+ * 回复走 SDK 的 reply(frame, {msgtype:'markdown', markdown:{content}})（默认 cmd
+ * aibot_respond_msg，透传回调 req_id，SDK 内部串行队列 + 回执等待）。
+ *
+ * 注意：企微规定同一机器人同一时间只能有一个有效长连接，新连接会踢掉旧连接；
+ * SDK 内置心跳（30s）、指数退避重连与断线事件，本项目只在配置变更时全量 reload 重建。
+ */
+@Injectable()
+export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGateway {
+  readonly channel = 'wecom';
+  private readonly logger = new Logger(WecomBotGateway.name);
+  /** 凭据分组 ref → 该分组专属的长连接 client。 */
+  private readonly clients = new Map<string, NonNullable<WsClient>>();
+
+  constructor(
+    private readonly clientProvider: WecomClientProvider,
+    private readonly cfg: BotConfigService,
+    private readonly registry: BotRegistryService,
+  ) {}
+
+  onModuleInit(): void {
+    if (!this.cfg.isBotEnabled()) {
+      this.logger.warn('机器人已禁用（botEnabled=false），企微网关不启动');
+      return;
+    }
+    this.connectAll();
+  }
+
+  /** 应建连的分组：企微渠道凭据可用（已启用且完整）且被启用 bot 引用。 */
+  private refsToConnect(): string[] {
+    const avail = new Set(this.clientProvider.availableRefs());
+    const used = this.registry.activeRefs();
+    return used.filter((r) => avail.has(r));
+  }
+
+  private connectRef(ref: string): void {
+    const client = this.clientProvider.getClient(ref);
+    if (!client) {
+      this.logger.warn('凭据分组 %s 缺少企微凭据或渠道不符，跳过建连', ref);
+      return;
+    }
+    this.clients.set(ref, client);
+    // 只订阅文本消息：第一版查询机器人只处理文本，其余消息类型由 SDK 内部忽略。
+    client.on('message.text', (frame: TextFrame) => {
+      void this.handle(frame, ref);
+    });
+    client.on('authenticated', () => this.logger.log('企微长连接已认证 ref=%s', ref));
+    client.on('disconnected', (reason: string) =>
+      this.logger.warn('企微长连接断开 ref=%s: %s', ref, reason || '未知原因'),
+    );
+    client.on('error', (e: Error) =>
+      this.logger.error('企微长连接异常 ref=%s: %s', ref, e?.message || String(e)),
+    );
+    client.connect();
+    this.logger.log('企微长连接网关已启动 ref=%s', ref);
+  }
+
+  private connectAll(): void {
+    for (const ref of this.refsToConnect()) this.connectRef(ref);
+    this.logger.log('企微长连接网关共建立 %d 个连接', this.clients.size);
+  }
+
+  /** 热重载：凭据/开关/绑定变化后重连；返回当前状态快照（供前端展示）。 */
+  async reload(): Promise<GatewayReloadResult> {
+    if (!this.cfg.isBotEnabled()) {
+      this.detachAll();
+      return { ok: true, started: false, detail: '机器人已禁用，企微网关未启动' };
+    }
+    this.clientProvider.invalidate();
+    this.detachAll();
+    this.connectAll();
+    const n = this.clients.size;
+    return {
+      ok: true,
+      started: n > 0,
+      detail: n > 0 ? `企微已重连 ${n} 个连接` : '无可用企微凭据或未被引用，企微网关未启动',
+    };
+  }
+
+  private detachAll(): void {
+    for (const client of this.clients.values()) {
+      try {
+        client.disconnect();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.clients.clear();
+  }
+
+  /** 当前是否至少有一条真实建立的连接（以 SDK isConnected 为准）。 */
+  isConnected(): boolean {
+    return Array.from(this.clients.values()).some((c) => c.isConnected);
+  }
+
+  /** 连接明细（前端展示每个凭据分组的连接状态）。 */
+  listConnections(): ChannelConnection[] {
+    const active = new Set(this.registry.activeRefs());
+    const avail = new Set(this.clientProvider.availableRefs());
+    const refs = new Set<string>([...active, ...avail]);
+    return [...refs].map((ref) => {
+      const client = this.clients.get(ref);
+      return {
+        ref,
+        clientId: this.clientProvider.getClientId(ref),
+        connected: client?.isConnected ?? false,
+        missingCredential: active.has(ref) && !avail.has(ref),
+      };
+    });
+  }
+
+  onModuleDestroy(): void {
+    this.detachAll();
+  }
+
+  private toIncoming(frame: TextFrame, messageId: string): IncomingMessage {
+    const b = frame.body || {};
+    return {
+      rawText: b.text?.content ?? '',
+      conversationId: b.chatid ?? '',
+      msgId: b.msgid ?? messageId,
+      senderNick: '',
+      senderStaffId: b.from?.userid ?? '',
+      sessionWebhook: '',
+      robotCode: b.aibotid ?? '',
+      msgtype: b.msgtype ?? 'text',
+      conversationType: b.chattype === 'group' ? '2' : '1',
+      senderId: b.from?.userid ?? '',
+      senderCorpId: '',
+    };
+  }
+
+  private async handle(frame: TextFrame, ref: string): Promise<void> {
+    const reqId = frame.headers?.req_id ?? '';
+    const messageId = frame.body?.msgid ?? reqId;
+    try {
+      const msg = this.toIncoming(frame, messageId);
+      const reply = await this.queryWithTimeout(msg, ref);
+      const client = this.clients.get(ref);
+      if (!client) {
+        this.logger.warn('ref %s 无可用连接，跳过回复', ref);
+        return;
+      }
+      await client.reply(frame, {
+        msgtype: 'markdown',
+        markdown: {
+          content: reply?.content ?? '（无返回）',
+          title: reply?.title || '查询结果',
+        },
+      });
+    } catch (e) {
+      this.logger.error('处理企微入站消息异常 ref=%s: %s', ref, (e as Error).message);
+    }
+  }
+
+  /** 统一查询一次，超时返回「查询超时」终态回复（绝不无限等待）。 */
+  private async queryWithTimeout(msg: IncomingMessage, ref: string): Promise<BotReply> {
+    const timeoutSec = this.registry.timeoutForRef(ref);
+    let reply: BotReply | void;
+    try {
+      reply = await Promise.race([
+        this.registry.dispatch(msg, ref),
+        new Promise<BotReply>((_, reject) =>
+          setTimeout(() => reject(new Error('timeout')), timeoutSec * 1000),
+        ),
+      ]);
+    } catch {
+      return {
+        kind: 'markdown',
+        content:
+          `⏳ 查询超时（超过 ${timeoutSec} 秒）。\n` +
+          '可能是风神接口响应慢或登录态失效，请稍后重试。',
+        title: '查询超时',
+        state: 'timeout',
+      };
+    }
+    return (
+      reply ?? { kind: 'markdown', content: '（无返回）', title: '查询结果', state: 'ok' }
+    );
+  }
+}
