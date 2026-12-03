@@ -32,6 +32,8 @@ export interface WecomRunResult {
 const NAME_RE = /^[A-Za-z][A-Za-z0-9_-]*$/;
 
 export interface WecomUpgradeProgress {
+  /** install=首次安装，upgrade=版本更新；共用同一任务槽位，避免并发执行两个 npm install。 */
+  kind: 'install' | 'upgrade';
   running: boolean;
   phase: 'idle' | 'checking' | 'install' | 'done' | 'error';
   detail: string;
@@ -64,7 +66,7 @@ function compareVersions(a: string, b: string): number {
 export class WecomCliService {
   private readonly logger = new Logger(WecomCliService.name);
   private upgradeProgress: WecomUpgradeProgress = {
-    running: false, phase: 'idle', detail: '', percent: 0,
+    kind: 'upgrade', running: false, phase: 'idle', detail: '', percent: 0,
     current: null, latest: null, startedAt: null, finishedAt: null, error: null,
   };
   private upgradeTimer: NodeJS.Timeout | null = null;
@@ -221,48 +223,70 @@ export class WecomCliService {
   startUpgrade(): WecomUpgradeProgress {
     if (this.upgradeProgress.running) return this.getUpgradeProgress();
     this.upgradeProgress = {
-      running: true, phase: 'checking', detail: '检查版本', percent: 1,
+      kind: 'upgrade', running: true, phase: 'checking', detail: '检查版本', percent: 1,
       current: null, latest: null, startedAt: new Date().toISOString(), finishedAt: null, error: null,
     };
-    void this.runUpgradeJob();
+    void this.runNpmJob();
     return this.getUpgradeProgress();
   }
 
-  /** 后台执行：先只读检查，再 npm install -g @wecom/cli@latest，全过程更新阶段与原文输出。 */
-  private async runUpgradeJob(): Promise<void> {
+  /** 启动异步安装：npm install -g @wecom/cli。已安装则直接返回完成态。 */
+  startInstall(): WecomUpgradeProgress {
+    if (this.upgradeProgress.running) return this.getUpgradeProgress();
+    if (this.cfg.masked().binFound) {
+      return {
+        kind: 'install', running: false, phase: 'done', detail: '已安装 wecom-cli', percent: 100,
+        current: null, latest: null, startedAt: null, finishedAt: new Date().toISOString(), error: null,
+      };
+    }
+    this.upgradeProgress = {
+      kind: 'install', running: true, phase: 'install', detail: '安装中', percent: 1,
+      current: null, latest: null, startedAt: new Date().toISOString(), finishedAt: null, error: null,
+    };
+    void this.runNpmJob();
+    return this.getUpgradeProgress();
+  }
+
+  /** 后台执行 npm 任务：upgrade 先只读检查版本，install 直接安装；全过程更新阶段与原文输出。 */
+  private async runNpmJob(): Promise<void> {
     const p = this.upgradeProgress;
+    const isInstall = p.kind === 'install';
+    const verb = isInstall ? '安装' : '更新';
     let out = '';
     let err = '';
     let code = -1;
     try {
-      const info = await this.checkUpdate();
-      p.current = info.current;
-      p.latest = info.latest;
-      if (!info.ok) {
-        p.phase = 'error'; p.detail = '检查更新失败';
-        p.error = info.error || '检查更新失败';
-        return;
-      }
-      if (!info.needsUpdate) {
-        p.phase = 'done'; p.detail = '已是最新版本'; p.percent = 100;
-        return;
+      if (!isInstall) {
+        const info = await this.checkUpdate();
+        p.current = info.current;
+        p.latest = info.latest;
+        if (!info.ok) {
+          p.phase = 'error'; p.detail = '检查更新失败';
+          p.error = info.error || '检查更新失败';
+          return;
+        }
+        if (!info.needsUpdate) {
+          p.phase = 'done'; p.detail = '已是最新版本'; p.percent = 100;
+          return;
+        }
       }
 
-      p.phase = 'install'; p.detail = '更新中'; p.percent = 50;
+      p.phase = 'install'; p.detail = `${verb}中`; p.percent = 50;
       const npm = this.cfg.resolveNpm();
-      const child = spawn(npm, ['install', '-g', '@wecom/cli@latest'], {
+      const pkg = isInstall ? '@wecom/cli' : '@wecom/cli@latest';
+      const child = spawn(npm, ['install', '-g', pkg], {
         cwd: this.cfg.runtimeDir, windowsHide: true,
       });
       const onData = (d: Buffer | string) => {
         const s = String(d);
         out += s;
-        p.detail = `更新中：${(s.trim() || out.trim()).slice(-180)}`;
+        p.detail = `${verb}中：${(s.trim() || out.trim()).slice(-180)}`;
       };
       child.stdout?.on('data', onData);
       child.stderr?.on('data', (d) => { err += String(d); onData(d); });
       this.upgradeTimer = setTimeout(() => {
         child.kill('SIGTERM');
-        err += '\n升级超时（300s）';
+        err += `\n${verb}超时（300s）`;
       }, 300000);
       code = await new Promise<number>((resolve) => {
         child.on('error', (e) => { err += e.message; resolve(-1); });
@@ -270,13 +294,16 @@ export class WecomCliService {
       });
 
       if (code === 0) {
-        p.phase = 'done'; p.percent = 100; p.detail = '更新完成';
+        p.phase = 'done'; p.percent = 100;
+        p.detail = isInstall
+          ? '安装完成（若仍提示找不到，请重启后端或填写 CLI 绝对路径）'
+          : '更新完成';
       } else {
-        p.phase = 'error'; p.detail = '更新失败';
+        p.phase = 'error'; p.detail = `${verb}失败`;
         p.error = err.trim() || out.trim().slice(-2000) || `npm 退出码 ${code}`;
       }
     } catch (e) {
-      p.phase = 'error'; p.detail = '更新失败'; p.error = (e as Error).message;
+      p.phase = 'error'; p.detail = `${verb}失败`; p.error = (e as Error).message;
     } finally {
       if (this.upgradeTimer) { clearTimeout(this.upgradeTimer); this.upgradeTimer = null; }
       p.running = false;

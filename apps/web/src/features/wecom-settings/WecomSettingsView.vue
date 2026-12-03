@@ -11,6 +11,17 @@
         <el-button link type="primary" size="small" :loading="refreshing" @click="refresh">刷新</el-button>
       </template>
 
+      <div v-if="cfgLoaded && !cfg.binFound" class="install-box">
+        <div>
+          <strong>未检测到 wecom-cli</strong>
+          <div class="tip">授权、版本检查与功能测试台都依赖官方 CLI。点击安装将执行 npm install -g @wecom/cli。</div>
+        </div>
+        <el-button
+          v-perm="'admin:bot'" type="primary" size="small"
+          :loading="upgrade.running && upgrade.kind === 'install'" @click="doInstall"
+        >安装 CLI</el-button>
+      </div>
+
       <div class="wc-state">
         <span class="dot" :class="status.authorized ? 'ok' : 'off'" />
         <span class="state-text">{{ stateText }}</span>
@@ -110,7 +121,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   wecomConfig, saveWecomConfig, wecomStatus, wecomVersion,
   wecomAuthInit, wecomAuthCancel, wecomQrcode, wecomAuthLog,
-  wecomUpdateCheck, wecomUpdateStatus, wecomUpdateStart,
+  wecomUpdateCheck, wecomUpdateStatus, wecomUpdateStart, wecomInstall,
 } from '@shared/api/wecom.js';
 import WecomApiTester from './WecomApiTester.vue';
 
@@ -133,7 +144,7 @@ let authStartedAt = 0;
 const checking = ref(false);
 const updateInfo = reactive({ current: '', latest: '', needsUpdate: false });
 const updateError = ref('');
-const upgrade = reactive({ running: false, phase: 'idle', detail: '', percent: 0, error: null });
+const upgrade = reactive({ kind: 'upgrade', running: false, phase: 'idle', detail: '', percent: 0, error: null });
 let upgradeTimer = null;
 
 const stateText = computed(() => {
@@ -176,6 +187,7 @@ async function checkVersion() {
 }
 
 function applyUpgrade(d) {
+  upgrade.kind = d?.kind || 'upgrade';
   upgrade.running = !!d?.running;
   upgrade.phase = d?.phase || 'idle';
   upgrade.detail = d?.detail || '';
@@ -197,12 +209,33 @@ async function pollUpgrade() {
     if (!d.running && wasRunning) {
       stopUpgradePoll();
       await refresh();
+      await loadConfig();
       await checkVersion();
-      if (d.phase === 'done') ElMessage.success('企业微信 CLI 更新完成');
-      else ElMessage.error(d.error || '更新失败');
+      const isInstall = d.kind === 'install';
+      if (d.phase === 'done') ElMessage.success(isInstall ? 'CLI 安装完成' : '企业微信 CLI 更新完成');
+      else ElMessage.error(d.error || (isInstall ? '安装失败' : '更新失败'));
     }
   } catch (e) {
     upgrade.error = e.message || '轮询升级状态失败';
+  }
+}
+
+async function doInstall() {
+  if (upgrade.running) return;
+  const ok = await ElMessageBox.confirm(
+    '将在服务端执行 npm install -g @wecom/cli（全局安装）。安装后若仍提示找不到，请重启后端或在高级配置里填写 CLI 绝对路径。',
+    '安装企业微信 CLI',
+    { type: 'warning', confirmButtonText: '安装', cancelButtonText: '取消' },
+  ).then(() => true).catch(() => false);
+  if (!ok) return;
+  try {
+    const r = await wecomInstall();
+    if (r && r.ok === false) throw new Error(r.error || '启动安装失败');
+    applyUpgrade(r || {});
+    stopUpgradePoll();
+    upgradeTimer = setInterval(pollUpgrade, 1000);
+  } catch (e) {
+    fail(e, '启动安装失败');
   }
 }
 
@@ -380,6 +413,11 @@ onBeforeUnmount(() => {
 .detail { font-size: 12px; margin-top: var(--sp-4); }
 .wc-actions { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .tip { color: var(--el-text-color-secondary); font-size: 12px; }
+.install-box {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12);
+  padding: 10px 12px; margin-bottom: var(--sp-12);
+  background: #fff8e1; border: 1px solid #ffe082; border-radius: 4px;
+}
 .ok-tip { color: #2e7d32; font-size: 12px; }
 .qr-wrap { margin-top: var(--sp-16); display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-8); }
 .qr { width: 220px; height: 220px; border: 1px solid var(--el-border-color); }

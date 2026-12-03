@@ -62,6 +62,13 @@ export class WecomController {
     return this.cli.startUpgrade();
   }
 
+  /** 首次安装 CLI（npm install -g @wecom/cli）；进度沿用 update/status 轮询。 */
+  @RequirePerm('admin:bot')
+  @Post('install')
+  install() {
+    return this.cli.startInstall();
+  }
+
   /** schema?name=service.resource.method；不传 name 则列出全部服务。 */
   @RequirePerm('admin:bot')
   @Get('schema')

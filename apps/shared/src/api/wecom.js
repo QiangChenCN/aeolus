@@ -15,6 +15,8 @@ export function wecomVersion() { return request('/wecom/version'); }
 export function wecomUpdateCheck() { return request('/wecom/update/check'); }
 export function wecomUpdateStatus() { return request('/wecom/update/status'); }
 export function wecomUpdateStart() { return request('/wecom/update/start', { method: 'POST' }); }
+/** 一键安装 CLI（未检测到 wecom-cli 时使用） */
+export function wecomInstall() { return request('/wecom/install', { method: 'POST' }); }
 export function wecomSchema(name) {
   return request('/wecom/schema' + (name ? '?name=' + encodeURIComponent(name) : ''));
 }
