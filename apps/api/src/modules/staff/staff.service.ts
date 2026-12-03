@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PgService } from '../pg/pg.service';
 import { PersonnelChangesService } from '../personnel/personnel-changes.service';
 import { PositionService } from './position.service';
+import { StationManagersService } from '../notify/station-managers.service';
 import { BizError } from '../../common/biz.error';
 import { str, beijingNowStr, escapeLike, maskMobile, isYmd } from '../../common/format.util';
 
@@ -76,6 +77,7 @@ export class StaffService {
     private readonly pg: PgService,
     private readonly changes: PersonnelChangesService,
     private readonly positions: PositionService,
+    private readonly stationManagers: StationManagersService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -303,6 +305,14 @@ export class StaffService {
     const autoRegistered = patch.position !== undefined
       ? await this.positions.autoRegisterFromStaff(str(patch.position).trim(), actor)
       : '';
+    // 改名后同步站点负责人配置（失败不阻断人员保存，仅告警）
+    if (patch.name !== undefined && str(patch.name) !== cur.name) {
+      try {
+        this.stationManagers.renameManagerName(cur.name, str(patch.name));
+      } catch (e) {
+        this.logger.warn(`负责人配置改名同步失败（${cur.name} → ${str(patch.name)}）：${(e as Error).message.slice(0, 120)}`);
+      }
+    }
     return { ok: true, autoRegistered: autoRegistered || undefined };
   }
 
@@ -314,6 +324,12 @@ export class StaffService {
     const res = await this.pg.query('DELETE FROM staff_roster WHERE id = $1 RETURNING id', [id]);
     if (!res.length) throw new BizError(`人员记录 #${id} 不存在`);
     await this.changes.record({ target_type: 'staff', target_id: id, target_name: str(cur.name), change_type: 'delete', operator: actor });
+    // 删除后清理站点负责人配置中的旧姓名（失败不阻断删除，仅告警）
+    try {
+      this.stationManagers.removeManagerName(cur.name);
+    } catch (e) {
+      this.logger.warn(`负责人配置删除同步失败（${cur.name}）：${(e as Error).message.slice(0, 120)}`);
+    }
     return { ok: true };
   }
 

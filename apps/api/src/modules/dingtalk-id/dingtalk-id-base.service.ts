@@ -76,6 +76,24 @@ export class DingtalkIdBaseService {
     }
   }
 
+  /** 花名册改名后把解析缓存键从旧名迁到新名（旧键存在且新键未占用时才迁）。 */
+  renameCacheKey(before: string, after: string): void {
+    const b = (before || '').trim();
+    const a = (after || '').trim();
+    if (!b || !a || b === a) return;
+    try {
+      const c = this.readCache();
+      const oid = c.ids[b];
+      if (!oid) return;
+      if (!c.ids[a]) c.ids[a] = oid;
+      delete c.ids[b];
+      c.updated_at = new Date().toISOString();
+      this.writeCache(c);
+    } catch (e) {
+      this.logger.warn(`钉钉ID缓存改名迁移失败（${b} → ${a}）：${(e as Error).message.slice(0, 120)}`);
+    }
+  }
+
   /** 缓存快照（UI 展示用）：来源群 + 更新时间 + {姓名: ID} 明细。 */
   cacheSnapshot(): { group: string; updated_at: string; ids: Record<string, string> } {
     const c = this.readCache();

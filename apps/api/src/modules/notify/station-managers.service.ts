@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { StationManagersCfg } from './notify-config';
+import { StationManagerEntry, StationManagersCfg } from './notify-config';
 import { DingtalkIdBaseService, ResolvedNames } from '../dingtalk-id/dingtalk-id-base.service';
 import { PgService } from '../pg/pg.service';
 
@@ -33,6 +33,8 @@ export interface ManagersConsistency {
  * 未配置/解析不到就不 @（任务日志告警）。
  *
  * 站点映射同理：station_managers.json 是唯一事实来源，不存在时所有站点都视为未配置。
+ * 人员花名册删除/改名时由 StaffService 调用本服务的 removeManagerName/renameManagerName 级联同步，
+ * 保存配置时则反向校验姓名必须存在于花名册，避免两头漂移。
  */
 @Injectable()
 export class StationManagersService {
@@ -132,6 +134,71 @@ export class StationManagersService {
       ids.push(m.open_id);
     }
     return ids;
+  }
+
+  /** 人员删除后清理：从所有站点与显式清单里移除该姓名（无变更不写盘）。 */
+  removeManagerName(name: string): boolean {
+    const n = (name || '').trim();
+    if (!n) return false;
+    const cfg = this.readFile();
+    if (!cfg) return false;
+    let changed = false;
+    for (const s of cfg.stations) {
+      const before = s.managers || [];
+      const after = before.filter((m) => m !== n);
+      if (after.length !== before.length) {
+        s.managers = after;
+        changed = true;
+      }
+    }
+    const beforeManagers = cfg.managers || [];
+    const afterManagers = beforeManagers.filter((m) => m.name !== n);
+    if (afterManagers.length !== beforeManagers.length) {
+      cfg.managers = afterManagers;
+      changed = true;
+    }
+    if (changed) {
+      this.writeFile(cfg);
+      this.logger.log(`人员「${n}」已删除：同步清理站点负责人配置中的引用`);
+    }
+    return changed;
+  }
+
+  /** 人员改名后同步：替换所有站点与显式清单中的旧姓名并去重，同时迁移钉钉ID缓存键。 */
+  renameManagerName(before: string, after: string): boolean {
+    const b = (before || '').trim();
+    const a = (after || '').trim();
+    if (!b || !a || b === a) return false;
+    const cfg = this.readFile();
+    if (!cfg) return false;
+    let changed = false;
+    for (const s of cfg.stations) {
+      const ms = s.managers || [];
+      if (!ms.includes(b)) continue;
+      const next: string[] = [];
+      for (const m of ms) {
+        const v = m === b ? a : m;
+        if (!next.includes(v)) next.push(v);
+      }
+      s.managers = next;
+      changed = true;
+    }
+    const managers = cfg.managers || [];
+    if (managers.some((m) => m.name === b)) {
+      const next: StationManagerEntry[] = [];
+      for (const m of managers) {
+        const entry = m.name === b ? { ...m, name: a } : m;
+        if (!next.some((x) => x.name === entry.name)) next.push(entry);
+      }
+      cfg.managers = next;
+      changed = true;
+    }
+    if (changed) {
+      this.writeFile(cfg);
+      this.dingtalkIds.renameCacheKey(b, a);
+      this.logger.log(`人员「${b}」改名为「${a}」：同步更新站点负责人配置与钉钉ID缓存`);
+    }
+    return changed;
   }
 
   // ── 一致性巡检（双事实来源风险点的对冲） ──
@@ -264,6 +331,32 @@ export class StationManagersService {
         teams: allTeams,
         managers: Array.from(new Set(ms)) as string[],
       });
+    }
+
+    // 保存前校验：负责人姓名必须能在花名册中精确命中，避免手输错名/已删除人员再次落盘。
+    // 花名册不可用时跳过校验（与 consistency() 一致），不阻塞配置保存。
+    const referenced = Array.from(new Set([
+      ...managers.map((m) => m.name),
+      ...stations.flatMap((s) => s.managers),
+    ])).filter(Boolean);
+    if (referenced.length) {
+      try {
+        const rows = await this.pg.query<{ name: string }>(
+          'SELECT name FROM staff_roster WHERE name = ANY($1)',
+          [referenced],
+        );
+        const known = new Set((rows || []).map((r) => String(r.name).trim()));
+        const unknown = referenced.filter((n) => !known.has(n));
+        if (unknown.length) {
+          return {
+            ...this.get(),
+            ok: false,
+            error: `以下负责人不在人员花名册中，请先到「人事管理 → 人员管理」新增或修正姓名：${unknown.join('、')}`,
+          };
+        }
+      } catch (e) {
+        this.logger.warn(`负责人花名册校验跳过：${(e as Error).message.slice(0, 120)}`);
+      }
     }
 
     const next: StationManagersCfg = { managers, stations };
