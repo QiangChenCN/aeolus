@@ -1,8 +1,8 @@
 /**
- * 通知相关业务配置（移植自 common/ding_common.py，单一事实来源）。
+ * 通知相关业务配置（目标群名、团队→站点映射、负责人配置类型）。
  *
- * 迁到 Nest 的原因：@人 / 站点映射 / 目标群原本散在 Python 脚本常量里，
- * 迁移后所有任务共用此表，避免多处真相。
+ * 站点→负责人映射与姓名→钉钉ID 解析已分别由组织架构页与钉钉ID 取数基座维护，
+ * 本文件不再保存任何硬编码的站长名单或 openDingTalkId。
  */
 
 /** 生产目标群（群名，由 dingtalk 模块按名解析 openConversationId）。 */
@@ -11,40 +11,12 @@ export const PRODUCTION_GROUP_NAME = '站点日常管理通知群';
 /** 不满意单申诉提醒的默认目标群（按群名运行时解析）。 */
 export const APPEAL_GROUP_NAME = '德佑-不满意&电联整改群';
 
-/** 站长 openDingTalkId（唯一来源，单点维护）。 */
-export const MANAGER_OPENID: Record<string, string> = {
-  印立澳: 'DPfqe5kgpkHx7AXNrf7BrKGrxqcvKvxSd',
-  黄志兵: 'DPfqe5kgpkHwYiSpjMUkVyV61DO1Mrjbsy',
-  陈冬冬: 'DPfqe5kgpkHzNdAcGHhJxfeqUVOX9yXkT',
-  黄山山: 'DPfqe5kgpkHyd91NTC90G2IiSxB0RkiivpA',
-  薛再: 'DPfqe5kgpkHyYiisIOCs5WscmzrIDCGJDd',
-  朱星林: 'DPfqe5kgpkHzIRNj5mq36BbDKbd0yzdGv',
-  房志才: 'DPfqe5kgpkHxKyooghHBVTfeWdOFyxXfd', // 钉钉显示名
-  房铭瑞: 'DPfqe5kgpkHxKyooghHBVTfeWdOFyxXfd', // 风神旧写法
-  房瑞铭: 'DPfqe5kgpkHxKyooghHBVTfeWdOFyxXfd', // 2026-09-01 起改名后的写法
-  // 以下为任务执行人解析补充（非站点站长）
-  陈强: 'DPfqe5kgpkHxba3uvPNyVEysCiiDE1gleG',
-  裴笑天: 'DPfqe5kgpkHxkxs0mCRvvELW9k9ApiSgRH',
-};
-
 /** 团队名称(风神/CSV) -> 站点简称。 */
 export const TEAM_TO_STATION: Record<string, string> = {
   '东莞市黄江镇站-UB': '黄江',
   '东莞市长安万科站-UB': '万科',
   '东莞市大岭山大学城站-UB': '大岭山大学城',
 };
-
-/** 站点简称 -> 站长姓名列表。 */
-export const STATION_MANAGERS: Record<string, string[]> = {
-  黄江: ['印立澳', '黄志兵'],
-  万科: ['陈冬冬', '黄山山', '薛再'],
-  大岭山大学城: ['房铭瑞', '朱星林'],
-};
-
-/** 站点简称 -> 站长姓名（找不到返回空数组）。 */
-export function stationManagers(station: string): string[] {
-  return STATION_MANAGERS[(station || '').trim()] || [];
-}
 
 // ── 站点负责人运行时配置（station-managers.service 落盘 / UI 维护）──
 
@@ -77,31 +49,6 @@ export interface StationEntry {
 export interface StationManagersCfg {
   managers: StationManagerEntry[];
   stations: StationEntry[];
-}
-
-/** 由硬编码常量导出的默认配置：runtime JSON 不存在时的兜底，也是 UI 首次保存的种子数据。 */
-export function defaultStationManagersConfig(): StationManagersCfg {
-  const seen = new Set<string>();
-  const managers: StationManagerEntry[] = [];
-  for (const [name, openId] of Object.entries(MANAGER_OPENID)) {
-    if (seen.has(openId)) continue; // 房志才/房铭瑞/房瑞铭 同人异名共用一个 openid，去重保首个
-    seen.add(openId);
-    managers.push({ name, open_id: openId });
-  }
-  const alias: Record<string, string[]> = {};
-  for (const [team, st] of Object.entries(TEAM_TO_STATION)) {
-    (alias[st] ||= []).push(team);
-  }
-  return {
-    managers,
-    stations: Object.entries(STATION_MANAGERS).map(([name, ms]) => ({
-      name,
-      station_name: (alias[name] || [])[0] || '',
-      station_id: '',
-      teams: alias[name] || [],
-      managers: [...ms],
-    })),
-  };
 }
 
 /** 团队名称 -> 站点简称（找不到返回 `未匹配:<team>`，与旧 Python 一致）。 */

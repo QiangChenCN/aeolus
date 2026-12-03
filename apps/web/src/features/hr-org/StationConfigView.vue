@@ -3,9 +3,9 @@
     <div class="org-bar">
       <h2 class="v-title">站点配置</h2>
       <span class="org-src" v-if="teamsSource">站点目录来源：{{ teamsSource === 'xtop' ? '风神实时' : '本地兜底缓存' }}</span>
-      <el-tag v-if="dirty" type="warning" effect="light" size="small">未保存更改</el-tag>
+      <el-tag v-if="dirty" type="warning" effect="light" size="default">未保存更改</el-tag>
       <el-tooltip v-if="canWrite" content="保存城市/业务线/站点归属（org_tree），同时生效于数据权限可见范围" placement="top">
-        <el-button type="primary" size="small" :loading="saving" :disabled="!orgDirty" @click="onSave">保存组织配置</el-button>
+        <el-button type="primary" size="default" :loading="saving" :disabled="!orgDirty" @click="onSave">保存组织配置</el-button>
       </el-tooltip>
       <span class="sp" />
     </div>
@@ -43,8 +43,8 @@
               <span v-if="data.kind === 'station'" class="ui-dot" :class="data.dead ? 'ui-dot--muted' : 'ui-dot--ok'" />
               <span v-if="data.kind === 'group'" class="ui-dot" :class="data.warn ? 'ui-dot--warn' : 'ui-dot--info'" />
               <span class="org-tree-label" :title="data.label">{{ data.label }}</span>
-              <el-tag v-if="data.dead" size="small" type="info" effect="plain">已失效</el-tag>
-              <el-tag v-if="data.countText" size="small" type="info" effect="plain">{{ data.countText }}</el-tag>
+              <el-tag v-if="data.dead" size="default" type="info" effect="plain">已失效</el-tag>
+              <el-tag v-if="data.countText" size="default" type="info" effect="plain">{{ data.countText }}</el-tag>
             </span>
           </template>
         </el-tree>
@@ -56,12 +56,13 @@
         <el-tabs v-model="tab" type="card" class="org-tabs">
           <!-- Tab：站点配置（站点级绑定：城市、业务线归属；保存后生效） -->
           <el-tab-pane name="station">
-            <template #label>站点配置<el-tag v-if="dirty" size="small" type="warning" effect="light" class="tab-dot">*</el-tag></template>
+            <template #label>站点配置<el-tag v-if="dirty" size="default" type="warning" effect="light" class="tab-dot">*</el-tag></template>
             <el-card class="org-card" shadow="never">
               <template #header>
                 <div class="org-card-head">
                   <template v-if="canMgrWrite">
-                    <el-button class="org-head-right" size="small" type="primary" plain @click="addMgrStation">添加站点映射</el-button>
+                    <el-button class="org-head-right" size="default" type="primary" plain @click="addMgrStation">添加站点映射</el-button>
+                    <el-button v-if="mgrDirty" size="default" type="primary" :loading="mgrSaving" @click="onSaveManagers">保存负责人配置</el-button>
                   </template>
                 </div>
               </template>
@@ -77,32 +78,32 @@
                 <el-table-column label="站点" min-width="160">
                   <template #default="{ row }">
                     <el-select v-if="row.blank" :model-value="row.id" filterable allow-create default-first-option
-                      size="small" placeholder="选择无业务归属的站点" class="org-cell-sel"
+                      size="default" placeholder="选择无业务归属的站点" class="org-cell-sel"
                       @update:model-value="(v) => onPickStation(row, v)">
                       <el-option v-for="t in addableStationOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
                     </el-select>
                     <template v-else>
                       <span class="u-strong">{{ row.name }}</span>
-                      <el-tag v-if="row.dead" size="small" type="info" effect="plain" class="tab-dot">已失效</el-tag>
+                      <el-tag v-if="row.dead" size="default" type="info" effect="plain" class="tab-dot">已失效</el-tag>
                     </template>
                   </template>
                 </el-table-column>
                 <el-table-column label="站点简称" min-width="120">
                   <template #default="{ row }">
-                    <el-input :model-value="shortNameOf(row)" size="small" :disabled="!canMgrWrite || row.blank"
+                    <el-input :model-value="shortNameOf(row)" size="default" :disabled="!canMgrWrite || row.blank"
                       placeholder="选填" class="org-short-input" @update:model-value="(v) => setShortName(row, v)" />
                   </template>
                 </el-table-column>
                 <el-table-column label="站点地址" min-width="160">
                   <template #default="{ row }">
-                    <el-input :model-value="addressOf(row)" size="small" :disabled="!canMgrWrite || row.blank"
+                    <el-input :model-value="addressOf(row)" size="default" :disabled="!canMgrWrite || row.blank"
                       placeholder="选填" @update:model-value="(v) => setAddress(row, v)" />
                   </template>
                 </el-table-column>
                 <el-table-column label="负责人" min-width="180">
                   <template #default="{ row }">
                     <el-select :model-value="managersOf(row.id)" multiple filterable allow-create default-first-option
-                      size="small" class="mgr-sel" :disabled="!canMgrWrite" placeholder="按岗位分组选择，或手输姓名"
+                      size="default" class="mgr-sel" :disabled="!canMgrWrite" placeholder="按岗位分组选择，或手输姓名"
                       @update:model-value="(v) => setManagers(row, v)">
                       <el-option-group v-for="g in nameGroups" :key="g.label" :label="g.label">
                         <el-option v-for="m in g.names" :key="m" :label="m" :value="m" />
@@ -113,7 +114,7 @@
                 <el-table-column label="业务归属" min-width="150">
                   <template #default="{ row }">
                     <el-select
-                      :model-value="directBlOf(row.id)" :disabled="!canWrite" size="small"
+                      :model-value="directBlOf(row.id)" :disabled="!canWrite" size="default"
                       class="org-cell-sel" placeholder="按城市"
                       @update:model-value="(v) => setDirectBl(row.id, v)"
                     >
@@ -125,7 +126,7 @@
                 <el-table-column label="城市" min-width="120">
                   <template #default="{ row }">
                     <el-select
-                      :model-value="cityOf(row.id)" :disabled="!canWrite" size="small" clearable
+                      :model-value="cityOf(row.id)" :disabled="!canWrite" size="default" clearable
                       placeholder="未归属" class="org-cell-sel"
                       @update:model-value="(v) => setStationCity(row.id, v)"
                     >
@@ -135,10 +136,8 @@
                 </el-table-column>
                 <el-table-column label="操作" align="center" min-width="90">
                   <template #default="{ row }">
-                    <el-button v-if="mgrAdding && canMgrWrite" link type="primary" size="small"
-                      :loading="mgrSaving" @click="onSaveManagers">保存</el-button>
                     <el-tooltip content="解除站点映射：清空负责人/简称/地址（目录站点行保留，目录外条目整行移除）" placement="top">
-                      <el-button link type="danger" size="small"
+                      <el-button link type="danger" size="default"
                         :disabled="!canMgrWrite || row.blank || !mgrRowOf(row.id)"
                         @click="unbindMgrRow(row)">解除</el-button>
                     </el-tooltip>
@@ -155,7 +154,7 @@
                   <span class="org-hint-inline org-nobl-id">{{ r.id }}</span>
                   <span class="org-st-name">
                     {{ r.name }}
-                    <el-tag v-if="r.dead" size="small" type="info" effect="plain">已失效</el-tag>
+                    <el-tag v-if="r.dead" size="default" type="info" effect="plain">已失效</el-tag>
                   </span>
                 </div>
               </template>
@@ -164,14 +163,14 @@
 
           <!-- Tab：业务线设置（纯字典：增删改名，不涉及绑定；绑定在左树拖拽城市 → 业务线节点） -->
           <el-tab-pane name="bl">
-            <template #label>业务线设置<el-tag v-if="orgDirty" size="small" type="warning" effect="light" class="tab-dot">*</el-tag></template>
+            <template #label>业务线设置<el-tag v-if="orgDirty" size="default" type="warning" effect="light" class="tab-dot">*</el-tag></template>
             <el-card class="org-card" shadow="never">
               <template #header>
                 <div class="org-card-head">
                   <span>业务线字典</span>
                   <template v-if="canWrite">
-                    <el-input v-model="newBl" placeholder="新增业务线名" size="small" class="org-inline-input" @keyup.enter="addBl" />
-                    <el-button size="small" type="primary" plain @click="addBl">新增业务线</el-button>
+                    <el-input v-model="newBl" placeholder="新增业务线名" size="default" class="org-inline-input" @keyup.enter="addBl" />
+                    <el-button size="default" type="primary" plain @click="addBl">新增业务线</el-button>
                   </template>
                   <el-tag v-else type="info" effect="plain">只读（无 admin:data-perm 权限）</el-tag>
                 </div>
@@ -185,18 +184,18 @@
                 </el-table-column>
                 <el-table-column label="直挂站点数" min-width="100" align="center">
                   <template #default="{ row }">
-                    <el-tag :type="row.direct ? 'primary' : 'info'" effect="plain" size="small">{{ row.direct }}</el-tag>
+                    <el-tag :type="row.direct ? 'primary' : 'info'" effect="plain" size="default">{{ row.direct }}</el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column label="继承站点数（经城市）" min-width="140" align="center">
                   <template #default="{ row }">
-                    <el-tag :type="row.inherited ? 'primary' : 'info'" effect="plain" size="small">{{ row.inherited }}</el-tag>
+                    <el-tag :type="row.inherited ? 'primary' : 'info'" effect="plain" size="default">{{ row.inherited }}</el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column label="挂载城市" min-width="180">
                   <template #default="{ row }">
                     <template v-if="row.cities.length">
-                      <el-tag v-for="c in row.cities" :key="c" size="small" type="info" effect="plain" class="org-tag-gap">{{ c }}</el-tag>
+                      <el-tag v-for="c in row.cities" :key="c" size="default" type="info" effect="plain" class="org-tag-gap">{{ c }}</el-tag>
                     </template>
                     <span v-else class="org-hint-inline">未挂载城市（左树拖拽城市到该业务线）</span>
                   </template>
@@ -204,10 +203,10 @@
                 <el-table-column label="操作" align="center" min-width="120">
                   <template #default="{ row }">
                     <el-tooltip content="重命名（数据权限规则中按名称引用该业务线的规则需同步调整）" placement="top">
-                      <el-button link type="primary" size="small" :disabled="!canWrite" @click="renameBl(row.name)">改名</el-button>
+                      <el-button link type="primary" size="default" :disabled="!canWrite" @click="renameBl(row.name)">改名</el-button>
                     </el-tooltip>
                     <el-tooltip content="删除业务线（直挂到该业务线的站点将失去业务线归属）" placement="top">
-                      <el-button link type="danger" size="small" :disabled="!canWrite" @click="removeBl(row.name)">删除</el-button>
+                      <el-button link type="danger" size="default" :disabled="!canWrite" @click="removeBl(row.name)">删除</el-button>
                     </el-tooltip>
                   </template>
                 </el-table-column>
@@ -228,14 +227,14 @@
 
           <!-- Tab：城市设置（纯字典：增删改名，不涉及绑定；绑定在左树拖拽或站点配置页签） -->
           <el-tab-pane name="city">
-            <template #label>城市设置<el-tag v-if="orgDirty" size="small" type="warning" effect="light" class="tab-dot">*</el-tag></template>
+            <template #label>城市设置<el-tag v-if="orgDirty" size="default" type="warning" effect="light" class="tab-dot">*</el-tag></template>
             <el-card class="org-card" shadow="never">
               <template #header>
                 <div class="org-card-head">
                   <span>城市字典</span>
                   <template v-if="canWrite">
-                    <el-input v-model="newCity" placeholder="新增城市名" size="small" class="org-inline-input" @keyup.enter="addCity" />
-                    <el-button size="small" type="primary" plain @click="addCity">新增城市</el-button>
+                    <el-input v-model="newCity" placeholder="新增城市名" size="default" class="org-inline-input" @keyup.enter="addCity" />
+                    <el-button size="default" type="primary" plain @click="addCity">新增城市</el-button>
                   </template>
                   <el-tag v-else type="info" effect="plain">只读（无 admin:data-perm 权限）</el-tag>
                 </div>
@@ -249,13 +248,13 @@
                 </el-table-column>
                 <el-table-column label="归属站点数" min-width="100" align="center">
                   <template #default="{ row }">
-                    <el-tag :type="row.stations ? 'primary' : 'info'" effect="plain" size="small">{{ row.stations }}</el-tag>
+                    <el-tag :type="row.stations ? 'primary' : 'info'" effect="plain" size="default">{{ row.stations }}</el-tag>
                   </template>
                 </el-table-column>
                 <el-table-column label="挂载业务线" min-width="220">
                   <template #default="{ row }">
                     <template v-if="row.bls.length">
-                      <el-tag v-for="b in row.bls" :key="b" size="small" type="info" effect="plain" class="org-tag-gap">{{ b }}</el-tag>
+                      <el-tag v-for="b in row.bls" :key="b" size="default" type="info" effect="plain" class="org-tag-gap">{{ b }}</el-tag>
                     </template>
                     <span v-else class="org-hint-inline">未挂载业务线（其下未直挂的站点无业务线归属）</span>
                   </template>
@@ -263,10 +262,10 @@
                 <el-table-column label="操作" align="center" min-width="120">
                   <template #default="{ row }">
                     <el-tooltip content="重命名（其下站点归属与业务线挂载随之更名；数据权限规则中按名称引用该城市的规则需同步调整）" placement="top">
-                      <el-button link type="primary" size="small" :disabled="!canWrite" @click="renameCity(row.name)">改名</el-button>
+                      <el-button link type="primary" size="default" :disabled="!canWrite" @click="renameCity(row.name)">改名</el-button>
                     </el-tooltip>
                     <el-tooltip content="删除城市（其下站点变为未归属；已直挂业务线的站点保留直挂）" placement="top">
-                      <el-button link type="danger" size="small" :disabled="!canWrite" @click="removeCity(row.name)">删除</el-button>
+                      <el-button link type="danger" size="default" :disabled="!canWrite" @click="removeCity(row.name)">删除</el-button>
                     </el-tooltip>
                   </template>
                 </el-table-column>
@@ -318,7 +317,7 @@ const ungrouped = computed(() => {
 const orgBaseline = ref('');
 const orgSnapshot = () => JSON.stringify({ c: draft.cities, b: draft.business_lines, st: draft.bl_stations, d: draft.default_new_site });
 const orgDirty = computed(() => orgBaseline.value !== '' && orgSnapshot() !== orgBaseline.value);
-const dirty = orgDirty;
+const dirty = computed(() => orgDirty.value || mgrDirty.value);
 
 onBeforeRouteLeave(async () => {
   if (!dirty.value) return true;
@@ -448,7 +447,6 @@ function setAddress(row, v) {
 /* 新增空白映射行：从站点目录选条目（自动回填目录权威名），或手输站点 ID */
 function addMgrStation() {
   mgrForm.stations.push({ id: '', stationName: '', name: '', address: '', managers: [] });
-  mgrAdding.value = true;
 }
 function onPickStation(row, v) {
   const m = row.mgrRef;
@@ -524,7 +522,6 @@ async function unbindMgrRow(row) {
     if (!(await persistManagers())) return;
     await load(); // 统一从后端刷新草稿与基线
     ElMessage.success(`已解除「${label}」的配置`);
-    mgrAdding.value = false;
   } catch (e) {
     ElMessage.error(e.message || '解除失败');
   } finally {
@@ -532,13 +529,12 @@ async function unbindMgrRow(row) {
     saving.value = false;
   }
 }
-/* 按需保存：点「添加站点映射」后操作列出现此入口，整份覆盖写回后复位。 */
+/* 按需保存：负责人配置有改动后页头出现此入口，整份覆盖写回后复位。 */
 async function onSaveManagers() {
   mgrSaving.value = true;
   try {
     if (await persistManagers()) {
       ElMessage.success('负责人映射已保存');
-      mgrAdding.value = false;
     }
   } catch (e) {
     ElMessage.error(e.message || '保存失败');
@@ -868,10 +864,12 @@ async function removeCity(c) {
 
 /* ── 站点负责人（通知路由）：读写 station_managers.json（/notify/station-managers）──
    负责人基础信息（姓名/手机号/职位）在「人事管理 → 人员管理」维护。
-   mgrAdding：点「添加站点映射」后操作列才出现「保存」按钮，保存成功复位；「解除」确认后直接落盘。 */
-const mgrAdding = ref(false);
+   负责人/简称/地址任一改动都会在页头出现「保存负责人配置」；「解除」确认后直接落盘。 */
 const mgrSaving = ref(false);
 const mgrForm = reactive({ stations: [] });
+const mgrBaseline = ref('');
+const mgrSnapshot = () => JSON.stringify(mgrForm.stations);
+const mgrDirty = computed(() => mgrBaseline.value !== '' && mgrSnapshot() !== mgrBaseline.value);
 
 /* 负责人候选：在职人员按岗位分组（岗位字典顺序：已登记按 sort，未登记靠后，未填岗位最后）。 */
 const positions = ref([]);
@@ -901,6 +899,7 @@ function normalizeMgr(d) {
     address: st.address || '',
     managers: [...(st.managers || [])],
   }));
+  mgrBaseline.value = mgrSnapshot();
 }
 
 /* 一致性巡检告警：后端对配置姓名与花名册做客观比对（查无此人/已离职/站点无负责人）。 */
