@@ -62,7 +62,7 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
   private connectRef(ref: string): void {
     const client = this.clientProvider.getClient(ref);
     if (!client) {
-      this.logger.warn('凭据分组 %s 缺少企微凭据或渠道不符，跳过建连', ref);
+      this.logger.warn(`凭据分组 ${ref} 缺少企微凭据或渠道不符，跳过建连`);
       return;
     }
     this.clients.set(ref, client);
@@ -70,20 +70,20 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
     client.on('message.text', (frame: TextFrame) => {
       void this.handle(frame, ref);
     });
-    client.on('authenticated', () => this.logger.log('企微长连接已认证 ref=%s', ref));
+    client.on('authenticated', () => this.logger.log(`企微长连接已认证 ref=${ref}`));
     client.on('disconnected', (reason: string) =>
-      this.logger.warn('企微长连接断开 ref=%s: %s', ref, reason || '未知原因'),
+      this.logger.warn(`企微长连接断开 ref=${ref}: ${reason || '未知原因'}`),
     );
     client.on('error', (e: Error) =>
-      this.logger.error('企微长连接异常 ref=%s: %s', ref, e?.message || String(e)),
+      this.logger.error(`企微长连接异常 ref=${ref}: ${e?.message || String(e)}`),
     );
     client.connect();
-    this.logger.log('企微长连接网关已启动 ref=%s', ref);
+    this.logger.log(`企微长连接网关已启动 ref=${ref}`);
   }
 
   private connectAll(): void {
     for (const ref of this.refsToConnect()) this.connectRef(ref);
-    this.logger.log('企微长连接网关共建立 %d 个连接', this.clients.size);
+    this.logger.log(`企微长连接网关共建立 ${this.clients.size} 个连接`);
   }
 
   /** 热重载：凭据/开关/绑定变化后重连；返回当前状态快照（供前端展示）。 */
@@ -164,7 +164,7 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
       const reply = await this.queryWithTimeout(msg, ref);
       const client = this.clients.get(ref);
       if (!client) {
-        this.logger.warn('ref %s 无可用连接，跳过回复', ref);
+        this.logger.warn(`ref ${ref} 无可用连接，跳过回复`);
         return;
       }
       await client.reply(frame, {
@@ -175,7 +175,7 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
         },
       });
     } catch (e) {
-      this.logger.error('处理企微入站消息异常 ref=%s: %s', ref, (e as Error).message);
+      this.logger.error(`处理企微入站消息异常 ref=${ref}: ${(e as Error).message}`);
     }
   }
 
