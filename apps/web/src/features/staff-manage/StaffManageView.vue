@@ -27,7 +27,7 @@
 
     <el-card class="sm-table-card" shadow="never">
       <el-table
-        v-loading="loading" :data="rows" stripe border size="small" class="sm-table" height="100%"
+        v-loading="loading" :data="rows" stripe border size="default" class="sm-table" height="100%"
         empty-text="人员花名册暂无记录（可手动新增，骑手请到「骑手管理」维护）"
       >
         <el-table-column prop="name" label="姓名" min-width="100" align="center" show-overflow-tooltip />
@@ -55,9 +55,9 @@
         </el-table-column>
         <el-table-column v-if="canWrite" label="操作" width="170" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="small" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="info" size="small" @click="openChanges(row)">异动</el-button>
-            <el-button link type="danger" size="small" @click="onDelete(row)">删除</el-button>
+            <el-button link type="primary" size="default" @click="openEdit(row)">编辑</el-button>
+            <el-button link type="info" size="default" @click="openChanges(row)">异动</el-button>
+            <el-button link type="danger" size="default" @click="onDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
