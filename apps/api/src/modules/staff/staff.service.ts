@@ -316,6 +316,48 @@ export class StaffService {
     return { ok: true, autoRegistered: autoRegistered || undefined };
   }
 
+  /**
+   * 办理离职：状态化而非删除——花名册记录、岗位历史与异动流全部保留。
+   * 与通用 update 分开的原因：服务端强制补离职日期（防前端漏填）、封装状态机
+   * （重复办理幂等）、联动清理负责人配置，并落一条语义完整的异动（原因写 note）。
+   * 账号仍为弱关联，不在此自动停用（账号生命周期归权限管理）。
+   */
+  async leave(
+    id: number,
+    data: { left_at?: unknown; reason?: unknown },
+    actor: string,
+    allowed: Set<string> | null = null,
+  ) {
+    this.assertReady();
+    const cur = await this.pg.queryOne<StaffRow>('SELECT * FROM staff_roster WHERE id = $1', [id]);
+    if (!cur) throw new BizError(`人员记录 #${id} 不存在`);
+    this.assertTeamAllowed(cur.team_id, allowed);
+    if (cur.status === 'quit') return { ok: true, unchanged: true };
+    const leftAt = str(data.left_at) || beijingNowStr().slice(0, 10);
+    this.validateFields({ hired_at: cur.hired_at, left_at: leftAt });
+    const reason = str(data.reason).slice(0, 500);
+    const res = await this.pg.query(
+      `UPDATE staff_roster SET status = 'quit', left_at = $1, updated_at = $2, updated_by = $3
+        WHERE id = $4 AND status <> 'quit' RETURNING id`,
+      [leftAt, beijingNowStr(), actor, id],
+    );
+    if (!res.length) return { ok: true, unchanged: true }; // 并发下已被他人办理，幂等返回
+    await this.changes.record({
+      target_type: 'staff', target_id: cur.id, target_name: cur.name,
+      change_type: 'status', field: 'status',
+      old_value: cur.status, new_value: 'quit',
+      note: `办理离职（离职日期 ${leftAt}）${reason ? `：${reason}` : ''}`,
+      operator: actor,
+    });
+    // 离职后不再承担站点负责人：清理配置中的引用（同步写盘，失败仅告警不阻断离职）
+    try {
+      this.stationManagers.removeManagerName(cur.name);
+    } catch (e) {
+      this.logger.warn(`离职后负责人配置清理失败（${cur.name}）：${(e as Error).message.slice(0, 120)}`);
+    }
+    return { ok: true };
+  }
+
   async remove(id: number, actor: string, allowed: Set<string> | null = null) {
     this.assertReady();
     const cur = await this.pg.queryOne<StaffRow>('SELECT * FROM staff_roster WHERE id = $1', [id]);

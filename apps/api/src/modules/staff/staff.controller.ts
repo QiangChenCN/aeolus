@@ -14,7 +14,8 @@ import { StaffService } from './staff.service';
  *  · GET    /api/staff?keyword=&team=&status=&page=&pageSize=  人员查询（view）
  *  · POST   /api/staff                                          新建（config:write）
  *  · PUT    /api/staff                                          更新（config:write）
- *  · DELETE /api/staff?id=                                      删除（config:write）
+ *  · POST   /api/staff/leave                                    办理离职（config:write）
+ *  · DELETE /api/staff?id=                                      删除（仅数据纠错，UI 不暴露）
  *
  * 数据权限：会话用户按站点可见范围过滤（SQL 层，列表/写操作同口径）；
  * 无会话（机器令牌/内部调用）不限制——这是刻意设计，机器令牌只在服务端
@@ -84,6 +85,20 @@ export class StaffController {
       id,
       patch,
       teams,
+      requestActor(this.auth, req),
+      requestAllowedTeamIds(this.auth, this.dataPerm, req),
+    );
+  }
+
+  /** 办理离职：{id, left_at?, reason?}。状态化保留历史，日期缺省为北京时间当天。 */
+  @RequirePerm('config:write')
+  @Post('staff/leave')
+  async leave(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    const id = Number(body?.id);
+    if (!Number.isFinite(id) || id <= 0) throw new BizError('缺少有效的 id');
+    return this.staff.leave(
+      id,
+      { left_at: body?.left_at, reason: body?.reason },
       requestActor(this.auth, req),
       requestAllowedTeamIds(this.auth, this.dataPerm, req),
     );

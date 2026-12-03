@@ -16,6 +16,9 @@ export function fetchStaff({ keyword, team, status, page = 1, pageSize = 50 } = 
 
 export function createStaff(data) { return request('/staff', j(data)); }
 export function updateStaff(data) { return request('/staff', jp(data)); }
+/* 办理离职：{id, left_at?, reason?} → 状态置 quit，档案与异动保留 */
+export function quitStaff(data) { return request('/staff/leave', j(data)); }
+/* 硬删除：仅保留给数据录入纠错，页面不暴露（人事操作走 quitStaff） */
 export function deleteStaff(id) { return request('/staff?id=' + encodeURIComponent(id), { method: 'DELETE' }); }
 
 /* ============ 岗位字典（人员花名册「岗位」口径收敛） ============ */

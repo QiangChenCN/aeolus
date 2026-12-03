@@ -339,7 +339,7 @@ export class StationManagersService {
     if (referenced.length) {
       try {
         const rows = await this.pg.query<{ name: string }>(
-          'SELECT name FROM staff_roster WHERE name = ANY($1)',
+          "SELECT name FROM staff_roster WHERE status = 'active' AND name = ANY($1)",
           [referenced],
         );
         const known = new Set((rows || []).map((r) => String(r.name).trim()));
@@ -348,7 +348,7 @@ export class StationManagersService {
           return {
             ...this.get(),
             ok: false,
-            error: `以下负责人不在人员花名册中，请先到「人事管理 → 人员管理」新增或修正姓名：${unknown.join('、')}`,
+            error: `以下负责人不在在职花名册中（可能已离职/停用或姓名有误），请先到「人事管理 → 人员管理」新增或修正姓名：${unknown.join('、')}`,
           };
         }
       } catch (e) {

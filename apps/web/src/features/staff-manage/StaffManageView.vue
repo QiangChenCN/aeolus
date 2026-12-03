@@ -29,6 +29,7 @@
       <el-table
         v-loading="loading" :data="rows" stripe border size="default" class="sm-table" height="100%"
         empty-text="人员花名册暂无记录（可手动新增，骑手请到「骑手管理」维护）"
+        highlight-current-row @row-click="openChanges"
       >
         <el-table-column prop="name" label="姓名" min-width="100" align="center" show-overflow-tooltip />
         <el-table-column prop="mobile" label="手机号" min-width="120" align="center" show-overflow-tooltip />
@@ -53,11 +54,11 @@
         <el-table-column label="更新时间" min-width="150" align="center" show-overflow-tooltip>
           <template #default="{ row }">{{ row.updated_at || '—' }}</template>
         </el-table-column>
-        <el-table-column v-if="canWrite" label="操作" width="170" align="center" fixed="right">
+        <el-table-column v-if="canWrite" label="操作" width="130" align="center" fixed="right">
           <template #default="{ row }">
-            <el-button link type="primary" size="default" @click="openEdit(row)">编辑</el-button>
-            <el-button link type="info" size="default" @click="openChanges(row)">异动</el-button>
-            <el-button link type="danger" size="default" @click="onDelete(row)">删除</el-button>
+            <el-button link type="primary" size="default" @click.stop="openEdit(row)">编辑</el-button>
+            <el-button v-if="row.status !== 'quit'" link type="danger" size="default" @click.stop="openLeave(row)">离职</el-button>
+            <span v-else class="sm-done">已离职</span>
           </template>
         </el-table-column>
       </el-table>
@@ -109,7 +110,7 @@
         <el-form-item label="入职日期">
           <el-date-picker v-model="form.hired_at" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
         </el-form-item>
-        <el-form-item v-if="form.status !== 'active'" label="离职日期">
+        <el-form-item v-if="form.status === 'quit'" label="离职日期">
           <el-date-picker v-model="form.left_at" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
         </el-form-item>
         <el-form-item label="备注">
@@ -119,6 +120,33 @@
       <template #footer>
         <el-button @click="dlg = false">取消</el-button>
         <el-button type="primary" :loading="saving" @click="onSave">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="leaveDlg" title="办理离职" width="520px" top="5vh" destroy-on-close :close-on-click-modal="false">
+      <el-alert type="info" :closable="false" show-icon class="sm-hint">
+        离职仅变更状态，花名册记录与异动历史保留；登录账号需到「系统设置 → 权限管理」单独停用。
+      </el-alert>
+      <el-form :model="leaveForm" label-width="90px">
+        <el-form-item label="姓名">
+          <el-input :model-value="leaveForm.name" disabled />
+        </el-form-item>
+        <el-form-item label="所属站点">
+          <el-input :model-value="leaveForm.team_name || '总部 / 不限站点'" disabled />
+        </el-form-item>
+        <el-form-item label="岗位">
+          <el-input :model-value="leaveForm.position" disabled />
+        </el-form-item>
+        <el-form-item label="离职日期">
+          <el-date-picker v-model="leaveForm.left_at" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+        </el-form-item>
+        <el-form-item label="离职原因">
+          <el-input v-model="leaveForm.reason" type="textarea" :rows="2" maxlength="200" placeholder="可选，记入异动记录" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="leaveDlg = false">取消</el-button>
+        <el-button type="danger" :loading="leaving" @click="onLeave">确认离职</el-button>
       </template>
     </el-dialog>
 
@@ -133,9 +161,9 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { ElMessage } from 'element-plus';
 import { Search, Plus } from '@element-plus/icons-vue';
-import { fetchStaff, createStaff, updateStaff, deleteStaff, fetchPositions } from '@shared/api/staff.js';
+import { fetchStaff, createStaff, updateStaff, quitStaff, fetchPositions } from '@shared/api/staff.js';
 import { fetchTeams } from '@shared/api/dashboards.js';
 import { useAuthStore } from '@shared/stores/auth.js';
 import PersonnelChangesDrawer from '@shared/components/common/PersonnelChangesDrawer.vue';
@@ -251,23 +279,41 @@ async function onSave() {
   }
 }
 
-async function onDelete(row) {
+/* 办理离职：状态化保留档案与异动历史，不删除数据 */
+const leaveDlg = ref(false);
+const leaving = ref(false);
+const leaveForm = reactive({ id: null, name: '', team_name: '', position: '', left_at: '', reason: '' });
+
+function todayStr() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+function openLeave(row) {
+  Object.assign(leaveForm, {
+    id: row.id, name: row.name, team_name: row.team_name || '',
+    position: row.position || '', left_at: todayStr(), reason: '',
+  });
+  leaveDlg.value = true;
+}
+
+async function onLeave() {
+  leaving.value = true;
   try {
-    await ElMessageBox.confirm(
-      `确定删除人员「${row.name}」（${row.team_name || '总部 / 不限站点'}）？此操作不可恢复。`,
-      '删除确认', { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
-    );
-  } catch { return; }
-  try {
-    const res = await deleteStaff(row.id);
+    const res = await quitStaff({ id: leaveForm.id, left_at: leaveForm.left_at, reason: leaveForm.reason });
     if (res && res.ok) {
-      ElMessage.success('已删除');
+      ElMessage.success(res.unchanged ? '该人员已离职' : '已办理离职，档案与异动记录保留');
+      leaveDlg.value = false;
       load();
+      loadPositions(); // 岗位在职人数变化，下拉同步
     } else {
-      ElMessage.error((res && res.error) || '删除失败');
+      ElMessage.error((res && res.error) || '离职失败');
     }
   } catch (e) {
-    ElMessage.error(e.message || '删除失败');
+    ElMessage.error(e.message || '离职失败');
+  } finally {
+    leaving.value = false;
   }
 }
 
@@ -302,10 +348,15 @@ onMounted(() => {
 .sm-hint { margin-bottom: var(--sp-12); }
 .sm-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .sm-table-card :deep(.el-card__body) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.sm-table { border-radius: var(--el-border-radius-base); }
+.sm-table {
+  --el-table-header-bg-color: var(--el-color-primary);
+  --el-table-header-text-color: #fff;
+  border-radius: var(--el-border-radius-base);
+}
 .sm-pager { display: flex; justify-content: flex-end; padding-top: var(--sp-12); }
 .sm-tag { font-size: 12px; font-weight: var(--fw-semibold); padding: 1px 6px; border-radius: 4px; }
 .sm-tag.is-active { color: #2e7d32; background: #e8f5e9; }
 .sm-tag.is-quit { color: #757575; background: #eeeeee; }
 .sm-tag.is-suspended { color: #ed6c02; background: #fff3e0; }
+.sm-done { font-size: 12px; color: var(--el-text-color-secondary); }
 </style>
