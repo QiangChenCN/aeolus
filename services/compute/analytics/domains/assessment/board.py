@@ -482,8 +482,8 @@ def latest_assessment_data_time(date=None):
 def build_one(team_id, date=None):
     """单站实时概览。date 缺省取北京时间当天。
 
-    原始运单缺失即返回 need_refresh=True（运单明细由考核看板「刷新」按钮拉取落盘到
-    apps/api/runtime/运单明细-实时.json，并非标准达成「刷新数据」）。命中进程内结果缓存直接返回。
+    原始运单缺失即返回 need_refresh=True（运单明细由考核看板刷新写入 PG `delivery_realtime`，
+    并非标准达成「刷新数据」）。命中进程内结果缓存直接返回。
     """
     team_id = str(team_id)
     if date is None:
@@ -491,7 +491,7 @@ def build_one(team_id, date=None):
     cached = CACHE.get_result(MODULE, team_id, date, "", "alldata_v3")
     if cached is not None:
         return cached
-    orders = DS.load_delivery_orders(team_id)
+    orders = DS.load_delivery_orders(team_id, date)
     if orders is None:
         # 区分「从未拉取」与「本次拉取失败」：后者必须明说，否则用户看到空看板无从判断
         st = DS.fetch_status()

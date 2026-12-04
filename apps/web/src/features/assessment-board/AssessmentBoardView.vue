@@ -5,36 +5,40 @@
       <h1 class="v-title">考核看板</h1>
       <div class="dv-bar">
       <span class="sp" />
-      <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
-        <el-option label="全部站点" value="__all__" />
-        <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
-      </el-select>
-      <div class="dv-range-wrap">
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          :clearable="false"
-          unlink-panels
-          range-separator="~"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          :shortcuts="dateShortcuts"
-          :disabled-date="disableFutureDate"
-        />
-      </div>
-      <el-tag v-if="isHistory" type="warning" size="small" effect="dark" class="dv-hist-badge">历史数据 · 只读</el-tag>
-      <template v-if="!isHistory">
-        <el-select v-if="autoRefresh" v-model="intervalSec" class="dv-sel" style="width: 120px" @change="restartPoll">
-          <el-option label="5 分钟" :value="300" />
-          <el-option label="10 分钟" :value="600" />
-          <el-option label="15 分钟" :value="900" />
-        </el-select>
-      </template>
+      <el-button
+        class="dv-filter-btn"
+        :class="{ 'is-active': filterOpen || hasActiveFilter }"
+        @click="filterOpen = !filterOpen"
+      >
+        <el-icon><Filter /></el-icon>
+        <span>筛选 · {{ filterSummary }}</span>
+        <el-icon class="dv-filter-caret" :class="{ 'is-open': filterOpen }"><ArrowDown /></el-icon>
+      </el-button>
       <div class="dv-refresh-group">
         <div class="dv-refresh-row">
-        <el-switch v-if="!isHistory" v-model="autoRefresh" inline-prompt active-text="自动" inactive-text="手动" @change="onAutoToggle" />
-        <el-button :loading="loading" :disabled="isHistory || cooldownRemaining > 0" class="dv-refresh-btn" @click="load(false, true, true)">
+        <el-popover
+          v-if="!isHistory"
+          v-model:visible="intervalPopoverVisible"
+          placement="bottom"
+          trigger="click"
+          :width="200"
+        >
+          <template #reference>
+            <el-button class="dv-interval-btn" :class="{ 'is-off': !autoRefresh }">
+              {{ refreshChipText }}
+              <el-icon class="dv-filter-caret" :class="{ 'is-open': intervalPopoverVisible }"><ArrowDown /></el-icon>
+            </el-button>
+          </template>
+          <div class="dv-interval-title">自动刷新</div>
+          <el-radio-group v-model="refreshMode" class="dv-interval-options">
+            <el-radio value="off" class="dv-interval-off">关闭自动刷新</el-radio>
+            <el-radio value="300">5 分钟</el-radio>
+            <el-radio value="600">10 分钟</el-radio>
+            <el-radio value="900">15 分钟</el-radio>
+          </el-radio-group>
+          <el-text type="info" size="small" class="dv-interval-hint">关闭后仅可手动刷新；SSE 在线时由服务端调度</el-text>
+        </el-popover>
+        <el-button :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
           <template v-if="isHistory">
             历史只读
           </template>
@@ -59,6 +63,35 @@
       </div>
     </template>
 
+    <div v-if="filterOpen" class="dv-filter-panel">
+      <div class="dv-filter-item">
+        <span class="dv-filter-label">站点</span>
+        <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
+          <el-option label="全部站点" value="__all__" />
+          <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
+        </el-select>
+      </div>
+      <div class="dv-filter-item">
+        <span class="dv-filter-label">日期</span>
+        <div class="dv-range-wrap">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            :clearable="false"
+            unlink-panels
+            range-separator="~"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            :shortcuts="dateShortcuts"
+            :disabled-date="disableFutureDate"
+          />
+        </div>
+      </div>
+      <el-text type="info" size="small" class="dv-filter-hint">今天 = 实时自动刷新 · 历史区间只读</el-text>
+      <el-button link type="primary" size="small" class="dv-filter-reset" @click="resetFilter">重置</el-button>
+    </div>
+
     <el-alert v-if="hasError" type="error" :closable="false" show-icon class="dv-hint">
       {{ errorMsg || '考核数据读取失败，请稍后重试' }}
     </el-alert>
@@ -66,8 +99,8 @@
       {{ noDataNote || '当前站点今日运单明细尚未落盘，请点本看板「刷新」拉取运单明细' }}
     </el-alert>
     <el-alert v-else-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
-    <el-alert v-if="refreshNote" type="error" :closable="false" show-icon class="dv-hint">{{ refreshNote }}</el-alert>
-    <el-alert v-if="isHistory && periodNote" type="info" :closable="false" show-icon class="dv-hint">{{ periodNote }}</el-alert>
+    <el-alert v-else-if="refreshNote" type="error" :closable="false" show-icon class="dv-hint">{{ refreshNote }}</el-alert>
+    <el-alert v-else-if="isHistory && periodNote" type="info" :closable="false" show-icon class="dv-hint">{{ periodNote }}</el-alert>
 
     <!-- KPI 汇总卡片（随选中站点聚合，全部站点=各站求和后重算比率） -->
     <div v-if="cards.length" class="dv-cards">
@@ -206,55 +239,55 @@
         <el-table-column label="违规运单" className="dv-grp-other">
           <el-table-column prop="early_delivered" label="提前点送达" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.early_delivered) > 0" class="dv-drill" @click="drillTo(row, 'early_delivered')" :title="'查看「' + row.team_name + '」的 ' + row.early_delivered + ' 单提前点送达（违规处罚看板）'">{{ row.early_delivered }}</span>
+              <span v-if="num(row.early_delivered) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'early_delivered')" :title="'查看「' + row.team_name + '」的 ' + row.early_delivered + ' 单提前点送达（违规处罚看板）'">{{ row.early_delivered }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="t8_timeout" label="T8超时" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.t8_timeout) > 0" class="dv-drill" @click="drillTimeout(row, 't8_timeout')" :title="'查看「' + row.team_name + '」的 ' + row.t8_timeout + ' 单 T8 超时（配送超时看板·运单明细）'">{{ row.t8_timeout }}</span>
+              <span v-if="num(row.t8_timeout) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTimeout(row, 't8_timeout')" :title="'查看「' + row.team_name + '」的 ' + row.t8_timeout + ' 单 T8 超时（配送超时看板·运单明细）'">{{ row.t8_timeout }}</span>
               <el-text v-else :class="{ 'dv-zero': num(row.t8_timeout) === 0 }">{{ row.t8_timeout }}</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="gaobi_order" label="高比单T8超时" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.gaobi_order) > 0" class="dv-drill" @click="drillTimeout(row, 'gaobi_order')" :title="'查看「' + row.team_name + '」的 ' + row.gaobi_order + ' 单高比单 T8 超时（配送超时看板·运单明细，按是否高比单过滤）'">{{ row.gaobi_order }}</span>
+              <span v-if="num(row.gaobi_order) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTimeout(row, 'gaobi_order')" :title="'查看「' + row.team_name + '」的 ' + row.gaobi_order + ' 单高比单 T8 超时（配送超时看板·运单明细，按是否高比单过滤）'">{{ row.gaobi_order }}</span>
               <el-text v-else :class="{ 'dv-zero': num(row.gaobi_order) === 0 }">{{ row.gaobi_order }}</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="false_report_slow_unfinished" label="虚假报备商户出餐慢取消" sortable className="dv-col-fake dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.false_report_slow_unfinished) > 0" class="dv-drill" @click="drillTo(row, 'false_report_slow_unfinished')" :title="'查看「' + row.team_name + '」的 ' + row.false_report_slow_unfinished + ' 单违规取消（违规处罚看板，按违规类型=违规取消；含虚假报备，可再按违规原因手筛）'">{{ row.false_report_slow_unfinished }}</span>
+              <span v-if="num(row.false_report_slow_unfinished) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'false_report_slow_unfinished')" :title="'查看「' + row.team_name + '」的 ' + row.false_report_slow_unfinished + ' 单违规取消（违规处罚看板，按违规类型=违规取消；含虚假报备，可再按违规原因手筛）'">{{ row.false_report_slow_unfinished }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="cancel_liable" label="物流责取消" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.cancel_liable) > 0" class="dv-drill" @click="drillTo(row, 'cancel_liable')" :title="'查看「' + row.team_name + '」的 ' + row.cancel_liable + ' 单物流责取消（违规处罚看板）'">{{ row.cancel_liable }}</span>
+              <span v-if="num(row.cancel_liable) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'cancel_liable')" :title="'查看「' + row.team_name + '」的 ' + row.cancel_liable + ' 单物流责取消（违规处罚看板）'">{{ row.cancel_liable }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="gaobi_cancel_liable" label="高比单物流责取消" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.gaobi_cancel_liable) > 0" class="dv-drill" @click="drillTo(row, 'gaobi_cancel_liable')" :title="'查看「' + row.team_name + '」的 ' + row.gaobi_cancel_liable + ' 单物流责取消（违规处罚看板，按违规分类=取消；无法在处罚看板再按高比单细分）'">{{ row.gaobi_cancel_liable }}</span>
+              <span v-if="num(row.gaobi_cancel_liable) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'gaobi_cancel_liable')" :title="'查看「' + row.team_name + '」的 ' + row.gaobi_cancel_liable + ' 单物流责取消（违规处罚看板，按违规分类=取消；无法在处罚看板再按高比单细分）'">{{ row.gaobi_cancel_liable }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="complaint" label="投诉" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.complaint) > 0" class="dv-drill" @click="drillTo(row, 'complaint')" :title="'查看「' + row.team_name + '」的 ' + row.complaint + ' 单投诉（违规处罚看板）'">{{ row.complaint }}</span>
+              <span v-if="num(row.complaint) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'complaint')" :title="'查看「' + row.team_name + '」的 ' + row.complaint + ' 单投诉（违规处罚看板）'">{{ row.complaint }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="bad_review" label="差评" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.bad_review) > 0" class="dv-drill" @click="drillTo(row, 'bad_review')" :title="'查看「' + row.team_name + '」的 ' + row.bad_review + ' 单差评（违规处罚看板）'">{{ row.bad_review }}</span>
+              <span v-if="num(row.bad_review) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'bad_review')" :title="'查看「' + row.team_name + '」的 ' + row.bad_review + ' 单差评（违规处罚看板）'">{{ row.bad_review }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
           <el-table-column prop="claim" label="索赔" sortable className="dv-g-other">
             <template #default="{ row }">
-              <span v-if="num(row.claim) > 0" class="dv-drill" @click="drillTo(row, 'claim')" :title="'查看「' + row.team_name + '」的 ' + row.claim + ' 单索赔（违规处罚看板）'">{{ row.claim }}</span>
+              <span v-if="num(row.claim) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'claim')" :title="'查看「' + row.team_name + '」的 ' + row.claim + ' 单索赔（违规处罚看板）'">{{ row.claim }}</span>
               <el-text v-else :class="{ 'dv-zero': true }">0</el-text>
             </template>
           </el-table-column>
@@ -269,7 +302,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 
-import { fetchTeams, fetchAssessmentStation, refreshAssessment, refreshAssessmentDelivery, fetchRefreshCooldown, markRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig, saveAssessmentAutoConfig } from '@shared/api/dashboards.js';
+import { fetchTeams, fetchAssessmentStation, fetchAssessmentRefresh, fetchRefreshCooldown, markRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig, saveAssessmentAutoConfig } from '@shared/api/dashboards.js';
 import { useRouter } from 'vue-router';
 
 const router = useRouter();
@@ -320,6 +353,7 @@ function drillTimeout(row, metric) {
 
 const teams = ref([]);
 const teamSel = ref('__all__');
+const filterOpen = ref(false);
 /* 展示站点配置：teamsCfg = 已配置展示的站点 id；未配置任何站点时回落全部（teamOptions 兜底）。 */
 const teamsCfg = ref([]);
 const teamOptions = computed(() =>
@@ -342,6 +376,23 @@ const lastUpdated = ref('');   // 最近一次成功取数时间（YYYY-MM-DD HH
 // 初始安全默认值；页面加载时会读服务端持久化配置（fetchAssessmentAutoConfig）覆盖为「上次设置」。
 const autoRefresh = ref(true);
 const intervalSec = ref(600);
+const intervalPopoverVisible = ref(false);
+const refreshChipText = computed(() => (
+  autoRefresh.value ? `自动 · ${intervalSec.value / 60} 分钟` : '手动 · 已关闭'
+));
+/* 一个 radio 组同时表达「关闭 / 间隔」；写回时复用 onAutoToggle 的冷却与持久化逻辑。 */
+const refreshMode = computed({
+  get: () => (autoRefresh.value ? String(intervalSec.value) : 'off'),
+  set: (v) => {
+    intervalPopoverVisible.value = false;
+    if (v === 'off') {
+      void onAutoToggle(false);
+    } else {
+      intervalSec.value = Number(v);
+      void onAutoToggle(true);
+    }
+  },
+});
 const countdown = ref(0);     // 距下次取数的 ETA（SSE 在线=服务端间隔；离线=前端间隔）
 let pollTimer = null;          // 前端回退取数定时器（仅 SSE 断开时使用）
 let tickTimer = null;          // 倒计时显示
@@ -349,8 +400,9 @@ let tickTimer = null;          // 倒计时显示
 const sseConnected = ref(false);
 let es = null;                 // EventSource 实例
 let rbTimer = null;            // SSE「updated」防抖回读
-let rbPendingAt = 0;           // 待处理 updated 的服务端时戳（取其中最新的一条）
-let refreshing = false; // 刷新等待新数据循环进行中（手动刷新或 SSE 回读），期间 SSE 回读直接跳过
+let rbPendingAt = 0;           // 待消费的 updated 服务端时戳（取其中最新的一条）
+let refreshCycleActive = false; // fetch 从发起到读盘结束：期间 SSE 回读不另起循环，时戳留给当前循环消费
+let refreshing = false;        // waitForFresh 循环进行中
 
 /** 'YYYY-MM-DD HH:MM:SS'（北京时间）→ epoch ms；无法解析返回 NaN。
     与服务端 Date.now()（真 epoch）同一时刻轴，可直接相减比较新旧。 */
@@ -380,9 +432,10 @@ function scheduleReadback(at = 0) {
   if (rbTimer) clearTimeout(rbTimer);
   rbTimer = setTimeout(() => {
     rbTimer = null;
+    // 刷新循环或取数周期进行中：时戳留在 rbPendingAt，由 waitForFresh 每轮读取并消费。
+    if (refreshing || refreshCycleActive) return;
     const sinceMs = rbPendingAt;
     rbPendingAt = 0;
-    if (refreshing) return; // 进行中：交给当前循环，避免抢镜
     void waitForFresh(lastUpdated.value || null, sinceMs);
   }, 600);
 }
@@ -442,7 +495,9 @@ function pushConfig() {
   void saveAssessmentAutoConfig({
     enabled: autoRefresh.value,
     intervalSec: intervalSec.value,
-  }).catch(() => {});
+  }).catch(() => {
+    ElMessage.warning('自动刷新配置保存失败，刷新页面后可能恢复旧设置');
+  });
 }
 /**
  * 统一调度自动刷新：
@@ -452,6 +507,8 @@ function pushConfig() {
  */
 function applyPoll() {
   stopPoll();
+  // 关闭自动刷新后，无论 SSE 在线与否都不得再起定时器/取数循环。
+  if (!autoRefresh.value) return;
   if (sseConnected.value) {
     startTick();
     countdown.value = intervalSec.value;
@@ -459,8 +516,8 @@ function applyPoll() {
     startLegacyPoll();
   }
 }
-function restartPoll() { pushConfig(); applyPoll(); }
 async function onAutoToggle(on) {
+  autoRefresh.value = on; // 开关已移除，这里自行维护状态（原先由 el-switch 的 v-model 更新）
   if (!on) {
     // 从自动切回手动：默认进入 1 分钟冷却，避免刚切回就手动重算；后端落盘保证刷新页面也不失效
     try {
@@ -544,10 +601,10 @@ const cards = computed(() => {
     deltaCls: '',
   });
   return [
-    mk('推配送单量', agg.value.pushed, 0, '', '较昨日 -'),
-    mk('配送完成单', agg.value.completed, 0, '', '较昨日 -'),
+    mk('推配送单量', agg.value.pushed, 0),
+    mk('配送完成单', agg.value.completed, 0),
     mk('T8超时单', agg.value.t8, 0),
-    mk('T8准时率', agg.value.ontime, 2, clsOf('ontime_rate', agg.value.ontime, 'pos'), '较昨日 -'),
+    mk('T8准时率', agg.value.ontime, 2, clsOf('ontime_rate', agg.value.ontime, 'pos')),
     mk('投诉', agg.value.complaint, 0),
     mk('差评', agg.value.bad, 0),
     mk('索赔', agg.value.claim, 0),
@@ -680,7 +737,9 @@ function adverseRatioCls(v) {
 }
 /* 站点列 min-width = 该列最长站点名实际宽度（用表格同款字体测量，再补单元格左右内边距）。
    下限 120 保证表头「站点」+ 排序箭头可读。 */
+const textWidthCache = new Map();
 function measureTextWidth(text) {
+  if (textWidthCache.has(text)) return textWidthCache.get(text);
   const cs = getComputedStyle(document.documentElement);
   const fam = cs.getPropertyValue('--el-font-family') || 'inherit';
   const size = cs.getPropertyValue('--el-font-size-base') || '14px';
@@ -691,6 +750,7 @@ function measureTextWidth(text) {
   document.body.appendChild(span);
   const w = span.getBoundingClientRect().width;
   document.body.removeChild(span);
+  textWidthCache.set(text, w);
   return w;
 }
 const teamNameMinWidth = computed(() => {
@@ -815,13 +875,40 @@ function rangeEnd() {
 const isHistory = computed(() => !(rangeStart() === rangeEnd() && rangeEnd() === todayYmd()));
 const rangeLabel = computed(() => (rangeStart() === rangeEnd() ? rangeStart() : `${rangeStart()} ~ ${rangeEnd()}`));
 
+/* 筛选按钮摘要：不展开也能看到当前站点/日期；非默认值时按钮高亮。 */
+const hasActiveFilter = computed(() => teamSel.value !== '__all__' || isHistory.value);
+const filterSummary = computed(() => {
+  const site = teamSel.value === '__all__'
+    ? '全部站点'
+    : (teamOptions.value.find((t) => String(t.id) === String(teamSel.value))?.name || '站点');
+  return `${site} · ${isHistory.value ? rangeLabel.value : '今天'}`;
+});
+function resetFilter() {
+  const def = [todayYmd(), todayYmd()];
+  const cur = dateRange.value || [];
+  const dateChanged = cur[0] !== def[0] || cur[1] !== def[1];
+  const teamChanged = teamSel.value !== '__all__';
+  teamSel.value = '__all__';
+  if (dateChanged) {
+    dateRange.value = def; // 由 watch(dateRange) 统一重载，避免重复请求
+  } else if (teamChanged) {
+    void load(false, false, false);
+  }
+}
+
+/* 把北京时间 YYYY-MM-DD 转成浏览器本地 Date，保证 value-format 得到的仍是该 YYYY-MM-DD；
+   不能直接用 new Date()（本地“今天”在非东八区会与 todayYmd() 差一天）。 */
+function ymdDate(ymd) {
+  const [y, m, d] = String(ymd).split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
 /* 日期选择器快捷项（Element Plus shortcuts 的 value 返回 Date/Date[]，经 value-format 归一为字符串）。 */
 const dateShortcuts = [
-  { text: '今天', value: () => [new Date(), new Date()] },
-  { text: '近 7 天', value: () => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 6); return [s, e]; } },
-  { text: '近 30 天', value: () => { const e = new Date(); const s = new Date(); s.setDate(s.getDate() - 29); return [s, e]; } },
+  { text: '今天', value: () => { const t = ymdDate(todayYmd()); return [t, t]; } },
+  { text: '近 7 天', value: () => { const e = ymdDate(todayYmd()); const s = ymdDate(todayYmd()); s.setDate(s.getDate() - 6); return [s, e]; } },
+  { text: '近 30 天', value: () => { const e = ymdDate(todayYmd()); const s = ymdDate(todayYmd()); s.setDate(s.getDate() - 29); return [s, e]; } },
 ];
-/* 不允许选未来日期（考核数据只可能落在今天及以前）。 */
+/* 不允许选未来日期（考核数据只可能落在北京时间今天及以前）。 */
 function disableFutureDate(time) {
   const y = time.getFullYear();
   const m = String(time.getMonth() + 1).padStart(2, '0');
@@ -917,7 +1004,6 @@ function waitForFresh(beforeFa, sinceMs = 0, didRefresh = false) {
   const start = rangeStart();
   const end = rangeEnd();
   const beforeMs = beijingMs(beforeFa);
-  const targetMs = sinceMs > 0 ? sinceMs - FRESH_TOLERANCE_MS : 0;
   let finalResp = null;
   let freshest = null;
   const deadline = Date.now() + 45000;
@@ -927,12 +1013,16 @@ function waitForFresh(beforeFa, sinceMs = 0, didRefresh = false) {
       finalResp = r;
       if (r && r.ok) applyStationRows(r, false); // 渐进展示，但不在此更新更新时间
       const faMs = beijingMs(r && r.fetched_at);
+      // 每轮都取「调用方传入 + 期间新增」的最新事件时戳，避免刷新中到达的 SSE 被丢掉。
+      const eventMs = Math.max(sinceMs, rbPendingAt);
+      const targetMs = eventMs > 0 ? eventMs - FRESH_TOLERANCE_MS : 0;
       // 出口 2：数据已追上触发本循环的取数事件 → 本次推来的数据已在手上。
       const caughtUp = targetMs > 0 && faMs >= targetMs;
       // 出口 1：读到比刷新前更新的数据（无法解析时间戳时退化为「有值即可」）。
       const newer = Number.isFinite(faMs) && !(Number.isFinite(beforeMs) && faMs <= beforeMs);
       if (caughtUp || newer) {
         freshest = r.fetched_at;
+        if (rbPendingAt <= eventMs) rbPendingAt = 0; // 已消费到该时戳
         break; // 立即收尾（数据与动画/时间同步）
       }
       if (Date.now() < deadline) await sleep(3000);
@@ -963,6 +1053,7 @@ async function load(silent = false, fetch = false, manual = false) {
   errorMsg.value = '';
   noData.value = false;
   periodNote.value = '';
+  refreshNote.value = ''; // 上次刷新失败提示不得残留到换站点/换日期后的只读加载
   const history = isHistory.value;
   const start = rangeStart();
   const end = rangeEnd();
@@ -976,20 +1067,18 @@ async function load(silent = false, fetch = false, manual = false) {
     // 仅页面加载（fetch=false）只读已落盘数据并重新计算，不触发取数。
     // 历史模式为只读：绝不触发取数（fetch 被忽略），只按区间读历史库重算。
     if (fetch && !history) {
-      // 手动冷却（manual）只针对用户点刷新按钮：manual=true 时后端走 1 分钟冷却，
-      // 冷却中返回 {cooldown}，成功返回 {remaining_sec}；自动轮询 manual=false 不受冷却限制。
-      // 违规 + 运单两路取数并发触发（互不依赖、落盘到不同文件），最后统一回读重算。
-      // 各自 catch 内部错误，保证一路失败不影响另一路，且 Promise.all 不会整体 reject。
-      const [violationRes, deliveryRes] = await Promise.all([
-        refreshAssessment({ teams: ids, date: todayYmd(), manual }).catch((e) => {
-          if (!silent) ElMessage.warning('违规数据拉取失败：' + (e?.message || e));
-          return null;
-        }),
-        refreshAssessmentDelivery({ manual }).catch((e) => {
-          if (!silent) ElMessage.warning('运单数据拉取失败：' + (e?.message || e));
-          return null;
-        }),
-      ]);
+      refreshCycleActive = true; // SSE 事件先攒着，交给本次刷新的 waitForFresh 消费
+      // 统一刷新端点：一次请求完成违规 + 运单两路；后端单次冷却占用、单次缓存失效/SSE 广播，
+      // 根治「违规被冷却拦下但运单已刷新」的半刷新状态。manual=false 的自动轮询不受冷却限制。
+      const combined = await fetchAssessmentRefresh({ teams: ids, date: todayYmd(), manual }).catch((e) => {
+        if (!silent) ElMessage.warning('考核数据刷新失败：' + (e?.message || e));
+        return null;
+      });
+      const cooldownPart = combined && combined.cooldown
+        ? { ok: false, cooldown: true, remaining_sec: combined.remaining_sec, error: combined.error }
+        : null;
+      const violationRes = cooldownPart || (combined && combined.violation) || null;
+      const deliveryRes = cooldownPart || (combined && combined.delivery) || null;
       // 任一路失败都要常驻提示：否则成功那一路的新数据会和失败那一路的旧数据/空数据
       // 混在一起展示，用户无从判断哪些数字是本次的、哪些是历史的。
       // 冷却中（cooldown）不算失败 —— 那一路本次压根没发起取数，盘上数据就是最新有效数据。
@@ -1043,38 +1132,30 @@ async function load(silent = false, fetch = false, manual = false) {
     // 与「是否有别的等待循环在跑」无关 —— 早先依赖 refreshing 判定，
     // 一个无关的 SSE 回读循环就能让本次加载的动画永不熄灭。
     loaded.value = true;
+    refreshCycleActive = false;
     endLoad();
     if (autoRefresh.value) countdown.value = intervalSec.value;
   }
 }
 
 onMounted(async () => {
-  try { const t = await fetchTeams(); teams.value = (t && t.teams) || []; } catch (e) { /* ignore */ }
-  // 考核看板「展示站点」配置：取已配置的展示站点 id（未配置则回落全部，teamOptions 兜底）
-  try {
-    const tc = await fetchAssessmentTeams();
-    teamsCfg.value = (tc && tc.teams) || [];
-  } catch (e) { /* ignore：取不到配置则回落全部站点 */ }
-  // 分层目标配置（考核设置：日期类型 × 天气的三档阈值）：供顶部卡片按目标算分着色。
-  // 取不到时卡片得分为 null → 灰色，不影响数值展示；后端保存设置后需刷新页面才会拿到新阈值。
-  await loadSqTargets(todayYmd().slice(0, 7));
-  // 页面加载时从后端恢复手动刷新冷却剩余（后端持久化，刷新页面不失效）
-  try {
-    const s = await fetchRefreshCooldown();
-    if (s && s.remaining_sec > 0) {
-      cooldownRemaining.value = s.remaining_sec;
-      startCooldownTick();
-    }
-  } catch (e) { /* ignore */ }
-  // 考核看板自动刷新：与服务端配置同步（enabled / intervalSec），再建立 SSE 订阅。
-  // SSE 在线时由服务端定时取数并推送「updated」驱动回读；断开时回退前端定时取数。
-  try {
-    const ac = await fetchAssessmentAutoConfig();
-    if (ac && typeof ac.enabled === 'boolean') autoRefresh.value = ac.enabled;
-    if (ac && ac.intervalSec) intervalSec.value = ac.intervalSec;
-  } catch (e) { /* ignore：取不到则用本地默认 */ }
-  // 页面加载即读盘展示：避免打开看板空白、要等最长 600s 自动取数推 updated 才出数。
-  // fetch=false → 只读盘重算（不触发取数）；若返回 no_data（尚未落盘）上方信息栏会引导刷新，自动取数也会兜底。
+  // 五项初始化互不依赖：并行拉取，避免串行 await 拖慢首屏。
+  await Promise.all([
+    fetchTeams().then((t) => { teams.value = (t && t.teams) || []; }).catch(() => {}),
+    fetchAssessmentTeams().then((tc) => { teamsCfg.value = (tc && tc.teams) || []; }).catch(() => {}),
+    loadSqTargets(todayYmd().slice(0, 7)),
+    fetchRefreshCooldown().then((s) => {
+      if (s && s.remaining_sec > 0) {
+        cooldownRemaining.value = s.remaining_sec;
+        startCooldownTick();
+      }
+    }).catch(() => {}),
+    fetchAssessmentAutoConfig().then((ac) => {
+      if (ac && typeof ac.enabled === 'boolean') autoRefresh.value = ac.enabled;
+      if (ac && ac.intervalSec) intervalSec.value = ac.intervalSec;
+    }).catch(() => {}),
+  ]);
+  // 页面加载即读盘展示：fetch=false 只读盘重算，不触发取数；未落盘时由信息栏引导刷新或自动取数兜底。
   await load(false, false, false);
   if (!isHistory.value) { initSse(); applyPoll(); }
 });
@@ -1082,6 +1163,7 @@ onMounted(async () => {
 /* 日期切换：按新区间末日所在月份重取目标线；历史模式停掉实时轮询/SSE，实时模式恢复；随后重载。 */
 watch(dateRange, () => {
   void loadSqTargets(rangeEnd().slice(0, 7));
+  intervalPopoverVisible.value = false; // 历史模式下该入口被卸载，回来时不要自动弹开
   if (isHistory.value) {
     stopPoll();
     if (es) { es.close(); es = null; }
@@ -1115,10 +1197,32 @@ onUnmounted(() => {
    UnsatisfiedView / ImContactView 同款写法）。flex:none 防窄屏被拉伸。 */
 .dv-range-wrap { flex: 0 0 auto; }
 /* daterange 宽度由全局 element-overrides.css 的 --el-date-editor-daterange-width 统一控制 */
-.dv-hist-badge { margin: 0 var(--sp-4); font-weight: 600; letter-spacing: 0.5px; }
 .dv-bar .sp { flex: 1; }
+/* 筛选按钮 + 行内展开面板：按钮常驻工具栏，面板落在 header 下方，不与日期选择器浮层嵌套 */
+.dv-filter-btn { display: inline-flex; align-items: center; gap: var(--sp-4); white-space: nowrap; }
+.dv-filter-btn.is-active { border-color: var(--el-color-primary); color: var(--el-color-primary); }
+.dv-filter-caret { margin-left: var(--sp-2); transition: transform 0.18s ease; }
+.dv-filter-caret.is-open { transform: rotate(180deg); }
+/* 自动刷新：常驻 chip 显示当前模式，开关与间隔统一收进 popover */
+.dv-interval-btn { display: inline-flex; align-items: center; gap: var(--sp-4); white-space: nowrap; }
+.dv-interval-btn.is-off { color: var(--el-text-color-secondary); }
+.dv-interval-title { font-weight: var(--fw-bold); margin-bottom: var(--sp-8); }
+.dv-interval-off { color: var(--el-text-color-secondary); }
+.dv-interval-options { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); }
+.dv-interval-hint { display: block; margin-top: var(--sp-8); line-height: 1.4; }
+.dv-filter-panel {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--sp-12);
+  margin-bottom: var(--sp-12); padding: var(--sp-12) var(--sp-16);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-lighter);
+}
+.dv-filter-item { display: flex; align-items: center; gap: var(--sp-8); }
+.dv-filter-label { color: var(--el-text-color-secondary); font-size: var(--el-font-size-small); white-space: nowrap; }
+.dv-filter-hint { white-space: nowrap; }
+.dv-filter-reset { margin-left: auto; }
 /* 自动/手动开关 + 刷新按钮同一行，下方更新时间：整体右对齐 */
-.dv-refresh-group { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.dv-refresh-group { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .dv-refresh-row { display: flex; align-items: center; gap: var(--sp-12); }
 .dv-updated { white-space: nowrap; }
 .dv-hint { margin-bottom: var(--sp-12); }
@@ -1183,6 +1287,8 @@ onUnmounted(() => {
 .rt.is-deep { color: var(--danger-deep, #b71c1c); }
 
 .dv-table { border-radius: var(--el-border-radius-base); width: 100%; }
+/* 表头随卡片 body 滚动时吸顶（无需固定表格高度，保留自然行数） */
+.dv-table :deep(.el-table__header-wrapper) { position: sticky; top: 0; z-index: 3; background: var(--el-fill-color-blank); }
 /* 显式去掉所有列间竖边框（含固定列右侧分隔线/阴影），仅保留横向行线 */
 .dv-table :deep(.el-table__cell),
 .dv-table :deep(.el-table-fixed-column--left.is-last-column.el-table__cell),

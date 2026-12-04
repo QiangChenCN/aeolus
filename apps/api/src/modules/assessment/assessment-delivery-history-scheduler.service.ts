@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
+import { backfillDates } from './assessment-date.util';
 
 /**
  * 考核看板历史运单回补定时任务。
@@ -19,7 +20,6 @@ import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.serv
 @Injectable()
 export class AssessmentDeliveryHistorySchedulerService implements OnModuleInit {
   private readonly logger = new Logger(AssessmentDeliveryHistorySchedulerService.name);
-  private readonly pad = (n: number) => String(n).padStart(2, '0');
 
   /** 回补深度：前 7 天（T-1 ~ T-7）。 */
   private static readonly BACKFILL_DAYS = 7;
@@ -30,20 +30,13 @@ export class AssessmentDeliveryHistorySchedulerService implements OnModuleInit {
     this.logger.log('考核历史运单回补已就绪（每日 04:00 北京时间回补前 7 天 → delivery）');
   }
 
-  /** 北京时间 YYYY-MM-DD。 */
-  private beijingDate(d: Date): string {
-    const b = new Date(d.getTime() + 8 * 3600 * 1000);
-    return `${b.getUTCFullYear()}-${this.pad(b.getUTCMonth() + 1)}-${this.pad(b.getUTCDate())}`;
-  }
-
   /** 每天 04:00（北京时间）回补前 7 天的全天运单明细到历史表。 */
   @Cron('0 4 * * *', { timeZone: 'Asia/Shanghai' })
   async dailyBackfill(): Promise<void> {
     const days = AssessmentDeliveryHistorySchedulerService.BACKFILL_DAYS;
     this.logger.log(`历史运单回补开始：T-1 ~ T-${days}`);
     let okDays = 0;
-    for (let i = 1; i <= days; i++) {
-      const ds = this.beijingDate(new Date(Date.now() - i * 86400000));
+    for (const ds of backfillDates(days)) {
       try {
         const r = await this.delivery.fetchAndLand(ds, { historyOnly: true });
         if (r.ok) {

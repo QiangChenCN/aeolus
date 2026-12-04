@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
+import { backfillDates } from './assessment-date.util';
 
 /**
  * 考核看板历史违规处罚明细回补定时任务。
@@ -18,7 +19,6 @@ import { AssessmentViolationFetchService } from './assessment-violation-fetch.se
 @Injectable()
 export class AssessmentViolationHistorySchedulerService implements OnModuleInit {
   private readonly logger = new Logger(AssessmentViolationHistorySchedulerService.name);
-  private readonly pad = (n: number) => String(n).padStart(2, '0');
 
   /** 回补深度：前 7 天（T-1 ~ T-7）。 */
   private static readonly BACKFILL_DAYS = 7;
@@ -29,20 +29,13 @@ export class AssessmentViolationHistorySchedulerService implements OnModuleInit 
     this.logger.log('考核历史违规回补已就绪（每日 04:00 北京时间回补前 7 天 → violation）');
   }
 
-  /** 北京时间 YYYY-MM-DD。 */
-  private beijingDate(d: Date): string {
-    const b = new Date(d.getTime() + 8 * 3600 * 1000);
-    return `${b.getUTCFullYear()}-${this.pad(b.getUTCMonth() + 1)}-${this.pad(b.getUTCDate())}`;
-  }
-
   /** 每天 04:00（北京时间）回补前 7 天的全天违规明细到历史表。 */
   @Cron('0 4 * * *', { timeZone: 'Asia/Shanghai' })
   async dailyBackfill(): Promise<void> {
     const days = AssessmentViolationHistorySchedulerService.BACKFILL_DAYS;
     this.logger.log(`历史违规回补开始：T-1 ~ T-${days}`);
     let okDays = 0;
-    for (let i = 1; i <= days; i++) {
-      const ds = this.beijingDate(new Date(Date.now() - i * 86400000));
+    for (const ds of backfillDates(days)) {
       try {
         // 违规取数为全站口径，fetchAndLand 忽略 teams 入参，这里传空即可。
         const r = await this.violation.fetchAndLand([], ds, { historyOnly: true });

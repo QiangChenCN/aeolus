@@ -214,6 +214,10 @@ export function saveAssessmentTeams(teams) {
 
 /* 注：配送超时看板的接口已迁到 api/delivery-timeout.js（2026-10-21，看板独立）。 */
 
+/* 考核看板统一刷新：违规 + 运单两路一次请求，后端单次冷却/失效/SSE 广播（看板主用）。 */
+export function fetchAssessmentRefresh({ teams = [], date, manual = false } = {}) {
+  return request('/assessment-fetch/refresh', { ...j({ teams, date, manual }), timeout: 120000 });
+}
 /* 考核看板自有刷新：独立拉取违规处罚明细入库（与标准达成取数解耦，见 Nest AssessmentViolationFetchService） */
 export function refreshAssessment({ teams = [], date, manual = false } = {}) {
   return request('/assessment-fetch/violation', j({ teams, date, manual }));
@@ -221,8 +225,8 @@ export function refreshAssessment({ teams = [], date, manual = false } = {}) {
 /* 考核看板刷新时一并拉取运单明细（看板主指标推配送/完成/T8 依赖 PG 表 delivery_realtime，
    由 Nest AssessmentDeliveryFetchService 入库）。 */
 export function refreshAssessmentDelivery(body = {}) {
-  // 风神导出运单较慢，放宽超时到 120s，避免默认 15s 被中断误报「运单数据拉取失败」
-  return request('/assessment-fetch/delivery', { ...j(Object.assign({ manual: true }, body)), timeout: 120000 });
+  // 风神导出运单较慢，放宽超时到 120s；manual 由调用方传入，不再强制写 true。
+  return request('/assessment-fetch/delivery', { ...j(body), timeout: 120000 });
 }
 /** 查询手动刷新冷却剩余（页面加载恢复读秒用）。 */
 export function fetchRefreshCooldown() {

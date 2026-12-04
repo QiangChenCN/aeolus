@@ -5,7 +5,8 @@ import { AssessmentViolationHistorySchedulerService } from './assessment-violati
 import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
 import { AssessmentDeliveryHistorySchedulerService } from './assessment-delivery-history-scheduler.service';
 import { AssessmentCooldownService } from './assessment-cooldown.service';
-import { AssessmentEventsService } from './assessment-events.service';
+import { AssessmentCacheService } from './assessment-cache.service';
+import { AssessmentEventBus, InMemoryAssessmentEventBus } from './assessment-events.service';
 import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service';
 import { AssessmentHistoryStoreService } from './assessment-history-store.service';
 import { AssessmentDetailStoreService } from './assessment-detail-store.service';
@@ -16,8 +17,8 @@ import { AssessmentInternalController } from './assessment-internal.controller';
 /**
  * 考核看板模块（独立看板：取数 / 计算代码自管，不与其他看板共用）。
  *
- * 仅取数层在 Nest：违规处罚明细自有取数（全站合并落盘到 apps/api/runtime/违规处罚明细-实时.json，覆盖写）。
- * 计算层仍在 Python `analytics/assessment/`（其自身目录，基础库 cache/order_rules/
+ * 取数层在 Nest（违规/运单写入 PG 实时表），计算层在 Python `analytics/assessment/`
+ * （其自身目录，基础库 cache/order_rules/
  * teams_config 保留共用）。
  *
  * 注入 `FetchModule` 仅为复用取数基础设施 `ViolationFetchService`（风神 HTTP + GBK 解码 primitive，
@@ -32,7 +33,8 @@ import { AssessmentInternalController } from './assessment-internal.controller';
     AssessmentDeliveryFetchService,
     AssessmentDeliveryHistorySchedulerService,
     AssessmentCooldownService,
-    AssessmentEventsService,
+    AssessmentCacheService,
+    { provide: AssessmentEventBus, useClass: InMemoryAssessmentEventBus },
     AssessmentAutoRefreshService,
     AssessmentHistoryStoreService,
     AssessmentDetailStoreService,
@@ -42,7 +44,8 @@ import { AssessmentInternalController } from './assessment-internal.controller';
     AssessmentViolationFetchService,
     AssessmentDeliveryFetchService,
     AssessmentCooldownService,
-    AssessmentEventsService,
+    AssessmentCacheService,
+    AssessmentEventBus,
     AssessmentAutoRefreshService,
     AssessmentHistoryStoreService,
     AssessmentDetailStoreService,

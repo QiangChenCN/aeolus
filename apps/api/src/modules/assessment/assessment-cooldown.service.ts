@@ -23,6 +23,8 @@ const COOLDOWN_FILE = 'assessment-refresh-cooldown.json';
 export class AssessmentCooldownService {
   private readonly logger = new Logger(AssessmentCooldownService.name);
   private readonly file: string;
+  /** 同一进程内正在进行的手动刷新：防止并发请求同时通过冷却检查。 */
+  private pending = false;
 
   constructor(private readonly config: ConfigService) {
     const root = path.resolve(
@@ -43,15 +45,34 @@ export class AssessmentCooldownService {
     return this.remainingSec() > 0;
   }
 
-  /** 记录一次「手动刷新成功」时刻（覆盖写）。取数失败不调用，避免失败也被冷却。 */
+  /**
+   * 尝试占用一次手动刷新：冷却中或已有刷新在途则拒绝。
+   * 调用方必须在结束时（成功/失败）调用 finish，避免标记悬挂。
+   */
+  tryBegin(): boolean {
+    if (this.pending || this.inCooldown()) return false;
+    this.pending = true;
+    return true;
+  }
+
+  /** 结束占用；仅成功时写入冷却时间戳，取数失败不冷却。 */
+  finish(success: boolean): void {
+    if (!this.pending) return;
+    this.pending = false;
+    if (success) this.mark();
+  }
+
+  /** 记录一次「手动刷新成功」时刻（原子覆盖写）。取数失败不调用，避免失败也被冷却。 */
   mark(): void {
     try {
       fs.mkdirSync(path.dirname(this.file), { recursive: true });
+      const tmp = `${this.file}.${process.pid}.${Date.now()}.tmp`;
       fs.writeFileSync(
-        this.file,
+        tmp,
         JSON.stringify({ last_manual_refresh_ms: Date.now() }),
         'utf-8',
       );
+      fs.renameSync(tmp, this.file);
     } catch (e) {
       this.logger.warn('刷新冷却状态写失败：' + (e as Error).message);
     }

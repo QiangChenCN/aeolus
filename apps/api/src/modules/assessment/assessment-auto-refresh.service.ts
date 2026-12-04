@@ -5,7 +5,8 @@ import * as path from 'path';
 import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
 import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
 import { VisitFetchService } from './visit-fetch.service';
-import { AssessmentEventsService } from './assessment-events.service';
+import { AssessmentEventBus } from './assessment-events.service';
+import { AssessmentCacheService } from './assessment-cache.service';
 
 /**
  * 考核看板「服务端定时取数」—— 取代前端固定间隔盲轮询。
@@ -25,6 +26,8 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
   private lastFetch = 0;
   private enabled: boolean;
   private intervalSec: number;
+  /** 单实例内防止自动 tick 与本服务发起的 refreshAll 重叠取数。 */
+  private refreshing = false;
 
   private readonly configFile: string;
 
@@ -32,7 +35,8 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
     private readonly violationSvc: AssessmentViolationFetchService,
     private readonly deliverySvc: AssessmentDeliveryFetchService,
     private readonly visitSvc: VisitFetchService,
-    private readonly events: AssessmentEventsService,
+    private readonly events: AssessmentEventBus,
+    private readonly cacheSvc: AssessmentCacheService,
     private readonly config: ConfigService,
   ) {
     // 默认开启；ASSESSMENT_AUTO_REFRESH=false 可关闭（完全由手动刷新驱动）。
@@ -40,10 +44,9 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
     const sec = Number(this.config.get<string>('ASSESSMENT_AUTO_REFRESH_SEC') || '600');
     this.intervalSec = Number.isFinite(sec) && sec > 0 ? sec : 600;
     // 持久化文件优先于 env 默认：重启后保留「上次设置」（开关 + 间隔）。
+    // 与冷却文件统一根目录，避免 WORKBENCH_DIR 让两个状态文件分家。
     const root = this.config.get<string>('PROJECT_ROOT') || path.resolve(process.cwd(), '..');
-    const workbench =
-      this.config.get<string>('WORKBENCH_DIR') || path.join(root, 'apps', 'api');
-    this.configFile = path.join(workbench, 'runtime', 'assessment-auto-refresh.json');
+    this.configFile = path.join(root, 'apps', 'api', 'runtime', 'assessment-auto-refresh.json');
     this.loadPersisted();
   }
 
@@ -78,6 +81,8 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
   }
 
   getConfig(): { enabled: boolean; intervalSec: number } {
+    // 多实例时实例 B 的配置可能由实例 A 写入：读盘后再返回，避免返回本进程过期值。
+    this.loadPersisted();
     return { enabled: this.enabled, intervalSec: this.intervalSec };
   }
 
@@ -101,10 +106,12 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
     try {
       const dir = path.dirname(this.configFile);
       if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${this.configFile}.${process.pid}.${Date.now()}.tmp`;
       fs.writeFileSync(
-        this.configFile,
+        tmp,
         JSON.stringify({ enabled: this.enabled, intervalSec: this.intervalSec }, null, 2),
       );
+      fs.renameSync(tmp, this.configFile);
     } catch (e) {
       this.logger.warn('考核看板自动取数配置持久化失败：' + (e as Error).message);
     }
@@ -116,7 +123,8 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
 
   /** 周期性触发：到点才取数（避免 @Interval 固定周期不支持动态间隔）。 */
   private async tick(): Promise<void> {
-    if (!this.enabled) return;
+    this.loadPersisted(); // 感知其他实例写入的开关/间隔
+    if (!this.enabled || this.refreshing) return;
     const now = Date.now();
     if (now - this.lastFetch < this.intervalSec * 1000) return;
     this.lastFetch = now;
@@ -125,13 +133,15 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
 
   /** 违规 + 运单两路取数 → 落盘 → 失效 Python 缓存 → 广播 updated。 */
   async refreshAll(date: string): Promise<void> {
+    if (this.refreshing) return;
+    this.refreshing = true;
     try {
       const [v, d] = await Promise.all([
         this.violationSvc.fetchAndLand([], date),
         this.deliverySvc.fetchAndLand(date),
       ]);
       if (v.ok || d.ok) {
-        await this.notifyInvalidate(this.allTeamIds(), date);
+        await this.cacheSvc.invalidate(date);
         this.events.emitUpdated(date);
         this.logger.log(
           `考核看板自动取数完成：violation.ok=${v.ok}, delivery.ok=${d.ok}`,
@@ -150,41 +160,9 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
       }
     } catch (e) {
       this.logger.error('考核看板自动取数异常：' + (e as Error).message);
+    } finally {
+      this.refreshing = false;
     }
   }
 
-  /** 取数落盘后回调 Python 失效考核看板结果缓存（与 controller 同源逻辑）。 */
-  private async notifyInvalidate(teams: string[], date: string): Promise<void> {
-    const base = this.config.get<string>('PYTHON_COMPUTE_URL');
-    if (!base) return;
-    try {
-      await fetch(`${base}/api/cache/invalidate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ teams, date }),
-      });
-    } catch {
-      /* 缓存失效漏掉顶多下次读晚点重算，绝不让取数接口失败 */
-    }
-  }
-
-  /** 读取全部站点 id（全站单文件失效缓存时用到，与 controller 同源）。 */
-  private allTeamIds(): string[] {
-    try {
-      const root =
-        this.config.get<string>('PROJECT_ROOT') ||
-        path.resolve(process.cwd(), '..');
-      const p = path.join(root, 'apps', 'api', 'runtime', 'teams.json');
-      const d = JSON.parse(fs.readFileSync(p, 'utf-8'));
-      const list = Array.isArray(d) ? d : d.teams;
-      if (Array.isArray(list)) {
-        return list
-          .map((t: { id?: string | number }) => String(t.id))
-          .filter(Boolean);
-      }
-    } catch {
-      /* teams.json 缺失时返回空，notifyInvalidate 因缺 teams 被忽略（降级） */
-    }
-    return [];
-  }
 }
