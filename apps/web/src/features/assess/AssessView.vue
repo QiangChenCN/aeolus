@@ -9,6 +9,7 @@
         <el-tab-pane label="标准达成设置" name="/assess/standard" />
         <el-tab-pane label="时段设置" name="/assess/period" />
         <el-tab-pane label="天气设置" name="/assess/weather" />
+        <el-tab-pane label="展示站点设置" name="/assess/display-sites" />
       </el-tabs>
     </div>
     <router-view v-slot="{ Component }">
@@ -30,6 +31,7 @@ const activePath = computed({
     if (p.startsWith('/assess/standard')) return '/assess/standard';
     if (p.startsWith('/assess/period')) return '/assess/period';
     if (p.startsWith('/assess/weather')) return '/assess/weather';
+    if (p.startsWith('/assess/display-sites')) return '/assess/display-sites';
     return '/assess/service';
   },
   set(v) { /* 选中由 @tab-change 路由跳转驱动，v-model 仅承接回显 */ },

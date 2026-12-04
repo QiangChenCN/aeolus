@@ -12,6 +12,7 @@ import AssessServiceView from '../features/assess-service/AssessServiceView.vue'
 import AssessStandardView from '../features/assess-standard/AssessStandardView.vue';
 import AssessPeriodView from '../features/assess-period/AssessPeriodView.vue';
 import AssessWeatherView from '../features/assess-weather/AssessWeatherView.vue';
+import AssessDisplaySitesView from '../features/assess-display-sites/AssessDisplaySitesView.vue';
 import AssessView from '../features/assess/AssessView.vue';
 import AttendPeriodView from '../features/attend-period/AttendPeriodView.vue';
 import AttendRealtimeBoard from '../features/attend-period/AttendRealtimeBoard.vue';
@@ -77,6 +78,7 @@ const routes = [
           { path: 'standard', name: 'assess-standard', component: AssessStandardView, meta: { title: '标准达成设置', kind: 'assessStandard', id: '' } },
           { path: 'period', name: 'assess-period', component: AssessPeriodView, meta: { title: '时段设置', kind: 'assessPeriod', id: '' } },
           { path: 'weather', name: 'assess-weather', component: AssessWeatherView, meta: { title: '天气设置', kind: 'assessWeather', id: '' } },
+          { path: 'display-sites', name: 'assess-display-sites', component: AssessDisplaySitesView, meta: { title: '展示站点设置', kind: 'assessDisplaySites', perm: 'config:write', id: '' } },
         ] },
       { path: 'standard', name: 'standard', component: StandardView, meta: { title: '标准达成', kind: 'standard', id: '' } },
       // 排班出勤看板：5 个 tab 各自持有子路由与独立组件（深链/前进后退可用）。

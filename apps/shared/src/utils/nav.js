@@ -22,6 +22,7 @@ export function navTo(it) {
     case 'assessStandard': return '/assess/standard';
     case 'assessPeriod': return '/assess/period';
     case 'assessWeather': return '/assess/weather';
+    case 'assessDisplaySites': return '/assess/display-sites';
     case 'assess': return '/assess';
     case 'rbac-users': return '/settings/rbac/users';
     case 'rbac-roles': return '/settings/rbac/roles';
@@ -78,7 +79,7 @@ export function navIsActive(it, route) {
   if (it.kind === 'assess') {
     const r = resolveRoute(route);
     const k = r.meta && r.meta.kind;
-    return k === 'assess' || k === 'assessService' || k === 'assessStandard' || k === 'assessPeriod' || k === 'assessWeather';
+    return k === 'assess' || k === 'assessService' || k === 'assessStandard' || k === 'assessPeriod' || k === 'assessWeather' || k === 'assessDisplaySites';
   }
   // 三方集成（侧栏叶子项，位于系统设置下，内容标题仍为钉钉集成）：授权 / SSO / DWS 单页命中即高亮
   if (it.kind === 'sys-integrations') {
