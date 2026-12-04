@@ -3,6 +3,7 @@ import {
   KNIGHT_API_KEY_OVERRIDES,
   KNIGHT_COLUMNS,
   KNIGHT_FIELD_LABELS,
+  KNIGHT_LOCAL_FIELDS,
   knightDbColumn,
 } from '@aeolus/shared';
 import { BizError } from '../../common/biz.error';
@@ -25,23 +26,8 @@ const DETAIL_COLS = [...new Set(FIELDS.map(knightDbColumn))];
 const REFRESHED = 'updated_at';
 /** 取数基座刷新时覆盖的列（上游字段 + 更新时间）。 */
 const ALL_COLS = [...DETAIL_COLS, REFRESHED];
-/** 本地人工维护列：不参与上游刷新。 */
-const LOCAL_FIELDS: Array<{ col: string; key: string; label: string }> = [
-  { col: 'rider_attribute', key: 'riderAttribute', label: '骑手属性' },
-  { col: 'entry_source', key: 'entrySource', label: '入职来源' },
-  { col: 'source_detail', key: 'sourceDetail', label: '来源详情' },
-  { col: 'settlement_method', key: 'settlementMethod', label: '结算方式' },
-  { col: 'settlement_price', key: 'settlementPrice', label: '结算单价' },
-  { col: 'remark', key: 'remark', label: '备注' },
-  { col: 'leave_reason', key: 'leaveReason', label: '离职原因' },
-  { col: 'pre_leave_date', key: 'preLeaveDate', label: '预离职日期' },
-  { col: 'apply_date', key: 'applyDate', label: '申请日期' },
-  { col: 'delete_account_date', key: 'deleteAccountDate', label: '删号日期' },
-  { col: 'delete_operator', key: 'deleteOperator', label: '删号操作人' },
-  { col: 'transfer_date', key: 'transferDate', label: '调站日期' },
-  { col: 'transfer_operator', key: 'transferOperator', label: '调站操作人' },
-  { col: 'transfer_note', key: 'transferNote', label: '调站备注' },
-];
+/** 本地人工维护列：不参与上游刷新（定义收口在 @aeolus/shared）。 */
+const LOCAL_FIELDS = KNIGHT_LOCAL_FIELDS;
 const LOCAL_COLS = LOCAL_FIELDS.map((f) => f.col);
 const TABLE_COLS = [...ALL_COLS, ...LOCAL_COLS];
 /** 真正按 PostgreSQL DATE 存储的列。 */

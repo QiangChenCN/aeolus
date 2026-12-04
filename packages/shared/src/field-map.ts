@@ -378,3 +378,43 @@ export const KNIGHT_API_KEY_OVERRIDES: Record<string, string> = {
 export function knightDbColumn(key: string): string {
   return KNIGHT_DB_COLUMN_OVERRIDES[key] || key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 }
+
+/** 骑手本地维护字段（不参与上游刷新），col 为 rider_roster 实际列名。 */
+export const KNIGHT_LOCAL_FIELDS: Array<{ col: string; key: string; label: string }> = [
+  { col: 'rider_attribute', key: 'riderAttribute', label: '骑手属性' },
+  { col: 'entry_source', key: 'entrySource', label: '入职来源' },
+  { col: 'source_detail', key: 'sourceDetail', label: '来源详情' },
+  { col: 'settlement_method', key: 'settlementMethod', label: '结算方式' },
+  { col: 'settlement_price', key: 'settlementPrice', label: '结算单价' },
+  { col: 'remark', key: 'remark', label: '备注' },
+  { col: 'leave_reason', key: 'leaveReason', label: '离职原因' },
+  { col: 'pre_leave_date', key: 'preLeaveDate', label: '预离职日期' },
+  { col: 'apply_date', key: 'applyDate', label: '申请日期' },
+  { col: 'delete_account_date', key: 'deleteAccountDate', label: '删号日期' },
+  { col: 'delete_operator', key: 'deleteOperator', label: '删号操作人' },
+  { col: 'transfer_date', key: 'transferDate', label: '调站日期' },
+  { col: 'transfer_operator', key: 'transferOperator', label: '调站操作人' },
+  { col: 'transfer_note', key: 'transferNote', label: '调站备注' },
+];
+
+/** 骑手管理页实际展示的列（顺序即 UI 顺序），CSV 导入列名以这里的 label 为准。 */
+export const KNIGHT_VISIBLE_KEYS = [
+  'staffName', 'knightId', 'workStatus', 'mobile', 'departmentName',
+  'entryDate', 'riderAttribute', 'entrySource', 'sourceDetail', 'settlementMethod',
+  'settlementPrice', 'applyDate', 'preLeaveDate', 'leaveDate', 'leaveReason',
+  'remark', 'idNumber', 'refreshedAt',
+];
+
+/** UI 表头 label ↔ 行数据 key，供 CSV 导入自动识别字段映射。 */
+export const KNIGHT_VISIBLE_COLUMNS: Array<{ key: string; label: string }> = KNIGHT_VISIBLE_KEYS.map((key) => {
+  const local = KNIGHT_LOCAL_FIELDS.find((f) => f.key === key);
+  if (local) return { key, label: local.label };
+  const upstream = Object.keys(KNIGHT_FIELD_LABELS)
+    .find((k) => (KNIGHT_API_KEY_OVERRIDES[k] || k) === key);
+  return { key, label: upstream ? KNIGHT_FIELD_LABELS[upstream] : key };
+});
+
+/** 骑手表单下拉可选项：前端表单与 CSV 导入校验共用，避免两处漂移。 */
+export const KNIGHT_RIDER_ATTRIBUTES = ['全职', '兼职'];
+export const KNIGHT_ENTRY_SOURCES = ['骑手推荐', '三方推荐', '站长自招', '二次入职'];
+export const KNIGHT_SETTLEMENT_METHODS = ['日结', '周结', '半月结', '月结', '其他'];

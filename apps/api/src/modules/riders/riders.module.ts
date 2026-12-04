@@ -5,6 +5,7 @@ import { PgModule } from '../pg/pg.module';
 import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
 import { RidersController } from './riders.controller';
 import { RidersService } from './riders.service';
+import { RiderImportService } from './rider-import.service';
 import { RiderEmploymentHistoryService } from './rider-employment-history.service';
 
 /**
@@ -16,6 +17,6 @@ import { RiderEmploymentHistoryService } from './rider-employment-history.servic
 @Module({
   imports: [AuthModule, FetchModule, PgModule],
   controllers: [RidersController],
-  providers: [RidersService, RiderRosterDetailStoreService, RiderEmploymentHistoryService],
+  providers: [RidersService, RiderRosterDetailStoreService, RiderImportService, RiderEmploymentHistoryService],
 })
 export class RidersModule {}

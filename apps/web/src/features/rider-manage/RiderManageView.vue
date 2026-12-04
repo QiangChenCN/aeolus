@@ -10,12 +10,21 @@
         v-model="keyword" class="rm-search" size="default" placeholder="搜索姓名 / 骑手ID / 手机号" clearable
         :prefix-icon="Search" @input="onKeywordInput" @clear="reload"
       />
-      <el-button
-        v-if="canWrite" class="rm-add"
-        type="primary" size="default" @click="openCreate"
-      >
-        <el-icon><Plus /></el-icon> 新增骑手
-      </el-button>
+      <div class="rm-actions">
+        <el-button
+          v-if="canWrite" :loading="importing"
+          type="default" size="default" @click="openImport"
+        >
+          <el-icon><UploadFilled /></el-icon> 批量导入
+        </el-button>
+        <el-button
+          v-if="canWrite" class="rm-add"
+          type="primary" size="default" @click="openCreate"
+        >
+          <el-icon><Plus /></el-icon> 新增骑手
+        </el-button>
+        <input ref="importInput" type="file" accept=".csv,text/csv" hidden @change="onImportFile" />
+      </div>
     </div>
 
     <section class="rm-list">
@@ -286,16 +295,69 @@
         </div>
       </template>
     </el-drawer>
+
+    <el-dialog
+      v-model="resultVisible" class="rider-import-result" title="批量导入结果"
+      width="860px" top="5vh" destroy-on-close :close-on-click-modal="false"
+    >
+      <template v-if="importResult">
+        <div class="imp-stats">
+          <div class="imp-stat"><span>总行数</span><b>{{ importResult.total }}</b></div>
+          <div class="imp-stat imp-ok"><span>成功</span><b>{{ importResult.successCount }}</b></div>
+          <div class="imp-stat imp-fail"><span>失败</span><b>{{ importResult.failureCount }}</b></div>
+        </div>
+        <div class="imp-note">{{ importResult.note }}</div>
+        <el-alert
+          v-if="importResult.ignoredColumns && importResult.ignoredColumns.length"
+          :title="`列「${importResult.ignoredColumns.join('、')}」由系统生成，已忽略`" type="info" :closable="false" show-icon
+        />
+        <el-alert v-if="skippedHint" :title="skippedHint" type="warning" :closable="false" show-icon />
+        <el-tabs v-model="resultTab" class="imp-tabs">
+          <el-tab-pane :label="`失败明细（${importResult.failureCount}）`" name="failures">
+            <el-table :data="importResult.failures" height="340" stripe size="default" empty-text="没有失败记录">
+              <el-table-column prop="line" label="行号" width="80" align="center" />
+              <el-table-column prop="knightId" label="骑手ID" width="160" show-overflow-tooltip />
+              <el-table-column prop="field" label="字段" width="120" show-overflow-tooltip />
+              <el-table-column prop="reason" label="失败原因" min-width="300" show-overflow-tooltip />
+            </el-table>
+          </el-tab-pane>
+          <el-tab-pane :label="`成功明细（${importResult.successCount}）`" name="successes">
+            <el-table :data="importResult.successes" height="340" stripe size="default" empty-text="没有成功记录">
+              <el-table-column prop="line" label="行号" width="80" align="center" />
+              <el-table-column prop="knightId" label="骑手ID" width="160" show-overflow-tooltip />
+              <el-table-column label="已更新字段" min-width="300" show-overflow-tooltip>
+                <template #default="{ row }">{{ (row.fields || []).join('、') }}</template>
+              </el-table-column>
+            </el-table>
+          </el-tab-pane>
+        </el-tabs>
+        <div class="imp-hint">
+          只能识别以下列名，其余列自动跳过：{{ importColumns.join('、') }}（第一列必须为「骑手ID」）。
+        </div>
+      </template>
+      <template #footer>
+        <el-button @click="downloadTemplate">下载示例 CSV</el-button>
+        <el-button type="primary" @click="resultVisible = false">关闭</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { ElMessage } from 'element-plus';
-import { Search, Plus } from '@element-plus/icons-vue';
-import { KNIGHT_COLUMNS } from '@aeolus/shared';
+import { Search, Plus, UploadFilled } from '@element-plus/icons-vue';
+import {
+  KNIGHT_COLUMNS,
+  KNIGHT_VISIBLE_KEYS,
+  KNIGHT_VISIBLE_COLUMNS,
+  KNIGHT_RIDER_ATTRIBUTES,
+  KNIGHT_ENTRY_SOURCES,
+  KNIGHT_SETTLEMENT_METHODS,
+} from '@aeolus/shared';
 import {
   fetchRiderDetails, createRider, updateRider, fetchRiderSettlement, fetchRiderEmploymentHistory,
+  importRidersCsv,
 } from '@shared/api/riders.js';
 import { fetchTeams } from '@shared/api/dashboards.js';
 import { useAuthStore } from '@shared/stores/auth.js';
@@ -303,13 +365,24 @@ import { useAuthStore } from '@shared/stores/auth.js';
 const auth = useAuthStore();
 const canWrite = computed(() => auth.hasPerm('config:write'));
 
-/** 统一列表列顺序：入职信息紧随入职日期，离职信息集中展示。 */
-const VISIBLE_KEYS = [
-  'staffName', 'knightId', 'workStatus', 'mobile', 'departmentName',
-  'entryDate', 'riderAttribute', 'entrySource', 'sourceDetail', 'settlementMethod',
-  'settlementPrice', 'applyDate', 'preLeaveDate', 'leaveDate', 'leaveReason',
-  'remark', 'idNumber', 'refreshedAt',
-];
+const importInput = ref(null);
+const importing = ref(false);
+const resultVisible = ref(false);
+const resultTab = ref('failures');
+const importResult = ref(null);
+const importColumns = computed(() => [
+  '骑手ID',
+  ...KNIGHT_VISIBLE_COLUMNS.filter((c) => c.key !== 'knightId' && c.key !== 'refreshedAt').map((c) => c.label),
+]);
+const skippedHint = computed(() => {
+  const cols = importResult.value?.skippedColumns || [];
+  if (!cols.length) return '';
+  const shown = cols.slice(0, 5).join('、');
+  return `已跳过 ${cols.length} 个无法匹配的列：${shown}${cols.length > 5 ? ' 等' : ''}（仅更新能识别的列）`;
+});
+
+/** 统一列表列顺序与 CSV 导入列名均来自 @aeolus/shared，避免两处定义漂移。 */
+const VISIBLE_KEYS = KNIGHT_VISIBLE_KEYS;
 const FALLBACK_COLUMNS = [
   ...KNIGHT_COLUMNS,
   { key: 'workStatus', label: '状态' },
@@ -320,9 +393,9 @@ const FALLBACK_COLUMNS = [
   { key: 'leaveReason', label: '离职原因' },
   { key: 'refreshedAt', label: '更新时间' },
 ];
-const RIDER_ATTRIBUTES = ['全职', '兼职'];
-const ENTRY_SOURCES = ['骑手推荐', '三方推荐', '站长自招', '二次入职'];
-const SETTLEMENT_METHODS = ['日结', '周结', '半月结', '月结', '其他'];
+const RIDER_ATTRIBUTES = KNIGHT_RIDER_ATTRIBUTES;
+const ENTRY_SOURCES = KNIGHT_ENTRY_SOURCES;
+const SETTLEMENT_METHODS = KNIGHT_SETTLEMENT_METHODS;
 
 const loading = ref(false);
 const error = ref('');
@@ -649,6 +722,44 @@ function emptyForm() {
   });
 }
 
+function openImport() {
+  importInput.value?.click();
+}
+
+async function onImportFile(event) {
+  const file = event.target.files?.[0];
+  event.target.value = '';
+  if (!file) return;
+  if (!/\.csv$/i.test(file.name)) { ElMessage.error('仅支持 CSV 文件（.csv）'); return; }
+  if (file.size > 8 * 1024 * 1024) { ElMessage.error('CSV 文件不能超过 8 MB'); return; }
+  importing.value = true;
+  try {
+    const res = await importRidersCsv(file);
+    if (res && res.ok === false) { ElMessage.error(res.error || '导入失败'); return; }
+    importResult.value = res;
+    resultTab.value = 'failures';
+    resultVisible.value = true;
+    if (res?.successCount) reload();
+  } catch (e) {
+    ElMessage.error(e.message || '导入失败');
+  } finally {
+    importing.value = false;
+  }
+}
+
+function downloadTemplate() {
+  const lines = [importColumns.value, importColumns.value.map((h, i) => (i === 0 ? '示例骑手ID' : ''))];
+  const csv = '\uFEFF' + lines
+    .map((cells) => cells.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+    .join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '骑手批量导入示例.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 function openCreate() {
   isEdit.value = false;
   isRehire.value = false;
@@ -830,7 +941,8 @@ onMounted(() => {
 .v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
 .rm-sel { width: 150px; }
 .rm-search { width: 230px; }
-.rm-add { margin-left: auto; }
+.rm-actions { margin-left: auto; display: flex; align-items: center; gap: var(--sp-12); }
+.rm-add { margin-left: 0; }
 
 .rm-list { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
 .rm-filter-row { display: flex; align-items: center; gap: var(--sp-12); border-bottom: 1px solid var(--el-border-color-light); padding-bottom: var(--sp-8); }
@@ -882,4 +994,21 @@ onMounted(() => {
 .rm-event-line { display: flex; gap: 8px; font-size: 12px; line-height: 1.8; color: var(--el-text-color-secondary); }
 .rm-event-line b { color: var(--el-text-color-primary); font-weight: 500; }
 .rm-event-meta { margin-top: 2px; font-size: 11px; color: var(--el-text-color-placeholder); }
+
+/* 批量导入结果弹窗 teleport 到 body，样式走全局作用域 */
+.rider-import-result .imp-stats { display: flex; gap: var(--sp-12); margin-bottom: var(--sp-12); }
+.rider-import-result .imp-stat {
+  flex: 1; padding: var(--sp-12); border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-light); text-align: center;
+}
+.rider-import-result .imp-stat span { display: block; font-size: 12px; color: var(--el-text-color-secondary); }
+.rider-import-result .imp-stat b { display: block; margin-top: 4px; font-size: 22px; }
+.rider-import-result .imp-ok b { color: var(--el-color-success); }
+.rider-import-result .imp-fail b { color: var(--el-color-danger); }
+.rider-import-result .imp-note { font-size: 12px; color: var(--el-text-color-secondary); margin-bottom: var(--sp-12); }
+.rider-import-result .imp-tabs { margin-top: var(--sp-8); }
+.rider-import-result .imp-hint {
+  margin-top: var(--sp-12); font-size: 12px; line-height: 1.6;
+  color: var(--el-text-color-secondary); word-break: break-all;
+}
 </style>

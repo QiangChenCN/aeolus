@@ -3,6 +3,7 @@ import { beijingNowStr, str } from '../../common/format.util';
 import { BizError } from '../../common/biz.error';
 import { KnightDetailQueryService } from '../../infra/fetch/sources/knight-detail-query.service';
 import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
+import { RiderImportService, RiderImportResult } from './rider-import.service';
 import { RiderEmploymentHistoryService } from './rider-employment-history.service';
 
 /**
@@ -18,6 +19,7 @@ export class RidersService {
   constructor(
     private readonly knights: KnightDetailQueryService,
     private readonly details: RiderRosterDetailStoreService,
+    private readonly importService: RiderImportService,
     private readonly history: RiderEmploymentHistoryService,
   ) {}
 
@@ -48,6 +50,15 @@ export class RidersService {
   /** 手动编辑/离职：写当前态并追加生命周期事件，不触发外部取数。 */
   updateRider(data: Record<string, unknown>, allowed: Set<string> | null = null, actor = '') {
     return this.details.update(data, allowed, actor);
+  }
+
+  /** CSV 批量更新：按骑手ID幂等匹配，只更新已有骑手，不新增。 */
+  importRidersCsv(
+    input: Record<string, unknown>,
+    allowed: Set<string> | null = null,
+    actor = '',
+  ): Promise<RiderImportResult> {
+    return this.importService.importCsv(input, allowed, actor);
   }
 
   /** 骑手入离职履历时间线。 */

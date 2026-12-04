@@ -27,6 +27,26 @@ export function updateRider(data) {
   return request('/riders', { ...j(data), method: 'PUT' });
 }
 
+/* CSV 批量更新：原样上传文件字节（base64），后端自行识别 UTF-8/GBK 编码；仅更新已有骑手 */
+export function importRidersCsv(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('读取 CSV 文件失败'));
+    reader.onload = () => {
+      const dataUrl = String(reader.result || '');
+      const contentBase64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+      if (!contentBase64) { reject(new Error('CSV 文件内容为空')); return; }
+      request('/riders/import', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ fileName: file.name, contentBase64 }),
+        timeout: 120000,
+      }).then(resolve, reject);
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 /* 骑手入离职履历（不可变事件流） */
 export function fetchRiderEmploymentHistory(knightId, page = 1, pageSize = 20) {
   const q = [

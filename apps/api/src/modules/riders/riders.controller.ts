@@ -99,6 +99,21 @@ export class RidersController {
     }
   }
 
+  /** CSV 批量更新：按骑手ID幂等更新已有骑手，绝不新增；逐行返回成功/失败明细。 */
+  @RequirePerm('config:write')
+  @Post('riders/import')
+  async importCsv(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    try {
+      return await this.riders.importRidersCsv(
+        body || {},
+        requestAllowedTeamIds(this.auth, this.dataPerm, req),
+        requestActor(this.auth, req),
+      );
+    } catch (e) {
+      return { ok: false, error: (e as Error).message || String(e) };
+    }
+  }
+
   /** 供程序调用的取数落库端点；页面已不再使用该流程。 */
   @RequirePerm('config:write')
   @Post('riders/refresh')
