@@ -1,8 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import * as fs from 'fs';
+import { AeolusCredentialsService } from './aeolus-credentials.service';
 import * as path from 'path';
-import { dirs } from '../../../config/paths';
 import { describeNetError } from '../../../common/net-error';
 
 /**
@@ -234,11 +233,10 @@ class SsoSession {
 @Injectable()
 export class AeolusLoginService {
   private readonly logger = new Logger(AeolusLoginService.name);
-  private readonly credFile: string;
-
-  constructor(private readonly config: ConfigService) {
-    this.credFile = dirs.runtime('aeolus_sdk/credentials.json');
-  }
+  constructor(
+    private readonly config: ConfigService,
+    private readonly creds: AeolusCredentialsService,
+  ) {}
 
   /**
    * 登录凭据：仅由「系统设置 → 风神设置」UI 维护到
@@ -246,14 +244,8 @@ export class AeolusLoginService {
    * 不读取任何环境变量 —— 风神账号密码只存在该文件，不落 .env。
    */
   credentials(): { account: string; password: string } {
-    try {
-      const d = JSON.parse(fs.readFileSync(this.credFile, 'utf-8'));
-      if (d?.account && d?.password) {
-        return { account: String(d.account), password: String(d.password) };
-      }
-    } catch {
-      /* 落到下面的统一报错 */
-    }
+    const d = this.creds.read();
+    if (d?.account && d?.password) return d;
     throw new Error(
       '未找到风神登录凭据。请在「系统设置 → 风神设置」中保存账号密码（落盘到 ' +
         'apps/api/runtime/aeolus_sdk/credentials.json，已被 .gitignore 排除）。',

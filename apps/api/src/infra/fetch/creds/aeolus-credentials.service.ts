@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService as NestConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
+import { CredentialVaultService } from './credential-vault.service';
 
 /**
  * 风神（Aeolus）登录凭据的**可读写**存储。
@@ -23,7 +24,10 @@ export class AeolusCredentialsService {
   private readonly logger = new Logger(AeolusCredentialsService.name);
   private readonly file: string;
 
-  constructor(private readonly nest: NestConfigService) {
+  constructor(
+    private readonly nest: NestConfigService,
+    private readonly vault: CredentialVaultService,
+  ) {
     const root = path.resolve(
       this.nest.get<string>('PROJECT_ROOT') || path.resolve(process.cwd(), '..'),
     );
@@ -57,7 +61,10 @@ export class AeolusCredentialsService {
   read(): { account: string; password: string } {
     const d = this.readFile();
     if (d?.account && d?.password) {
-      return { account: String(d.account), password: String(d.password) };
+      return {
+        account: this.vault.decrypt(String(d.account)),
+        password: this.vault.decrypt(String(d.password)),
+      };
     }
     return { account: '', password: '' };
   }
@@ -65,8 +72,8 @@ export class AeolusCredentialsService {
   /** 脱敏快照（前端展示用）：永不外泄明文密码。凭据仅来自文件，故 source 只可能是 'file' 或 'none'。 */
   masked(): { ok: boolean; hasAccount: boolean; hasPassword: boolean; account?: string; accountHint?: string; source: 'file' | 'none' } {
     const d = this.readFile();
-    const acc = d?.account ? String(d.account) : '';
-    const pwd = d?.password ? String(d.password) : '';
+    const acc = d?.account ? this.vault.decrypt(String(d.account)) : '';
+    const pwd = d?.password ? this.vault.decrypt(String(d.password)) : '';
     if (acc && pwd) {
       return {
         ok: true,
@@ -94,12 +101,15 @@ export class AeolusCredentialsService {
     const account = typeof input?.account === 'string' ? input.account.trim() : '';
     const password = typeof input?.password === 'string' ? input.password : '';
     if (!account) return { ...this.masked(), ok: false, error: '账号不能为空' };
-    const existing = this.readFile();
-    const finalPwd = password.length ? password : (existing.password || '');
+    const existing = this.read();
+    const finalPwd = password.length ? password : existing.password;
     if (!finalPwd) {
       return { ...this.masked(), ok: false, error: '密码不能为空（首次配置须填写密码；之后修改可留空保持不变）' };
     }
-    this.writeFile({ account, password: finalPwd });
+    this.writeFile({
+      account: this.vault.encrypt(account),
+      password: this.vault.encrypt(finalPwd),
+    });
     this.logger.log('风神凭据已通过 UI 保存（账号 %s）', this.hint(account));
     return { ...this.masked() };
   }

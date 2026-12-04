@@ -1,6 +1,8 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { Body, Controller, Get, Post, Query, Res } from '@nestjs/common';
-import { Response } from 'express';
+import { Body, Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
+import { Request, Response } from 'express';
+import { AuthService } from '../auth/auth.service';
+import { requestActor } from '../../common/perm-request.util';
 import * as path from 'path';
 import { IsArray, IsBoolean, IsObject, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -51,11 +53,20 @@ export class TasksController {
     private readonly runner: TaskRunnerService,
     private readonly registry: TaskRegistryService,
     private readonly streaming: StreamingService,
+    private readonly auth: AuthService,
   ) {}
+
+  /** 机器/系统调用不过滤 user_id；真实用户只看到自己的任务。 */
+  private owner(req: Request): string | undefined {
+    const actor = requestActor(this.auth, req);
+    return actor === 'machine' || actor === 'system' || actor === 'anonymous'
+      ? undefined
+      : actor;
+  }
 
   @RequirePerm('task:run')
   @Post('run')
-  async run(@Body() body: RunTaskDto) {
+  async run(@Req() req: Request, @Body() body: RunTaskDto) {
     if (!body.items || body.items.length !== 1) {
       return { ok: false, error: '每次仅支持执行一个任务' };
     }
@@ -70,6 +81,7 @@ export class TasksController {
         source: 'manual',
         name: task.name,
         group: (task.group as string) || '',
+        userId: this.owner(req),
       },
     ]);
     return { ok: true, run_ids: ids };
@@ -77,44 +89,51 @@ export class TasksController {
 
   @RequirePerm('task:run')
   @Post('stop')
-  async stop() {
-    const stopped = await this.jobQueue.stopAll();
+  async stop(@Req() req: Request) {
+    const stopped = await this.jobQueue.stopAll(this.owner(req));
     return { ok: true, stopped };
   }
 
   @RequirePerm('task:run')
   @Post('cancel')
-  async cancel(@Body() b: { run_id?: string }) {
-    const ok = b.run_id ? await this.jobQueue.cancelQueued(b.run_id) : false;
+  async cancel(@Req() req: Request, @Body() b: { run_id?: string }) {
+    const ok = b.run_id
+      ? await this.jobQueue.cancelQueued(b.run_id, this.owner(req))
+      : false;
     return { ok };
   }
 
   /** 删除运行记录：仅终态（成功/失败/停止/取消）可删，排队/执行中的记录不支持删除。 */
   @RequirePerm('task:run')
   @Post('runs/delete')
-  async deleteRuns(@Body() b: DeleteRunsDto) {
+  async deleteRuns(@Req() req: Request, @Body() b: DeleteRunsDto) {
+    const actor = this.owner(req);
     let deleted = 0;
     if (b.all) {
-      deleted = await this.jobQueue.deleteAllFinished();
+      deleted = await this.jobQueue.deleteAllFinished(actor);
     } else if (Array.isArray(b.run_ids) && b.run_ids.length) {
       for (const id of b.run_ids.slice(0, 200)) {
-        if (await this.jobQueue.deleteRun(String(id))) deleted++;
+        if (await this.jobQueue.deleteRun(String(id), actor)) deleted++;
       }
     }
     // 立即广播最新历史快照，前端无需等镜像器 1s 轮询兜底
     if (deleted > 0) {
-      this.streaming.emit({ type: 'history', history: await this.jobQueue.listRecent(60) });
+      this.streaming.emit(
+        { type: 'history', history: await this.jobQueue.listRecent(60, actor) },
+        actor,
+      );
     }
     return { ok: true, deleted };
   }
 
   @RequirePerm('view')
   @Get('state')
-  async state() {
+  async state(@Req() req: Request) {
+    const actor = this.owner(req);
     // registry（groups + tasks）必须与 snapshot 一起下发：前端读的是
     // s.registry.groups / s.registry.tasks，缺了它任务中心就是空的。
-    const { current, queue } = await this.jobQueue.currentAndQueue();
-    const recent = await this.jobQueue.listRecent(60);
+    const { current, queue } = await this.jobQueue.currentAndQueue(actor);
+    const recent = await this.jobQueue.listRecent(60, actor);
     const current_lines = current
       ? (await this.jobQueue.getLog(String(current['id'])) || []).slice(-5000)
       : null;
@@ -140,15 +159,15 @@ export class TasksController {
 
   @RequirePerm('view')
   @Get('history')
-  async history() {
-    return { ok: true, history: await this.jobQueue.listRecent(60) };
+  async history(@Req() req: Request) {
+    return { ok: true, history: await this.jobQueue.listRecent(60, this.owner(req)) };
   }
 
   @RequirePerm('view')
   @Get('log')
-  async log(@Query('run_id') runId: string, @Res() res: Response): Promise<void> {
+  async log(@Req() req: Request, @Query('run_id') runId: string, @Res() res: Response): Promise<void> {
     // 与单体一致：查不到是 404，不是「200 + ok:false」。
-    const row = await this.jobQueue.getJob(runId);
+    const row = await this.jobQueue.getJob(runId, this.owner(req));
     if (!row) {
       res.status(404).json({ ok: false, error: '未找到该运行记录' });
       return;
@@ -169,7 +188,12 @@ export class TasksController {
   /** 下载运行日志（纯文本，供浏览器直接跳转下载）。 */
   @RequirePerm('file:read')
   @Get('download')
-  async download(@Query('run_id') runId: string, @Res() res: Response): Promise<void> {
+  async download(@Req() req: Request, @Query('run_id') runId: string, @Res() res: Response): Promise<void> {
+    const row = await this.jobQueue.getJob(runId, this.owner(req));
+    if (!row) {
+      res.status(404).json({ ok: false, error: '未找到该运行记录' });
+      return;
+    }
     const lines = (await this.jobQueue.getLog(runId)) || [];
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.send(lines.join('\n'));

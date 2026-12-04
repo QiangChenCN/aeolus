@@ -22,9 +22,11 @@ export interface EnqueueItem {
   cronRunId?: string | null;
   name?: string;
   group?: string;
+  userId?: string | null;
 }
 
 export interface HistoryEntry {
+  user_id: string | null;
   run_id: string;
   task_id: string;
   name: string;
@@ -91,12 +93,15 @@ export class JobQueueService implements OnModuleInit {
         timeout_sec     INTEGER,
         log_path        TEXT,
         stop_requested  INTEGER NOT NULL DEFAULT 0,
+        user_id         TEXT,
         created_at      TEXT NOT NULL,
         CONSTRAINT task_job_status_chk CHECK (status IN ('queued','running','success','failed','stopped','cancelled'))
       );
       CREATE INDEX IF NOT EXISTS idx_job_active ON task_job(status) WHERE status IN ('queued','running');
       CREATE INDEX IF NOT EXISTS idx_job_cron ON task_job(cron_run_id);
       CREATE INDEX IF NOT EXISTS idx_job_created ON task_job(created_at DESC);
+      ALTER TABLE task_job ADD COLUMN IF NOT EXISTS user_id TEXT;
+      CREATE INDEX IF NOT EXISTS idx_job_user ON task_job(user_id, created_at DESC);
     `);
   }
 
@@ -116,8 +121,8 @@ export class JobQueueService implements OnModuleInit {
       const id = this.newId();
       const logPath = path.join(this.logDir, id + '.log');
       await this.pg.query(
-        `INSERT INTO task_job(id,source,cron_run_id,task_id,name,"group",args_json,status,attempt,timeout_sec,log_path,created_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7,'queued',1,$8,$9,$10)`,
+        `INSERT INTO task_job(id,source,cron_run_id,task_id,name,"group",args_json,status,attempt,timeout_sec,log_path,user_id,created_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,'queued',1,$8,$9,$10,$11)`,
         [
           id,
           it.source || 'manual',
@@ -128,6 +133,7 @@ export class JobQueueService implements OnModuleInit {
           JSON.stringify(it.args || {}),
           it.timeout && it.timeout > 0 ? it.timeout : null,
           logPath,
+          it.userId ?? null,
           this.nowStr(),
         ],
       );
@@ -200,40 +206,46 @@ export class JobQueueService implements OnModuleInit {
   }
 
   // ------------------------------------------------------------ 停止 / 取消（API 侧）
-  async requestStop(id: string): Promise<boolean> {
+  async requestStop(id: string, userId?: string): Promise<boolean> {
     const rows = await this.pg.query(
-      `UPDATE task_job SET stop_requested=1 WHERE id=$1 AND status IN ('queued','running')`,
-      [id],
+      `UPDATE task_job SET stop_requested=1
+        WHERE id=$1 AND status IN ('queued','running') AND ($2::text IS NULL OR user_id=$2)`,
+      [id, userId ?? null],
     );
     return rows.length > 0;
   }
 
-  /** 停止当前运行 + 取消所有排队（对齐旧 stopCurrent 的语义）。 */
-  async stopAll(): Promise<boolean> {
-    const running = await this.findRunning();
+  /** 停止当前运行 + 取消排队；传入 userId 时只影响该用户自己的任务。 */
+  async stopAll(userId?: string): Promise<boolean> {
+    const running = await this.findRunning(userId);
     let stopped = false;
-    if (running) stopped = await this.requestStop(String(running['id']));
+    if (running) stopped = await this.requestStop(String(running['id']), userId);
     await this.pg.query(
-      `UPDATE task_job SET status='cancelled', finished_at=$1 WHERE status='queued'`,
-      [this.nowStr()],
+      `UPDATE task_job SET status='cancelled', finished_at=$1
+        WHERE status='queued' AND ($2::text IS NULL OR user_id=$2)`,
+      [this.nowStr(), userId ?? null],
     );
     return stopped;
   }
 
-  async cancelQueued(id: string): Promise<boolean> {
+  async cancelQueued(id: string, userId?: string): Promise<boolean> {
     const rows = await this.pg.query(
-      `UPDATE task_job SET status='cancelled', finished_at=$1 WHERE id=$2 AND status='queued'`,
-      [this.nowStr(), id],
+      `UPDATE task_job SET status='cancelled', finished_at=$1
+        WHERE id=$2 AND status='queued' AND ($3::text IS NULL OR user_id=$3)`,
+      [this.nowStr(), id, userId ?? null],
     );
     return rows.length > 0;
   }
 
   // ------------------------------------------------------------ 删除运行记录（仅终态可删）
   /** 删除单条终态运行记录（queued/running 不可删，需先取消/停止）。 */
-  async deleteRun(id: string): Promise<boolean> {
+  async deleteRun(id: string, userId?: string): Promise<boolean> {
     const rows = await this.pg.query(
-      `DELETE FROM task_job WHERE id=$1 AND status IN ('success','failed','stopped','cancelled') RETURNING log_path`,
-      [id],
+      `DELETE FROM task_job
+        WHERE id=$1 AND status IN ('success','failed','stopped','cancelled')
+          AND ($2::text IS NULL OR user_id=$2)
+        RETURNING log_path`,
+      [id, userId ?? null],
     );
     if (!rows.length) return false;
     this.removeLogFile(rows[0]);
@@ -241,9 +253,13 @@ export class JobQueueService implements OnModuleInit {
   }
 
   /** 清空全部终态运行记录（同 listRecent 的范围），返回删除条数。 */
-  async deleteAllFinished(): Promise<number> {
+  async deleteAllFinished(userId?: string): Promise<number> {
     const rows = await this.pg.query(
-      `DELETE FROM task_job WHERE status IN ('success','failed','stopped','cancelled') RETURNING log_path`,
+      `DELETE FROM task_job
+        WHERE status IN ('success','failed','stopped','cancelled')
+          AND ($1::text IS NULL OR user_id=$1)
+        RETURNING log_path`,
+      [userId ?? null],
     );
     for (const r of rows) this.removeLogFile(r);
     return rows.length;
@@ -259,9 +275,12 @@ export class JobQueueService implements OnModuleInit {
     }
   }
 
-  async findRunning(): Promise<Row | null> {
+  async findRunning(userId?: string): Promise<Row | null> {
     const rows = await this.pg.query(
-      `SELECT * FROM task_job WHERE status='running' ORDER BY started_at ASC LIMIT 1`,
+      `SELECT * FROM task_job
+        WHERE status='running' AND ($1::text IS NULL OR user_id=$1)
+        ORDER BY started_at ASC LIMIT 1`,
+      [userId ?? null],
     );
     return rows[0] ?? null;
   }
@@ -275,8 +294,11 @@ export class JobQueueService implements OnModuleInit {
   }
 
   // ------------------------------------------------------------ 读取（API 侧 / 前端）
-  async getJob(id: string): Promise<Row | null> {
-    const rows = await this.pg.query(`SELECT * FROM task_job WHERE id=$1`, [id]);
+  async getJob(id: string, userId?: string): Promise<Row | null> {
+    const rows = await this.pg.query(
+      `SELECT * FROM task_job WHERE id=$1 AND ($2::text IS NULL OR user_id=$2)`,
+      [id, userId ?? null],
+    );
     return rows[0] ?? null;
   }
 
@@ -325,22 +347,29 @@ export class JobQueueService implements OnModuleInit {
     }
   }
 
-  async currentAndQueue(): Promise<{ current: Row | null; queue: Row[] }> {
+  async currentAndQueue(userId?: string): Promise<{ current: Row | null; queue: Row[] }> {
     const cur = await this.pg.query(
-      `SELECT * FROM task_job WHERE status='running' ORDER BY started_at DESC LIMIT 1`,
+      `SELECT * FROM task_job
+        WHERE status='running' AND ($1::text IS NULL OR user_id=$1)
+        ORDER BY started_at DESC LIMIT 1`,
+      [userId ?? null],
     );
     const q = await this.pg.query(
-      `SELECT * FROM task_job WHERE status='queued' ORDER BY created_at ASC, id ASC`,
+      `SELECT * FROM task_job
+        WHERE status='queued' AND ($1::text IS NULL OR user_id=$1)
+        ORDER BY created_at ASC, id ASC`,
+      [userId ?? null],
     );
     return { current: cur[0] ?? null, queue: q };
   }
 
-  async listRecent(limit = 60): Promise<HistoryEntry[]> {
+  async listRecent(limit = 60, userId?: string): Promise<HistoryEntry[]> {
     const rows = await this.pg.query(
       `SELECT * FROM task_job
          WHERE status IN ('success','failed','stopped','cancelled')
+           AND ($2::text IS NULL OR user_id=$2)
          ORDER BY created_at DESC LIMIT $1`,
-      [limit],
+      [limit, userId ?? null],
     );
     return rows.map((r) => this.toHistory(r));
   }
@@ -361,6 +390,7 @@ export class JobQueueService implements OnModuleInit {
       args = {};
     }
     return {
+      user_id: (r['user_id'] as string) ?? null,
       run_id: String(r['id']),
       task_id: String(r['task_id']),
       name: String(r['name'] || ''),

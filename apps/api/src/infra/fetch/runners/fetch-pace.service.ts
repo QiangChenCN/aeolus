@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ConfigService } from '@nestjs/config';
 import { dirs } from '../../../config/paths';
+import { PgService } from '../../../modules/pg/pg.service';
 
 /**
  * 反爬节奏层（移植自 dashboard/standard/orders_fetch.py）。
@@ -49,6 +50,19 @@ export const MAX_RETRIES = 4;
 export const RELOGIN_MAX = 5;
 export const RELOGIN_BACKOFF_BASE = 2.0;
 
+/** 跨进程共享的 AIMD 状态表：API 与 worker 共用同一份节奏/熔断，而不是各自 sleep。 */
+const PG_DDL = `
+CREATE TABLE IF NOT EXISTS fetch_pace_state (
+  key TEXT PRIMARY KEY,
+  cur DOUBLE PRECISION NOT NULL DEFAULT ${PACE_INIT},
+  floor DOUBLE PRECISION NOT NULL DEFAULT ${PACE_MIN},
+  collisions INTEGER NOT NULL DEFAULT 0,
+  next_at BIGINT NOT NULL DEFAULT 0,
+  circuit_until BIGINT NOT NULL DEFAULT 0,
+  updated_at BIGINT NOT NULL DEFAULT 0
+);
+`;
+
 export interface FetchStats {
   requests: number;
   ok: number;
@@ -62,18 +76,36 @@ export interface FetchStats {
 }
 
 @Injectable()
-export class FetchPaceService {
+export class FetchPaceService implements OnModuleInit {
   private readonly logger = new Logger(FetchPaceService.name);
   private paceStateFile = '';
   private cur = PACE_INIT;
   private floor = PACE_MIN;
   private collisions = 0;
+  private circuitUntil = 0;
+  private scopeKey = 'global';
   private stats: FetchStats = {
     requests: 0, ok: 0, throttle: 0, failed: 0, retries: 0, relogin: 0,
     pace_floor: PACE_MIN, pace_cur: PACE_INIT, collisions: 0,
   };
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly pg: PgService,
+  ) {}
+
+  async onModuleInit(): Promise<void> {
+    if (!this.pg.isEnabled) {
+      this.logger.warn('PgService 未启用：FetchPace 退化为单进程 AIMD');
+      return;
+    }
+    await this.pg.query(PG_DDL);
+    await this.pg.query(
+      `INSERT INTO fetch_pace_state (key, cur, floor, updated_at)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (key) DO NOTHING`,
+      [this.scopeKey, PACE_INIT, PACE_MIN, Date.now()],
+    );
+  }
 
   /** pace_state.json 与 Python 版共用同一份（放在 apps/api/runtime/ 目录下），
    *  两边学到的下限互通，避免各自从冷启动重新撞一轮。 */
@@ -114,7 +146,9 @@ export class FetchPaceService {
   }
 
   /** 新一次抓取前重置：起点取「已学到的下限」与初始值的较大者。 */
-  reset(): void {
+  reset(key = 'global'): void {
+    this.scopeKey = key;
+    if (this.pg.isEnabled) void this.loadShared();
     const floor = this.loadFloor();
     this.floor = floor;
     this.collisions = 0;
@@ -124,47 +158,104 @@ export class FetchPaceService {
     }
   }
 
-  /** 成功一页：加性减小间隔，在**动态下限**处封底（下限只升不降）。 */
+  /** 成功一页：加性减小间隔，在动态下限处封底，并同步到共享状态。 */
   reward(): void {
     this.cur = Math.max(this.floor, this.cur - PACE_SUB);
+    void this.persistShared();
   }
 
-  /** 被限流 / 请求失败：乘性增大 + 抬高动态下限（碰撞学习）。 */
+  /** 被限流：乘性增大 + 抬高动态下限 + 全局短暂熔断。 */
   penalize(): void {
     const cur = this.cur;
     this.collisions += 1;
     this.floor = Math.min(PACE_MAX, Math.max(this.floor, cur * PACE_FLOOR_RATIO));
     this.cur = Math.min(PACE_MAX, cur * PACE_MUL + 0.1);
+    this.circuitUntil = Math.max(this.circuitUntil, Date.now() + BACKOFF_BASE * 1000);
     this.saveFloor(this.floor);
+    void this.persistShared();
     this.logger.warn(
       `撞到限流：间隔 ${cur.toFixed(2)}s → 下限抬到 ${this.floor.toFixed(2)}s，` +
-        `当前退到 ${this.cur.toFixed(2)}s（本次第 ${this.collisions} 次）`,
+        `当前退到 ${this.cur.toFixed(2)}s（本次第 ${this.collisions} 次，全局熔断 2s）`,
     );
   }
 
   /**
-   * 非限流失败（网络异常 / 上游错误码）：只把**当前**间隔乘性退让，
-   * **不抬下限、不计碰撞** —— 与 `penalize()` 的分界点是「这是不是上游配额信号」。
-   *
-   * 为什么必须分开：下限会写盘（pace_state.json，与 Python 共用）且只按 0.90 缓慢衰减，
-   * 一次网络抖动（DNS/连接超时，与限流无关）就会把下限永久钉到 PACE_MAX=4.00s，
-   * 之后每次刷新都按 4s/页跑 —— 实测曾把一次全量刷新拖到 8 分钟，且久久回不来。
+   * 非限流失败（网络异常 / 上游错误码）：只退让当前间隔，不抬下限、不计碰撞、不熔断。
    */
   penalizeNet(): void {
     this.cur = Math.min(PACE_MAX, this.cur * PACE_MUL + 0.1);
+    void this.persistShared();
     this.logger.warn(
       `请求失败（非限流）：当前间隔退到 ${this.cur.toFixed(2)}s，下限维持 ${this.floor.toFixed(2)}s`,
     );
   }
 
-  /** 页间隔：当前间隔叠 ±15% 抖动。 */
+  /** 页间隔：跨进程预约一个时隙，确保 API + worker 合起来也只有一条节奏流。 */
   async pageSleep(): Promise<void> {
-    await this.sleep(this.rnd(this.cur * PACE_JITTER[0], this.cur * PACE_JITTER[1]) * 1000);
+    await this.waitCircuit();
+    if (!this.pg.isEnabled) {
+      await this.sleep(this.rnd(this.cur * PACE_JITTER[0], this.cur * PACE_JITTER[1]) * 1000);
+      return;
+    }
+    const gap = this.rnd(this.cur * PACE_JITTER[0], this.cur * PACE_JITTER[1]) * 1000;
+    const row = await this.pg.queryOne<{ next_at: string; cur: number; floor: number }>(
+      `UPDATE fetch_pace_state
+          SET next_at = GREATEST($2, next_at) + $3, updated_at = $2
+        WHERE key = $1
+        RETURNING next_at, cur, floor`,
+      [this.scopeKey, Date.now(), Math.round(gap)],
+    );
+    if (row) {
+      this.cur = Number(row.cur);
+      this.floor = Number(row.floor);
+      const wait = Math.max(0, Number(row.next_at) - Date.now());
+      if (wait > 0) await this.sleep(wait);
+      return;
+    }
+    await this.sleep(gap);
   }
 
-  /** 段/天边界间隔：均匀随机 0.8~2.2s。段边界是服务端最可能做窗口统计的位置。 */
+  /** 段/天边界间隔：先过熔断，再随机等待。 */
   async coarseSleep(): Promise<void> {
+    await this.waitCircuit();
     await this.sleep(this.rnd(SLEEP_COARSE_MIN, SLEEP_COARSE_MAX) * 1000);
+  }
+
+  private async waitCircuit(): Promise<void> {
+    if (!this.pg.isEnabled) {
+      const wait = Math.max(0, this.circuitUntil - Date.now());
+      if (wait > 0) await this.sleep(Math.min(wait, BACKOFF_MAX_SLEEP * 1000));
+      return;
+    }
+    const row = await this.pg.queryOne<{ circuit_until: string }>(
+      `SELECT circuit_until FROM fetch_pace_state WHERE key=$1`,
+      [this.scopeKey],
+    );
+    const until = Number(row?.circuit_until || 0);
+    this.circuitUntil = until;
+    const wait = Math.max(0, until - Date.now());
+    if (wait > 0) await this.sleep(Math.min(wait, BACKOFF_MAX_SLEEP * 1000));
+  }
+
+  private async loadShared(): Promise<void> {
+    const row = await this.pg.queryOne<{ cur: number; floor: number; collisions: number }>(
+      `SELECT cur, floor, collisions FROM fetch_pace_state WHERE key=$1`,
+      [this.scopeKey],
+    );
+    if (!row) return;
+    this.cur = Number(row.cur) || PACE_INIT;
+    this.floor = Number(row.floor) || PACE_MIN;
+    this.collisions = Number(row.collisions) || 0;
+  }
+
+  private async persistShared(): Promise<void> {
+    if (!this.pg.isEnabled) return;
+    await this.pg.query(
+      `UPDATE fetch_pace_state
+          SET cur=$2, floor=$3, collisions=$4, circuit_until=$5, updated_at=$6
+        WHERE key=$1`,
+      [this.scopeKey, this.cur, this.floor, this.collisions, this.circuitUntil, Date.now()],
+    );
   }
 
   /** 指数退避：min(base × 2^attempt, 30s) × 均匀随机 1.0~1.5（只向上抖动，保证恢复窗口）。 */
@@ -219,5 +310,6 @@ export class FetchPaceService {
       );
     }
     this.saveFloor(this.floor);
+    void this.persistShared();
   }
 }

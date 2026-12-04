@@ -1,5 +1,10 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { Body, Controller, Get, Logger, Post, Query } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Logger, Post, Query, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { requestAllowedTeamIds } from '../../common/perm-request.util';
+import { AuthService } from '../../modules/auth/auth.service';
+import { DataPermService } from '../../modules/auth/data-perm.service';
+import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service';
 import { OrdersFetchService } from './sources/orders-fetch.service';
 import { FetchPaceService } from './runners/fetch-pace.service';
 import { RefreshAllService } from './runners/refresh-all.service';
@@ -48,7 +53,40 @@ export class FetchController {
     private readonly contactImSvc: ContactImFetchService,
     private readonly querySvc: DeliveryQueryService,
     private readonly knightQuerySvc: KnightDetailQueryService,
+    private readonly auth: AuthService,
+    private readonly dataPerm: DataPermService,
+    private readonly coordinator: FetchCoordinatorService,
   ) {}
+
+  /** 当前请求可见的站点集合；null 表示不受限（管理员/系统）。 */
+  private allowed(req: Request): Set<string> | null {
+    return requestAllowedTeamIds(this.auth, this.dataPerm, req);
+  }
+
+  /** 按数据权限裁剪调用方传入的站点；越界直接拒绝，避免原生端点绕过 x-scope。 */
+  private scopedTeams(raw: string | Array<string | number> | undefined, req: Request): string[] | undefined {
+    if (raw == null || raw === '') return undefined;
+    const ids = (Array.isArray(raw) ? raw : String(raw).split(','))
+      .map(String)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (!ids.length) return undefined;
+    const allowed = this.allowed(req);
+    if (!allowed) return ids;
+    const kept = ids.filter((id) => allowed.has(id));
+    if (!kept.length) {
+      throw new ForbiddenException({
+        code: 'DATA_SCOPE_DENIED',
+        error: '所选站点均不在你的数据权限范围内',
+      });
+    }
+    return kept;
+  }
+
+  private scopedTeam(raw: string | number | undefined, req: Request): string | undefined {
+    if (raw == null || raw === '') return undefined;
+    return this.scopedTeams([String(raw)], req)?.[0];
+  }
 
   /**
    * Quark DA cookie 缓存状态（只读探针）。
@@ -90,15 +128,26 @@ export class FetchController {
   @RequirePerm('view')
   @Get('orders')
   async fetchOrders(
+    @Req() req: Request,
     @Query('date') date?: string,
     @Query('time_field') timeField?: string,
     @Query('team_ids') teamIds?: string,
+    @Query('force') force?: string,
   ) {
     const d = date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     const [startMs, endMs] = dayRangeMs(d);
-    this.pace.statsReset();
+    const teams = this.scopedTeams(teamIds, req);
+    const key = `fetch:orders:${d}:${timeField || TIME_FIELD}:${(teams || []).join(',')}`;
     const t0 = Date.now();
-    const rows = await this.orders.fetchOrders(startMs, endMs, timeField || TIME_FIELD, teamIds);
+    const rows = await this.coordinator.run({
+      key,
+      scope: teams,
+      ttlMs: force === '1' ? 0 : 60_000,
+      fetch: async () => {
+        this.pace.statsReset();
+        return this.orders.fetchOrders(startMs, endMs, timeField || TIME_FIELD, teams);
+      },
+    });
     const elapsed = (Date.now() - t0) / 1000;
 
     const byTeam: Record<string, number> = {};
@@ -135,12 +184,20 @@ export class FetchController {
   @RequirePerm('view')
   @Get('orders-query')
   async ordersQuery(
+    @Req() req: Request,
     @Query('date') date?: string,
     @Query('time_field') timeField?: string,
     @Query('team_ids') teamIds?: string,
     @Query('rider') rider?: string,
+    @Query('force') force?: string,
   ) {
-    const result = await this.querySvc.queryOrders({ date, timeField, teamIds, rider });
+    const teams = this.scopedTeams(teamIds, req);
+    const result = await this.coordinator.run({
+      key: `fetch:orders-query:${date || ''}:${timeField || ''}:${(teams || []).join(',')}:${rider || ''}`,
+      scope: teams,
+      ttlMs: force === '1' ? 0 : 30_000,
+      fetch: () => this.querySvc.queryOrders({ date, timeField, teamIds: teams, rider }),
+    });
     return {
       ...result,
       columns: DELIVERY_COLUMNS.map((c) => ({ key: c.key, label: c.label, kind: c.kind })),
@@ -162,6 +219,7 @@ export class FetchController {
   @RequirePerm('view')
   @Get('knights-query')
   async knightsQuery(
+    @Req() req: Request,
     @Query('page_index') pageIndex?: string,
     @Query('page_size') pageSize?: string,
     @Query('staff_name') staffName?: string,
@@ -173,7 +231,7 @@ export class FetchController {
         pageIndex,
         pageSize,
         staffName,
-        departmentId,
+        departmentId: this.scopedTeam(departmentId, req),
         workStatus,
       });
     } catch (e) {
@@ -189,6 +247,7 @@ export class FetchController {
   @RequirePerm('view')
   @Post('knights-all')
   async knightsAll(
+    @Req() req: Request,
     @Body()
     b: {
       page_size?: number;
@@ -201,7 +260,7 @@ export class FetchController {
       return await this.knightQuerySvc.queryAllKnights({
         pageSize: b?.page_size,
         staffName: b?.staff_name,
-        departmentId: b?.department_id,
+        departmentId: this.scopedTeam(b?.department_id, req),
         workStatus: b?.work_status,
       });
     } catch (e) {
@@ -216,9 +275,9 @@ export class FetchController {
    */
   @RequirePerm('view')
   @Post('refresh-orders')
-  async refreshOrders(@Body() b: { teams?: string[]; date?: string }) {
+  async refreshOrders(@Req() req: Request, @Body() b: { teams?: string[]; date?: string }) {
     const d = b.date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-    const teams = (b.teams || []).map(String).filter(Boolean);
+    const teams = this.scopedTeams(b.teams || [], req) || [];
     if (!teams.length) return { ok: false, error: 'teams 不能为空' };
     const t0 = Date.now();
     const r = await this.refreshAll.refreshOrders(teams, d);
@@ -233,6 +292,7 @@ export class FetchController {
   @RequirePerm('view')
   @Post('orders-raw')
   async ordersRaw(
+    @Req() req: Request,
     @Body() b: {
       start_ms?: number;
       end_ms?: number;
@@ -249,9 +309,25 @@ export class FetchController {
       s = a;
       e = z;
     }
-    this.pace.statsReset();
+    const teams = this.scopedTeams(b.team_ids, req);
     const t0 = Date.now();
-    const rows = await this.orders.fetchOrders(Number(s), Number(e), b.time_field || TIME_FIELD, b.team_ids);
+    const rows = await this.coordinator.runScoped<Record<string, unknown>[], Record<string, unknown>[]>({
+      key: `fetch:orders-raw:${s}:${e}:${b.time_field || TIME_FIELD}`,
+      scope: teams,
+      ttlMs: 60_000,
+      coalesceMs: 200,
+      fetch: (union) => {
+        this.pace.statsReset();
+        return this.orders.fetchOrders(Number(s), Number(e), b.time_field || TIME_FIELD, union);
+      },
+      rowsOf: (result) => result,
+      teamOf: (row) => {
+        const r = row as Record<string, unknown>;
+        const id = r['teamId'] ?? r['team_id'];
+        return id == null || id === '' ? undefined : String(id);
+      },
+      project: (_full, filtered) => filtered as Record<string, unknown>[],
+    });
     return {
       ok: true,
       rows,
@@ -268,13 +344,14 @@ export class FetchController {
   @RequirePerm('view')
   @Post('attendance-raw')
   async attendanceRaw(
+    @Req() req: Request,
     @Body() b: { team_id?: string | number; time_code?: string | number; cookie?: string },
   ) {
     if (b?.team_id == null || b?.time_code == null) {
       return { ok: false, error: 'team_id / time_code 必填' };
     }
     try {
-      const raw = await this.attendance.fetchTeam(b.team_id, b.time_code, b.cookie);
+      const raw = await this.attendance.fetchTeam(this.scopedTeam(b.team_id, req)!, b.time_code, b.cookie);
       return { ok: true, raw };
     } catch (e) {
       return this.fail(e);
@@ -285,13 +362,14 @@ export class FetchController {
   @RequirePerm('view')
   @Post('sched-raw')
   async schedRaw(
+    @Req() req: Request,
     @Body() b: { team_id?: string | number; start?: string; end?: string; cookie?: string },
   ) {
     if (b?.team_id == null || !b?.start || !b?.end) {
       return { ok: false, error: 'team_id / start / end 必填' };
     }
     try {
-      const rows = await this.schedule.query(b.team_id, b.start, b.end, 8, b.cookie);
+      const rows = await this.schedule.query(this.scopedTeam(b.team_id, req)!, b.start, b.end, 8, b.cookie);
       return { ok: true, rows };
     } catch (e) {
       return this.fail(e);
@@ -305,13 +383,13 @@ export class FetchController {
   @RequirePerm('view')
   @Post('sched-export')
   async schedExport(
+    @Req() req: Request,
     @Body() b: { team_ids?: Array<string | number>; team_id?: string | number; start?: string; end?: string; cookie?: string },
   ) {
-    const ids = b?.team_ids?.length
-      ? b.team_ids
-      : b?.team_id != null
-        ? [b.team_id]
-        : [];
+    const ids = this.scopedTeams(
+      b?.team_ids?.length ? b.team_ids : b?.team_id != null ? [b.team_id] : [],
+      req,
+    ) || [];
     if (!ids.length || !b?.start || !b?.end) {
       return { ok: false, error: 'team_ids（或 team_id）/ start / end 必填' };
     }
@@ -346,6 +424,7 @@ export class FetchController {
   @RequirePerm('view')
   @Post('violation-list')
   async violationList(
+    @Req() req: Request,
     @Body()
     b: {
       start_ms?: number;
@@ -361,14 +440,20 @@ export class FetchController {
       return { ok: false, error: 'start_ms / end_ms 必填' };
     }
     try {
-      const result = await this.violationListSvc.queryList(
-        Number(b.start_ms),
-        Number(b.end_ms),
-        Number(b.page_no ?? 1),
-        Number(b.page_size ?? 10),
-        b.cookie,
-        { teamIds: b.team_ids, rider: b.rider },
-      );
+      const teams = this.scopedTeams(b.team_ids, req);
+      const result = await this.coordinator.run({
+        key: `fetch:violation-list:${b.start_ms}:${b.end_ms}:${b.page_no ?? 1}:${b.page_size ?? 10}:${(teams || []).join(',')}:${b.rider || ''}`,
+        scope: teams,
+        ttlMs: 30_000,
+        fetch: () => this.violationListSvc.queryList(
+          Number(b.start_ms),
+          Number(b.end_ms),
+          Number(b.page_no ?? 1),
+          Number(b.page_size ?? 10),
+          b.cookie,
+          { teamIds: teams, rider: b.rider },
+        ),
+      });
       return { ok: true, result };
     } catch (e) {
       return this.fail(e);
@@ -441,6 +526,7 @@ export class FetchController {
   @RequirePerm('view')
   @Post('violation-range')
   async violationRange(
+    @Req() req: Request,
     @Body()
     b: {
       start_ms?: number;
@@ -455,13 +541,34 @@ export class FetchController {
       return { ok: false, error: 'start_ms / end_ms 必填' };
     }
     try {
-      const r = await this.violationListSvc.queryRange(
-        Number(b.start_ms),
-        Number(b.end_ms),
-        Number(b.page_size ?? 200),
-        b.cookie,
-        { teamIds: b.team_ids, rider: b.rider },
-      );
+      const teams = this.scopedTeams(b.team_ids, req);
+      const r = await this.coordinator.runScoped<
+        { total: number; rows: Record<string, unknown>[] },
+        { total: number; rows: Record<string, unknown>[] }
+      >({
+        key: `fetch:violation-range:${b.start_ms}:${b.end_ms}:${b.page_size ?? 200}:${b.rider || ''}`,
+        scope: teams,
+        ttlMs: 60_000,
+        coalesceMs: 200,
+        fetch: (union) => this.violationListSvc.queryRange(
+          Number(b.start_ms),
+          Number(b.end_ms),
+          Number(b.page_size ?? 200),
+          b.cookie,
+          { teamIds: union, rider: b.rider },
+        ),
+        rowsOf: (result) => result.rows,
+        teamOf: (row) => {
+          const v = row as Record<string, unknown>;
+          const id = v['teamId'] ?? v['team_id'] ?? v['team'];
+          return id == null || id === '' ? undefined : String(id);
+        },
+        project: (result, rows) => ({
+          ...result,
+          rows: rows as Record<string, unknown>[],
+          total: rows.length,
+        }),
+      });
       return { ok: true, total: r.total, rows: r.rows };
     } catch (e) {
       return this.fail(e);
@@ -549,10 +656,14 @@ export class FetchController {
       return { ok: false, error: 'startDate / endDate 必填（YYYY-MM-DD）' };
     }
     try {
-      const view = await this.contactImSvc.fetchReportView({
-        startDate: b.startDate,
-        endDate: b.endDate,
-        region: Array.isArray(b.region) ? b.region : [],
+      const view = await this.coordinator.run({
+        key: `fetch:contact-im:${b.startDate}:${b.endDate}:${(b.region || []).join(',')}`,
+        ttlMs: 60_000,
+        fetch: () => this.contactImSvc.fetchReportView({
+          startDate: b.startDate!,
+          endDate: b.endDate!,
+          region: Array.isArray(b.region) ? b.region : [],
+        }),
       });
       return {
         ok: true,

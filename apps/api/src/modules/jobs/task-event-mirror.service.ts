@@ -58,7 +58,7 @@ export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
             status: 'running',
             lines: [],
           },
-        });
+        }, current?.['user_id'] == null ? undefined : String(current['user_id']));
       }
       this.lastRunningId = runningId;
 
@@ -70,27 +70,37 @@ export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
           this.logByte.get(runningId) || 0,
         );
         this.logByte.set(runningId, nextByte);
+        const logOwner = current?.['user_id'] == null ? undefined : String(current['user_id']);
         for (const line of lines) {
           this.streaming.emit({
             type: 'log',
             run_id: runningId,
             line,
             ts: new Date().toISOString(),
-          });
+          }, logOwner);
         }
       }
 
       // 排队集合变化 → queue
       const sig = queue.map((q) => String(q['id'])).join(',');
       if (sig !== this.lastQueueSig) {
-        this.streaming.emit({
-          type: 'queue',
-          queue: queue.map((q) => ({
-            runId: String(q['id']),
-            taskId: String(q['task_id']),
-            name: String(q['name'] || ''),
-          })),
-        });
+        const byUser = new Map<string, Record<string, unknown>[]>();
+        for (const q of queue) {
+          const owner = q['user_id'] == null ? 'system' : String(q['user_id']);
+          const list = byUser.get(owner) || [];
+          list.push(q);
+          byUser.set(owner, list);
+        }
+        for (const [owner, rows] of byUser) {
+          this.streaming.emit({
+            type: 'queue',
+            queue: rows.map((q) => ({
+              runId: String(q['id']),
+              taskId: String(q['task_id']),
+              name: String(q['name'] || ''),
+            })),
+          }, owner === 'system' ? undefined : owner);
+        }
         this.lastQueueSig = sig;
       }
 
@@ -109,14 +119,26 @@ export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
               errorKind: h.error_kind || null,
               errorAdvice: h.error_advice || null,
             },
-          });
+          }, h.user_id ?? undefined);
         }
         this.lastStatus.set(id, h.status);
       }
       // 历史签名（id+status）变化即推送：覆盖「任务跑完」与「运行记录被删除」两类变化
       const histSig = recent.map((h) => `${h.run_id}:${h.status}`).join(',');
       if (histSig !== this.lastHistorySig) {
-        this.streaming.emit({ type: 'history', history: recent });
+        const byUser = new Map<string, typeof recent>();
+        for (const h of recent) {
+          const owner = h.user_id || 'system';
+          const list = byUser.get(owner) || [];
+          list.push(h);
+          byUser.set(owner, list);
+        }
+        for (const [owner, history] of byUser) {
+          this.streaming.emit(
+            { type: 'history', history },
+            owner === 'system' ? undefined : owner,
+          );
+        }
         this.lastHistorySig = histSig;
       }
     } catch (e) {

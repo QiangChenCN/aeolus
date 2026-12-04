@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { AuthModule } from '../auth/auth.module';
 import { StreamingModule } from '../streaming/streaming.module';
 import { FetchModule } from '../../infra/fetch/fetch.module';
 import { DingtalkModule } from '../dingtalk/dingtalk.module';
@@ -21,6 +22,7 @@ import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipel
 
 @Module({
   imports: [
+    AuthModule,
     StreamingModule,
     FetchModule,
     DingtalkModule,

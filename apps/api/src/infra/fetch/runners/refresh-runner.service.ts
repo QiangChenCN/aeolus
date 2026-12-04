@@ -19,6 +19,7 @@ import { API as ORDERS_API } from '../sources/delivery-query.service';
 import { extractToken } from '../../../common/token.util';
 import { probeRuntime } from '../../../common/net-error';
 import { PgService } from '../../../modules/pg/pg.service';
+import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service';
 
 /** 运单接口域名（阶段 0 失败时用它做现场探测，与失败请求同一目标）。 */
 const ORDERS_HOST = new URL(ORDERS_API).hostname;
@@ -165,6 +166,7 @@ export class RefreshRunnerService {
     private readonly dataPerm: DataPermService,
     /** 仅用于失败时取连接池体检指标（诊断用，不参与业务流程）。 */
     private readonly pg: PgService,
+    private readonly coordinator: FetchCoordinatorService,
   ) {
     this.rootDir = ROOT;
     this.logsDir = dirs.runtime('logs');
@@ -418,7 +420,13 @@ export class RefreshRunnerService {
       let shared = false;
       this.setCurrent(SHARED_TEAM_KEY, '拉取全站运单明细');
       try {
-        const r = await this.ordersStage.refreshOrders(teams, start);
+        const r = await this.coordinator.run({
+          key: `refresh:orders:${start}:${[...teams].sort().join(',')}`,
+          scope: teams,
+          ttlMs: 0,
+          priority: 5,
+          fetch: () => this.ordersStage.refreshOrders(teams, start),
+        });
         shared = !!r.ok;
         this.log(`共享运单：全量 ${r.total} 条，本批站点命中 ${r.hit} 条`);
         // 诊断：每个配置站点的命中行数 + 抓取实际返回的站点 id（排查「配置站 vs 账号可见站」错配）

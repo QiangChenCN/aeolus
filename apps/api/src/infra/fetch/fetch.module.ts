@@ -9,6 +9,8 @@ import { DeliveryExportService } from './sources/delivery-export.service';
 import { AeolusCookieService } from './creds/aeolus-cookie.service';
 import { AeolusLoginService } from './creds/aeolus-login.service';
 import { AeolusCredentialsService } from './creds/aeolus-credentials.service';
+import { CredentialVaultService } from './creds/credential-vault.service';
+import { UserCredentialStoreService } from './creds/user-credential-store.service';
 import { OrdersFetchService } from './sources/orders-fetch.service';
 import { RefreshAllService } from './runners/refresh-all.service';
 import { FetchController } from './fetch.controller';
@@ -35,6 +37,7 @@ import { SourceConfigStoreService } from './source-config/source-config-store.se
 import { SourceConfigService } from './source-config/source-config.service';
 import { ConfiguredSourceRunnerService } from './source-config/configured-source-runner.service';
 import { SourceConfigRuntimeService } from './source-config/source-config-runtime.service';
+import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service';
 
 /**
  * 取数模块（原属 Python：get_data.* + dashboard/standard/orders_fetch）。
@@ -62,6 +65,7 @@ import { SourceConfigRuntimeService } from './source-config/source-config-runtim
   imports: [AuthModule, ComputeModule],
   controllers: [FetchController, SourceRegistryController, SourceConfigController],
   providers: [
+    FetchCoordinatorService,
     FetchPaceService,
     DeliveryQueryService,
     KnightDetailQueryService,
@@ -69,6 +73,8 @@ import { SourceConfigRuntimeService } from './source-config/source-config-runtim
     AeolusCookieService,
     AeolusLoginService,
     AeolusCredentialsService,
+    CredentialVaultService,
+    UserCredentialStoreService,
     OrdersFetchService,
     RefreshAllService,
     OrangeStormFetchService,
@@ -95,6 +101,7 @@ import { SourceConfigRuntimeService } from './source-config/source-config-runtim
     SourceConfigRuntimeService,
   ],
   exports: [
+    FetchCoordinatorService,
     FetchPaceService,
     DeliveryQueryService,
     KnightDetailQueryService,
@@ -102,6 +109,8 @@ import { SourceConfigRuntimeService } from './source-config/source-config-runtim
     AeolusCookieService,
     AeolusLoginService,
     AeolusCredentialsService,
+    CredentialVaultService,
+    UserCredentialStoreService,
     OrdersFetchService,
     RefreshAllService,
     OrangeStormFetchService,

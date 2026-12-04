@@ -3,8 +3,7 @@ import { Subject, Observable, map, merge, interval } from 'rxjs';
 import { MessageEvent } from '@nestjs/common';
 
 /**
- * 全局事件总线（对齐旧 server.py 的 MGR 广播）。
- * 旧前端订阅 /api/events 全量流、自行按 run_id 过滤，故此处用全局广播，
+ * 事件总线：系统事件全局广播，任务事件按 user_id 分桶。
  * 事件形态保持 { type, run_id, ... } 不变（迁移不变量）。
  */
 export interface AppEvent {
@@ -29,10 +28,22 @@ export const SSE_PING_MS = 15_000;
 
 @Injectable()
 export class StreamingService {
-  private readonly bus = new Subject<AppEvent>();
+  private readonly globalBus = new Subject<AppEvent>();
+  private readonly userBuses = new Map<string, Subject<AppEvent>>();
 
-  emit(event: AppEvent): void {
-    this.bus.next(event);
+  private bucket(userId: string): Subject<AppEvent> {
+    let bus = this.userBuses.get(userId);
+    if (!bus) {
+      bus = new Subject<AppEvent>();
+      this.userBuses.set(userId, bus);
+    }
+    return bus;
+  }
+
+  /** userId 缺省 = 系统广播；传入时只投递给该用户。 */
+  emit(event: AppEvent, userId?: string): void {
+    if (userId) this.bucket(userId).next(event);
+    else this.globalBus.next(event);
   }
 
   /**
@@ -43,8 +54,8 @@ export class StreamingService {
    * message 帧下发，而前端 useSse 是用 addEventListener('log'/'run_start'/'run_end'...)
    * 具名订阅的 —— 等于一条业务事件都收不到（实时日志/运行状态推送是哑的）。
    */
-  subscribe(): Observable<MessageEvent> {
-    const events$ = this.bus.pipe(
+  subscribe(userId: string): Observable<MessageEvent> {
+    const events$ = merge(this.globalBus, this.bucket(userId)).pipe(
       map((e) => ({ data: e, type: e.type }) as MessageEvent),
     );
     const ping$ = interval(SSE_PING_MS).pipe(
