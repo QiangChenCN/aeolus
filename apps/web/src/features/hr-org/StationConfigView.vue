@@ -1,7 +1,7 @@
 <template>
   <div class="org">
     <div class="org-bar">
-      <h2 class="v-title">站点配置</h2>
+      <h1 class="v-title">站点配置</h1>
       <span class="org-src" v-if="teamsSource">站点目录来源：{{ teamsSource === 'xtop' ? '风神实时' : '本地兜底缓存' }}</span>
       <el-tag v-if="dirty" type="warning" effect="light" size="default">未保存更改</el-tag>
       <el-tooltip v-if="canWrite" content="保存城市/业务线/站点归属（org_tree），同时生效于数据权限可见范围" placement="top">

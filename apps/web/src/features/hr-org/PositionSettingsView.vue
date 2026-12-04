@@ -1,7 +1,7 @@
 <template>
   <div class="pos">
     <div class="pos-bar">
-      <h2 class="v-title">岗位设置</h2>
+      <h1 class="v-title">岗位设置</h1>
     </div>
 
     <el-alert v-if="error" type="error" :closable="false" show-icon class="pos-hint">{{ error }}</el-alert>

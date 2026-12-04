@@ -16,7 +16,7 @@
 
       <!-- 右侧表单区 -->
       <section class="login-form">
-        <h2 class="lf-title">登录工作台</h2>
+        <h1 class="lf-title">登录工作台</h1>
         <p class="lf-sub">使用工作台账号登录以继续</p>
 
         <el-alert

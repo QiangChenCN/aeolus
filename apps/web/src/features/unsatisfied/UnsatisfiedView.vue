@@ -1,7 +1,7 @@
 <template>
   <div class="dv">
     <div class="dv-topbar">
-      <span class="dv-title">违规处罚</span>
+      <h1 class="dv-title">违规处罚</h1>
       <!-- 分段式标签页（全局统一样式）：只用头部做切换，
            内容区仍由 .dv-pane + v-show 承载。 -->
       <el-tabs v-model="tab" type="card" class="dv-tabs">
@@ -899,6 +899,7 @@ onMounted(() => {
   flex: none;
 }
 .dv-title {
+  margin: 0;
   font-size: var(--el-font-size-extra-large);
   font-weight: 600;
   white-space: nowrap;

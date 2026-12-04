@@ -1,7 +1,7 @@
 <template>
   <div class="dv">
     <div class="dv-bar">
-      <h2 class="v-title">标准达成</h2>
+      <h1 class="v-title">标准达成</h1>
       <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
         <el-option label="全部站点" value="__all__" />
         <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />

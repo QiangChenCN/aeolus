@@ -1,7 +1,7 @@
 <template>
   <div class="awv">
     <div class="awv-bar">
-      <h2 class="v-title">天气设置</h2>
+      <h1 class="v-title">天气设置</h1>
       <el-date-picker
         v-model="month" type="month" value-format="YYYY-MM"
         placeholder="选择月份" class="awv-month" @change="onMonthChange"

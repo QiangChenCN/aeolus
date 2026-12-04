@@ -1,7 +1,7 @@
 <template>
   <div class="autorun">
     <div class="ar-bar">
-      <h2 class="v-title">自动任务</h2>
+      <h1 class="v-title">自动任务</h1>
       <span class="v-sub">调度器自动执行的运行记录（与「定时任务」的排期配置独立）</span>
       <span class="sp" />
       <el-select v-model="status" placeholder="全部状态" clearable style="width: 130px" @change="load">

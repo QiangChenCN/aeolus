@@ -1,8 +1,10 @@
 <template>
   <div class="dv">
     <el-card class="dv-page-card" shadow="never">
-    <div class="dv-bar">
-      <h2 class="v-title">考核看板</h2>
+    <template #header>
+      <h1 class="v-title">考核看板</h1>
+      <div class="dv-bar">
+      <span class="sp" />
       <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
         <el-option label="全部站点" value="__all__" />
         <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
@@ -23,36 +25,40 @@
       </div>
       <el-tag v-if="isHistory" type="warning" size="small" effect="dark" class="dv-hist-badge">历史数据 · 只读</el-tag>
       <el-button @click="openCfg"><el-icon><Setting /></el-icon> 站点设置</el-button>
-      <el-text v-if="!isHistory && lastUpdated" type="info" size="small" class="dv-updated">
-        更新时间 {{ lastUpdated }}
-      </el-text>
-      <el-text v-else-if="isHistory" type="info" size="small" class="dv-updated">
-        数据区间 {{ rangeLabel }}
-      </el-text>
-      <span class="sp" />
       <template v-if="!isHistory">
         <el-select v-if="autoRefresh" v-model="intervalSec" class="dv-sel" style="width: 120px" @change="restartPoll">
           <el-option label="5 分钟" :value="300" />
           <el-option label="10 分钟" :value="600" />
           <el-option label="15 分钟" :value="900" />
         </el-select>
-        <el-switch v-model="autoRefresh" inline-prompt active-text="自动" inactive-text="手动" @change="onAutoToggle" />
       </template>
-      <el-button :loading="loading" :disabled="isHistory || cooldownRemaining > 0" class="dv-refresh-btn" @click="load(false, true, true)">
-        <template v-if="isHistory">
-          历史只读
-        </template>
-        <template v-else-if="autoRefresh">
-          <span class="dv-cd">（{{ countdown }}s）</span>
-        </template>
-        <template v-else-if="cooldownRemaining > 0">
-          <span class="dv-cd">（{{ cooldownRemaining }}s）</span>
-        </template>
-        <template v-else>
-          <el-icon><Refresh /></el-icon>刷新
-        </template>
-      </el-button>
-    </div>
+      <div class="dv-refresh-group">
+        <div class="dv-refresh-row">
+        <el-switch v-if="!isHistory" v-model="autoRefresh" inline-prompt active-text="自动" inactive-text="手动" @change="onAutoToggle" />
+        <el-button :loading="loading" :disabled="isHistory || cooldownRemaining > 0" class="dv-refresh-btn" @click="load(false, true, true)">
+          <template v-if="isHistory">
+            历史只读
+          </template>
+          <template v-else-if="autoRefresh">
+            <span class="dv-cd">（{{ countdown }}s）</span>
+          </template>
+          <template v-else-if="cooldownRemaining > 0">
+            <span class="dv-cd">（{{ cooldownRemaining }}s）</span>
+          </template>
+          <template v-else>
+            <el-icon><Refresh /></el-icon>刷新
+          </template>
+        </el-button>
+        </div>
+        <el-text v-if="!isHistory && lastUpdated" type="info" size="small" class="dv-updated">
+          更新时间 {{ lastUpdated }}
+        </el-text>
+        <el-text v-else-if="isHistory" type="info" size="small" class="dv-updated">
+          数据区间 {{ rangeLabel }}
+        </el-text>
+      </div>
+      </div>
+    </template>
 
     <el-alert v-if="hasError" type="error" :closable="false" show-icon class="dv-hint">
       {{ errorMsg || '考核数据读取失败，请稍后重试' }}
@@ -1136,11 +1142,12 @@ onUnmounted(() => {
 
 <style scoped>
 .dv { padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
-/* 整页外层卡片占满视口剩余高度；表格仍按内容自适应，超出时卡片 body 内滚动 */
-.dv-page-card { flex: 1; min-height: 0; display: flex; }
+/* 整页外层卡片占满视口剩余高度、去掉边框；header 放标题 + 工具栏，body 承接其余内容并可滚动 */
+.dv-page-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: none; }
+.dv-page-card :deep(.el-card__header) { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-16); border-bottom: none; }
 .dv-page-card :deep(.el-card__body) { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-16); }
-.dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
-.v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
+.dv-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
+.v-title { margin: 0; font-size: var(--el-font-size-extra-large); white-space: nowrap; }
 .dv-sel { width: 160px; }
 /* daterange 真实宽度由 EP 变量 --el-date-editor-daterange-width(默认 350px) 控制，且 class
    不透传到 date-picker 根元素；用外层包裹 + :deep 命中 .el-date-editor 改该变量（与
@@ -1149,7 +1156,10 @@ onUnmounted(() => {
 /* daterange 宽度由全局 element-overrides.css 的 --el-date-editor-daterange-width 统一控制 */
 .dv-hist-badge { margin: 0 var(--sp-4); font-weight: 600; letter-spacing: 0.5px; }
 .dv-bar .sp { flex: 1; }
-.dv-updated { margin-left: var(--sp-4); white-space: nowrap; }
+/* 自动/手动开关 + 刷新按钮同一行，下方更新时间：整体右对齐 */
+.dv-refresh-group { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.dv-refresh-row { display: flex; align-items: center; gap: var(--sp-12); }
+.dv-updated { white-space: nowrap; }
 .dv-hint { margin-bottom: var(--sp-12); }
 
 

@@ -1,6 +1,6 @@
 <template>
   <div class="fm">
-    <h2 class="v-title">AI 功能地图</h2>
+    <h1 class="v-title">AI 功能地图</h1>
     <p class="muted">
       DeepSeek Harness 全量能力盘点与当前集成状态。标记为「待扩展」的能力可后续按需启用；
       「不接入」是安全、资源或产品形态上的主动取舍，不是遗漏。

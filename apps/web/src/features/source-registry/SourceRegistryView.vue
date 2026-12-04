@@ -2,7 +2,7 @@
   <div class="srcpage" v-loading="loading">
     <el-card class="page-card" shadow="never">
     <div class="page-head">
-      <h2 class="v-title">取数基座</h2>
+      <h1 class="v-title">取数基座</h1>
       <el-button-group v-if="items.length">
         <el-button :type="viewMode === 'card' ? 'primary' : ''" @click="viewMode = 'card'">卡片</el-button>
         <el-button :type="viewMode === 'list' ? 'primary' : ''" @click="viewMode = 'list'">列表</el-button>

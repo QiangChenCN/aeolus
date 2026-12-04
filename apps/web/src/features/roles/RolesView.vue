@@ -1,6 +1,6 @@
 <template>
   <div class="adm">
-    <h2 class="v-title">角色管理</h2>
+    <h1 class="v-title">角色管理</h1>
 
     <div class="adm-bar">
       <span class="sp" />

@@ -1,7 +1,7 @@
 <template>
   <div class="apv">
     <div class="apv-bar">
-      <h2 class="v-title">时段设置</h2>
+      <h1 class="v-title">时段设置</h1>
       <el-date-picker
         v-model="month" type="month" value-format="YYYY-MM"
         placeholder="选择月份" class="apv-month" @change="load"

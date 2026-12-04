@@ -1,7 +1,7 @@
 <template>
   <div class="preset">
     <div class="preset-bar">
-      <h2 class="v-title">预设</h2>
+      <h1 class="v-title">预设</h1>
       <span class="v-sub">以默认/已保存参数一键执行常用任务，详细配置请前往任务中心</span>
       <span class="sp" />
       <el-button size="small" @click="goTasks">前往任务中心</el-button>

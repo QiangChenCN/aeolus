@@ -1,6 +1,6 @@
 <template>
   <div class="ais">
-    <h2 class="v-title">AI 设置</h2>
+    <h1 class="v-title">AI 设置</h1>
     <p class="muted">
       配置 DeepSeek Harness 使用的模型与凭据。保存后立即生效，无需重启服务。密钥以 0600 权限落盘在
       <code>apps/api/runtime/.ai_settings.json</code>，不会进 git，也不会回显明文。

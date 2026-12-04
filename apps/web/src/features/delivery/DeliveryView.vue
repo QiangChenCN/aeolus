@@ -1,7 +1,7 @@
 <template>
   <div class="od">
     <div class="od-bar">
-      <h2 class="v-title">运单明细</h2>
+      <h1 class="v-title">运单明细</h1>
       <el-date-picker
         v-model="dateRange"
         type="daterange"

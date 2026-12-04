@@ -1,6 +1,6 @@
 <template>
   <div class="adm">
-    <h2 class="v-title">密码策略</h2>
+    <h1 class="v-title">密码策略</h1>
 
     <el-form label-width="160px" class="adm-form">
       <el-form-item label="最小长度"><el-input-number v-model="policy.min_length" :min="6" :max="64" /></el-form-item>

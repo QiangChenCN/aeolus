@@ -1,7 +1,7 @@
 <template>
   <div class="dv">
     <div class="dv-bar">
-      <h2 class="v-title">排班出勤</h2>
+      <h1 class="v-title">排班出勤</h1>
       <el-select v-model="teamSel" multiple clearable collapse-tags collapse-tags-tooltip :max-collapse-tags="2"
                  class="dv-sel dv-team-sel" placeholder="全部站点" @change="store.markTeamTouched()">
         <template #header>

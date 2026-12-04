@@ -1,7 +1,7 @@
 <template>
   <div class="sm">
     <div class="sm-bar">
-      <h2 class="v-title">人员管理</h2>
+      <h1 class="v-title">人员管理</h1>
       <el-select v-model="statusSel" class="sm-sel" placeholder="状态" clearable>
         <el-option label="全部状态" value="" />
         <el-option label="在职" value="active" />

@@ -1,6 +1,6 @@
 <template>
   <div class="bc">
-    <h2 class="v-title">凭证管理</h2>
+    <h1 class="v-title">凭证管理</h1>
 
     <!-- 凭据分组（机器人 AppKey / AppSecret） -->
     <el-card class="bc-card" shadow="never">

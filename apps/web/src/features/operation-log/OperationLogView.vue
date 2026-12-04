@@ -1,7 +1,7 @@
 <template>
   <div class="op-log">
     <div class="op-head">
-      <h2 class="op-title">操作日志</h2>
+      <h1 class="op-title">操作日志</h1>
       <span class="op-sub">全项目级溯源：谁 · 时间 · 用什么代码 · 操作了什么</span>
     </div>
 

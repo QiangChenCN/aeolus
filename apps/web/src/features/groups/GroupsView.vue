@@ -1,7 +1,7 @@
 <template>
   <div class="grp">
     <div class="grp-bar">
-      <h2 class="v-title">群组</h2>
+      <h1 class="v-title">群组</h1>
       <span class="v-sub">按名称检索风神群组，或勾选常用群组快速复用</span>
     </div>
 

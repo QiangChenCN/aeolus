@@ -1,7 +1,7 @@
 <template>
   <div class="rm">
     <div class="rm-bar">
-      <h2 class="v-title">骑手管理</h2>
+      <h1 class="v-title">骑手管理</h1>
       <el-select v-model="teamSel" class="rm-sel" size="default" placeholder="站点" clearable filterable @change="reload">
         <el-option label="全部站点" value="" />
         <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />

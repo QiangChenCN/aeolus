@@ -1,6 +1,6 @@
 <template>
   <div class="ae">
-    <h2 class="v-title">风神设置</h2>
+    <h1 class="v-title">风神设置</h1>
 
     <el-card class="blk" shadow="never">
       <template #header>

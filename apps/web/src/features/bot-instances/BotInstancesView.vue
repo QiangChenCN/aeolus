@@ -1,6 +1,6 @@
 <template>
   <div class="bi">
-    <h2 class="v-title">实例管理</h2>
+    <h1 class="v-title">实例管理</h1>
     <p class="muted bi-lead">实例运行参数与连接状态在此管理（连接状态仅在此页呈现）。总开关、重连与凭据绑定请到「全局配置」，应用凭据在「凭证管理」创建。</p>
 
     <section class="bi-card">

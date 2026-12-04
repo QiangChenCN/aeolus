@@ -1,6 +1,6 @@
 <template>
   <div class="sys">
-    <h2 class="v-title">系统设置</h2>
+    <h1 class="v-title">系统设置</h1>
     <p class="muted">系统级集成与外部服务配置。以下为当前已接入的设置模块：</p>
     <div class="cards">
       <RouterLink to="/settings/integrations" class="card">

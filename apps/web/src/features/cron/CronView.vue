@@ -1,7 +1,7 @@
 <template>
   <div class="auto">
     <div class="auto-bar">
-      <h2 class="v-title">定时任务</h2>
+      <h1 class="v-title">定时任务</h1>
       <span class="v-sub">按时间线管理定时任务，绑定手动任务后可定时 / 自动执行</span>
       <el-switch v-model="autoRunEnabled" @change="toggleAuto" inline-prompt
         active-text="自动开" inactive-text="已暂停" class="auto-sw" title="总开关：关闭后暂停所有自动任务的自动执行" />

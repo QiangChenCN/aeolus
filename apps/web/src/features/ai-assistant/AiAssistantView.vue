@@ -1,6 +1,6 @@
 <template>
   <div class="ai">
-    <h2 class="v-title">AI 助手</h2>
+    <h1 class="v-title">AI 助手</h1>
     <p class="muted">
       基于 DeepSeek Harness 的智能助手。所有数据仅经 Aeolus 后端转发，DSH 以无头进程运行于服务器，不提供文件与命令执行能力。
       <RouterLink to="/settings/ai-features" class="lnk">查看功能地图 →</RouterLink>

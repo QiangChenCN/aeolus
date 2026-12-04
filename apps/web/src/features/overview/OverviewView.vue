@@ -1,7 +1,7 @@
 <template>
   <div class="dv">
     <div class="dv-bar">
-      <h2 class="v-title">总览</h2>
+      <h1 class="v-title">总览</h1>
       <el-date-picker
         v-model="range" type="daterange" value-format="YYYY-MM-DD"
         range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期"

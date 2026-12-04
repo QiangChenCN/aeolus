@@ -1,6 +1,6 @@
 <template>
   <div class="ba">
-    <h2 class="v-title">全局配置</h2>
+    <h1 class="v-title">全局配置</h1>
     <p class="muted ba-lead">
       一屏看全整体运行状态与「凭据分组 ↔ 机器人实例」的绑定关系，并在此完成组装。
       单项参数请在「凭证管理」「实例管理」中维护。

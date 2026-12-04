@@ -2,7 +2,7 @@
   <div class="rt">
     <div class="rt-hero">
       <div class="rt-hero-main">
-        <div class="rt-hero-title">时段达成实时看板</div>
+        <h1 class="rt-hero-title">时段达成实时看板</h1>
         <div class="rt-hero-sub">
           {{ date }} <i /> 数据刷新时间：{{ fmtBJ(fetchedAt) }}
           <span v-if="staleForPeriod" class="rt-stale">数据早于该时段开始，建议刷新</span>
@@ -615,7 +615,7 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
   background: linear-gradient(115deg, var(--c-brand-dark), var(--c-brand));
   box-shadow: 0 12px 30px color-mix(in srgb, var(--c-brand) 24%, transparent);
 }
-.rt-hero-title { font-size: 22px; font-weight: var(--fw-bold); line-height: 1.4; margin-top: 2px; }
+.rt-hero-title { margin: 2px 0 0; font-size: 22px; font-weight: var(--fw-bold); line-height: 1.4; }
 .rt-hero-sub { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-6); font-size: var(--el-font-size-extra-small); opacity: .88; }
 .rt-hero-sub i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; }
 .rt-stale { font-size: 11px; color: #fff; background: color-mix(in srgb, #000 18%, transparent); padding: 3px var(--sp-10); border-radius: var(--r-pill); white-space: nowrap; }

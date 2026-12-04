@@ -1,6 +1,6 @@
 <template>
   <div class="dv-bar">
-    <h2 class="v-title">配送超时</h2>
+    <h1 class="v-title">配送超时</h1>
     <el-select
       :model-value="modelValue"
       class="dv-sel"
