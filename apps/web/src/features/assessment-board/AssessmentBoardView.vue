@@ -1,5 +1,6 @@
 <template>
   <div class="dv">
+    <el-card class="dv-page-card" shadow="never">
     <div class="dv-bar">
       <h2 class="v-title">考核看板</h2>
       <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
@@ -83,17 +84,15 @@
         </el-card>
       </div>
 
-      <!-- 站点明细对比表（列可排序，默认按推配送单量降序）；外层 el-card 仅作容器，不带 header/footer -->
-      <el-card class="dv-table-wrap" shadow="never">
+      <!-- 站点明细对比表（列可排序，默认按推配送单量降序） -->
+      <div class="dv-table-wrap">
       <el-table
         v-loading="loading"
         :data="rows"
         size="large"
         stripe
-        border
         class="dv-table"
         :empty-text="isHistory ? '该区间暂无历史数据（历史明细自启用日起按日落库累积）' : '暂无实时数据'"
-        height="100%"
       >
         <el-table-column prop="team_name" label="站点" :min-width="teamNameMinWidth" fixed sortable className="dv-col-team" />
         <el-table-column prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
@@ -256,7 +255,8 @@
           </el-table-column>
         </el-table-column>
       </el-table>
-      </el-card>
+      </div>
+    </el-card>
 
       <!-- 站点设置：选择需要在看板展示的站点（持久化） -->
       <el-dialog v-model="cfgVisible" title="站点设置（选择需要在看板展示的站点）" width="440px">
@@ -1136,6 +1136,9 @@ onUnmounted(() => {
 
 <style scoped>
 .dv { padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
+/* 整页外层卡片占满视口剩余高度；表格仍按内容自适应，超出时卡片 body 内滚动 */
+.dv-page-card { flex: 1; min-height: 0; display: flex; }
+.dv-page-card :deep(.el-card__body) { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-16); }
 .dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
 .v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
 .dv-sel { width: 160px; }
@@ -1209,10 +1212,14 @@ onUnmounted(() => {
 .rt.is-deep { color: var(--danger-deep, #b71c1c); }
 
 .dv-table { border-radius: var(--el-border-radius-base); width: 100%; }
-/* 表格外层卡片：只作容器（无 #header / #footer），占满 .dv 剩余高度；
-   由 el-card__body 接过原包裹层的 flex 布局，使 el-table(height=100%) 底部贴合视口 */
-.dv-table-wrap { flex: 1; min-height: 0; display: flex; }
-.dv-table-wrap :deep(.el-card__body) { flex: 1; min-height: 0; display: flex; }
+/* 显式去掉所有列间竖边框（含固定列右侧分隔线/阴影），仅保留横向行线 */
+.dv-table :deep(.el-table__cell),
+.dv-table :deep(.el-table-fixed-column--left.is-last-column.el-table__cell),
+.dv-table :deep(.el-table-fixed-column--right.is-first-column.el-table__cell) { border-right: none !important; }
+.dv-table :deep(.el-table-fixed-column--left.is-last-column:before),
+.dv-table :deep(.el-table-fixed-column--right.is-first-column:before) { box-shadow: none !important; }
+/* 表格容器随表格内容自然撑高；不设固定高度 */
+.dv-table-wrap { width: 100%; }
 
 /* ── 表头填充主题色（降一级：primary-light-9 + 深蓝文字/箭头保证对比）──── */
 .dv-table :deep(.el-table__header-wrapper th.el-table__cell),
