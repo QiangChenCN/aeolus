@@ -11,6 +11,7 @@ export function navTo(it) {
     case 'standard': return '/standard';
     case 'attendPeriod': return '/attend-period';
     case 'assessment': return '/assessment';
+    case 'weatherForecast': return '/weather-forecast';
     case 'delivery': return '/delivery';
     case 'timeout': return '/timeout';
     case 'imContact': return '/im-contact';
@@ -85,11 +86,11 @@ export function navIsActive(it, route) {
     const k = r.meta && r.meta.kind;
     return k === 'sys-integrations' || k === 'sys-dingtalk' || k === 'sys-wecom';
   }
-  // 外部服务凭证（侧栏叶子项）：其下任一子页（风神 / MinIO）命中即高亮
+  // 外部服务凭证（侧栏叶子项）：其下任一子页（风神 / MinIO / 和风天气）命中即高亮
   if (it.kind === 'sys-credentials') {
     const r = resolveRoute(route);
     const k = r.meta && r.meta.kind;
-    return k === 'sys-credentials' || k === 'sys-aeolus' || k === 'sys-minio';
+    return k === 'sys-credentials' || k === 'sys-aeolus' || k === 'sys-minio' || k === 'sys-qweather';
   }
   // 个人中心（侧栏叶子项，位于系统设置下）：profile 单页命中即高亮
   if (it.kind === 'profile') {

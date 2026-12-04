@@ -308,6 +308,13 @@ export function saveMinioConfig(payload = {}) { return request('/media/minio', j
 // 连通性验证：真实连一次 MinIO，确认 bucket 可访问并应用 public-read 策略
 export function testMinioConfig() { return request('/media/minio/test', j({})); }
 
+/* ============ 和风天气凭证（WebUI 系统设置） ============ */
+export function fetchQweatherConfig() { return request('/weather-forecast/settings'); }
+// Key 留空 = 沿用已保存值 / env 兜底；保存后立即清缓存热生效
+export function saveQweatherConfig(payload = {}) { return request('/weather-forecast/settings', j(payload)); }
+// 用已保存配置真实调用一次城市搜索，不回传 Key
+export function testQweatherConfig() { return request('/weather-forecast/settings/test', j({})); }
+
 /* ============ AI 助手（DeepSeek Harness） ============ */
 export function fetchAiSettings() { return request('/ai/settings'); }
 // apiKey 留空 = 沿用原值；保存后热生效

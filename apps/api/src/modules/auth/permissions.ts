@@ -29,6 +29,7 @@ export const PERM_CATALOG: PermItem[] = [
   { perm: 'admin:bot', label: '机器人配置管理', group: '管理' },
   { perm: 'admin:aeolus', label: '风神账号配置', group: '管理' },
   { perm: 'admin:minio', label: 'MinIO 图床配置', group: '管理' },
+  { perm: 'admin:qweather', label: '和风天气凭证配置', group: '管理' },
 ];
 
 export const ALL_PERMS = new Set(PERM_CATALOG.map((p) => p.perm));

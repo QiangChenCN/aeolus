@@ -43,6 +43,7 @@ const navItems = computed(() => {
     { type: 'leaf', kind: 'unsatisfied', id: '', name: '违规处罚', icon: 'Warning' },
     { type: 'leaf', kind: 'imContact', id: '', name: 'IM 电联', icon: 'ChatDotRound' },
     { type: 'leaf', kind: 'delivery', id: '', name: '运单明细', icon: 'Tickets' },
+    { type: 'leaf', kind: 'weatherForecast', id: '', name: '天气预报', icon: 'Sunny' },
     { type: 'leaf', kind: 'assess', id: '', name: '考核设置', icon: 'Trophy' },
   ];
   items.push({ type: 'parent', key: 'dash', name: '数据看板', icon: 'DataLine', children: dashSubs });
@@ -101,7 +102,7 @@ const navItems = computed(() => {
   // 取数基座为只读盘点页，所有登录用户可见；其余管理项按权限点逐项收敛。
   const sysEntries = [
     { type: 'leaf', kind: 'sys-integrations', id: '', name: '三方集成', icon: 'ChatDotRound', perm: 'admin:bot' },
-    { type: 'leaf', kind: 'sys-credentials', id: '', name: '外部凭证', icon: 'Key', perms: ['admin:aeolus', 'admin:minio'] },
+    { type: 'leaf', kind: 'sys-credentials', id: '', name: '外部凭证', icon: 'Key', perms: ['admin:aeolus', 'admin:minio', 'admin:qweather'] },
     { type: 'leaf', kind: 'sys-sources', id: '', name: '取数基座', icon: 'Connection', perm: 'view' },
     { type: 'leaf', kind: 'aiSettings', id: '', name: 'AI 设置', icon: 'Cpu', perm: 'config:write' },
     { type: 'leaf', kind: 'rbac', id: '', name: '权限管理', icon: 'Tools', perm: 'admin:users' },

@@ -39,6 +39,7 @@ import { OperationLogMiddleware } from './modules/operation-log/operation-log.mi
 import { AiModule } from './modules/ai/ai.module';
 import { AiWebProxyModule } from './modules/ai-web/ai-web-proxy.module';
 import { WecomModule } from './modules/wecom/wecom.module';
+import { WeatherForecastModule } from './modules/weather-forecast/weather-forecast.module';
 
 @Module({
   imports: [
@@ -81,6 +82,7 @@ import { WecomModule } from './modules/wecom/wecom.module';
     AiModule,
     AiWebProxyModule,
     WecomModule,
+    WeatherForecastModule,
   ],
   // 统一访问闸门：机器令牌闸门 + RBAC 会话鉴权（见 AccessGuard）
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }],

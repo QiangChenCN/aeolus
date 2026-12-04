@@ -21,6 +21,7 @@ import AttendPeriodBoard from '../features/attend-period/AttendPeriodBoard.vue';
 import AttendPreSchedule from '../features/attend-period/AttendPreSchedule.vue';
 import OverviewView from '../features/overview/OverviewView.vue';
 import AssessmentBoardView from '../features/assessment-board/AssessmentBoardView.vue';
+import WeatherForecastView from '../features/weather-forecast/WeatherForecastView.vue';
 import DeliveryTimeoutView from '../features/delivery-timeout/DeliveryTimeoutView.vue';
 import DeliveryView from '../features/delivery/DeliveryView.vue';
 import ImContactView from '../features/im-contact/ImContactView.vue';
@@ -37,6 +38,7 @@ import DingtalkSettingsView from '../features/dingtalk-settings/DingtalkSettings
 import WecomSettingsView from '../features/wecom-settings/WecomSettingsView.vue';
 import AeolusSettingsView from '../features/aeolus-settings/AeolusSettingsView.vue';
 import MinioSettingsView from '../features/minio-settings/MinioSettingsView.vue';
+import QweatherSettingsView from '../features/qweather-settings/QweatherSettingsView.vue';
 import BotRobotView from '../features/bot-robot/BotRobotView.vue';
 import BotInstancesView from '../features/bot-instances/BotInstancesView.vue';
 import BotAssemblyView from '../features/bot-assembly/BotAssemblyView.vue';
@@ -95,6 +97,7 @@ const routes = [
       },
       { path: 'overview', name: 'overview', component: OverviewView, meta: { title: '总览' } },
       { path: 'assessment', name: 'assessment', component: AssessmentBoardView, meta: { title: '考核看板', kind: 'assessment', id: '' } },
+      { path: 'weather-forecast', name: 'weather-forecast', component: WeatherForecastView, meta: { title: '天气预报', kind: 'weatherForecast', id: '' } },
       { path: 'delivery', name: 'delivery', component: DeliveryView, meta: { title: '运单明细', kind: 'delivery', id: '' } },
       { path: 'timeout', name: 'timeout', component: DeliveryTimeoutView, meta: { title: '配送超时', kind: 'timeout', id: '' } },
       { path: 'im-contact', name: 'im-contact', component: ImContactView, meta: { title: 'IM 电联', kind: 'imContact', id: '' } },
@@ -141,22 +144,24 @@ const routes = [
           { path: 'credentials', name: 'bot-credentials', component: BotRobotView, meta: { title: '凭证管理', kind: 'botcfg', id: 'credentials', perm: 'admin:bot' } },
           { path: 'instances', name: 'bot-instances', component: BotInstancesView, meta: { title: '实例管理', kind: 'botcfg', id: 'instances', perm: 'admin:bot' } },
         ] },
-      // 外部服务凭证：原「风神设置 + MinIO 设置」合并（均为一次性外部凭证写入，极低频）
+      // 外部服务凭证：风神 / MinIO / 和风天气（均为一次性外部凭证写入，极低频）
       {
         path: 'settings/credentials',
         name: 'credentials-settings',
         component: SettingsTabShell,
         redirect: { name: 'credentials-aeolus' },
         meta: {
-          title: '外部凭证', kind: 'sys-credentials', perms: ['admin:aeolus', 'admin:minio'],
+          title: '外部凭证', kind: 'sys-credentials', perms: ['admin:aeolus', 'admin:minio', 'admin:qweather'],
           tabs: [
             { label: '风神凭证', to: '/settings/credentials/aeolus' },
             { label: 'MinIO 凭证', to: '/settings/credentials/minio' },
+            { label: '和风天气凭证', to: '/settings/credentials/qweather' },
           ],
         },
         children: [
           { path: 'aeolus', name: 'credentials-aeolus', component: AeolusSettingsView, meta: { title: '风神凭证', kind: 'sys-aeolus', id: '', perm: 'admin:aeolus' } },
           { path: 'minio', name: 'credentials-minio', component: MinioSettingsView, meta: { title: 'MinIO 凭证', kind: 'sys-minio', id: '', perm: 'admin:minio' } },
+          { path: 'qweather', name: 'credentials-qweather', component: QweatherSettingsView, meta: { title: '和风天气凭证', kind: 'sys-qweather', id: '', perm: 'admin:qweather' } },
         ] },
       // 取数基座目录：只读盘点页，所有登录用户可看（详情内部信息由后端按权限收敛）
       { path: 'settings/sources', name: 'sources', component: SourceRegistryView, meta: { title: '取数基座', kind: 'sys-sources', perm: 'view' } },

@@ -54,6 +54,13 @@ export const envValidationSchema = Joi.object({
   PG_POOL_MAX: Joi.number().optional(),
   // DeepSeek API Key（AI 助手；也可在系统设置 → AI 设置中 UI 保存，UI 优先）
   DEEPSEEK_API_KEY: Joi.string().optional(),
+  // 天气预报（和风天气）：UI 保存的 runtime 配置优先，以下 env 仅作兜底；域名可按订阅版本覆盖。
+  QWEATHER_KEY: Joi.string().optional(),
+  // 城市搜索服务独立 Key（高德 Web 服务 Key / 百度 AK 等）；留空则复用 QWEATHER_KEY。
+  QWEATHER_GEO_KEY: Joi.string().optional(),
+  QWEATHER_API_BASE: Joi.string().uri().default('https://devapi.qweather.com'),
+  // 城市搜索：和风 GeoAPI 基址 / 其他服务商完整 URL / 带 {city}/{key} 占位符的 URL（故不强校验 URI）
+  QWEATHER_GEO_BASE: Joi.string().trim().default('https://geoapi.qweather.com'),
 }).unknown(true);
 
 export interface AppConfig {
@@ -61,6 +68,10 @@ export interface AppConfig {
   nodeEnv: string;
   authToken: string;
   pythonComputeUrl?: string;
+  qweatherKey?: string;
+  qweatherGeoKey?: string;
+  qweatherApiBase?: string;
+  qweatherGeoBase?: string;
   projectRoot: string;
   workbenchDir: string;
 }
@@ -73,6 +84,10 @@ export function loadAppConfig(): AppConfig {
     nodeEnv: process.env.NODE_ENV || 'development',
     authToken: process.env.AUTH_TOKEN || '',
     pythonComputeUrl: process.env.PYTHON_COMPUTE_URL,
+    qweatherKey: process.env.QWEATHER_KEY,
+    qweatherGeoKey: process.env.QWEATHER_GEO_KEY,
+    qweatherApiBase: process.env.QWEATHER_API_BASE,
+    qweatherGeoBase: process.env.QWEATHER_GEO_BASE,
     projectRoot,
     workbenchDir: process.env.WORKBENCH_DIR || path.join(projectRoot, 'apps', 'api'),
   };
