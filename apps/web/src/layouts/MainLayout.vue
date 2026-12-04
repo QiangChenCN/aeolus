@@ -5,7 +5,7 @@
     </el-header>
     <el-container class="app-body">
       <!-- 桌面端：保留可手风琴折叠的内嵌侧栏 -->
-      <el-aside v-if="!isCompact" :width="app.sideOpen ? '200px' : '64px'" class="app-aside" :class="{ 'is-collapsed': !app.sideOpen }">
+      <el-aside v-if="!isCompact" :width="app.sideOpen ? '256px' : '64px'" class="app-aside" :class="{ 'is-collapsed': !app.sideOpen }">
         <AppSide @toggle-nav="onToggleNav" />
       </el-aside>
       <!-- 紧凑布局（≤992）：侧栏改为覆盖式抽屉，由顶栏汉堡按钮唤起 -->
@@ -14,7 +14,7 @@
         v-model="drawerOpen"
         :with-header="false"
         direction="ltr"
-        size="200px"
+        size="256px"
         class="app-side-drawer"
       >
         <AppSide @toggle-nav="onToggleNav" />
@@ -68,7 +68,7 @@ watch(isCompact, (v) => { if (!v) drawerOpen.value = false; });
 /* 内容区满宽：底栏因此横跨整屏、不受 1440 限制；主内容的 1440 上限/下限与居中改由内层 .app-main-inner 控制 */
 .app-content { flex: 1; height: 100%; }
 .app-aside {
-  background: var(--el-fill-color-light);
+  background: var(--el-bg-color);
   border-right: 1px solid var(--el-border-color);
   transition: width 0.18s ease;
   overflow: hidden;

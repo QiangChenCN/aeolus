@@ -5,6 +5,9 @@
       作为**根治**——所有看板（含今后新建）的 daterange 一律默认 220px，不必再逐个视图改。
       个别视图若需不同宽度，仍可在本地用 :deep(.el-date-editor) 覆盖。 */
 :root {
+  /* 页面底色：EP 默认浅灰 #f5f7fa → 白色（body / 主内容区统一走 --el-bg-color-page） */
+  --el-bg-color-page: #ffffff;
+
   /* 主题色 = 品牌橙 #FF5000（含 hover/dark 与各级浅底） */
   --el-color-primary: var(--c-brand);
   --el-color-primary-light-3: #FF854D;
