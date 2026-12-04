@@ -228,14 +228,23 @@ export class FetchCoordinatorService implements OnModuleInit {
     const scopeJson = JSON.stringify(opts.scope ?? []);
     const file = path.join(this.cacheDir, `${hash}.json`);
     const started = Date.now();
+    // 租约到期时刻必须晚于 started：原先写的是 started 本身，导致任何后来者都能立刻抢锁；
+    // 与 waitForOwner 的等待上限取同一窗口，进程被杀后最多 10 分钟可由后来者接管。
+    const leaseUntil = started + this.waitMaxMs;
 
+    // 必须是 INSERT...ON CONFLICT：fetch_request 的行由第一个请求现场创建，
+    // 单纯 UPDATE 一张空表永远返回 0 行，调用方会进入 waitForOwner 空等到超时
+    // （标准达成刷新即因此长期卡在「刷新中…」）。
     const claimed = await this.pg.queryOne<{ req_key: string }>(
-      `UPDATE fetch_request
+      `INSERT INTO fetch_request AS fr
+          (req_key, status, owner, scope_json, lease_until, created_at)
+        VALUES ($1, 'running', $2, $3, $4, $5)
+        ON CONFLICT (req_key) DO UPDATE
           SET status='running', owner=$2, scope_json=$3, lease_until=$4,
-              created_at=$4, finished_at=NULL, error=NULL, result_path=NULL
-        WHERE req_key=$1 AND (status <> 'running' OR lease_until < $4)
+              created_at=$5, finished_at=NULL, error=NULL, result_path=NULL
+        WHERE fr.status <> 'running' OR fr.lease_until < $5
         RETURNING req_key`,
-      [hash, ownerId, scopeJson, started],
+      [hash, ownerId, scopeJson, leaseUntil, started],
     );
 
     if (!claimed) return this.waitForOwner<T>(hash, file, ttl);
