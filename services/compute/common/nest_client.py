@@ -1,20 +1,14 @@
 # -*- coding: utf-8 -*-
-"""Python 侧调用 NestJS 的共享 HTTP 客户端（两类用途）。
+"""Python 侧调用 NestJS 的取数回调客户端。
 
-一、钉钉协议（`apps/api/src/modules/dingtalk`）
-    官方 dws CLI、群解析、在线表读写、消息发送全部由 Nest 实现；Python 不 spawn dws、
-    不拼命令行、不解析群 ID —— 需要群发 / 写表时把「群名 + 文本」交给 Nest。
+打风神接口的**取数**已整体迁到 Nest（分页 / 反爬节奏 / 限流退避 / 会话重登）。
+Python 的 `sources/*` 是转发层：用 `post_json` / `get_json` 把参数交给 Nest 的
+`/api/fetch/*`，再把原始数据结构交回上层计算。`sources/_http.py` 在此之上加了
+「会话失效 → AuthError」的判定；重登已归 Nest 独占，Python 不再触发重登。
 
-二、取数回调（`apps/api/src/modules/fetch`，ADR 修订 1）
-    打风神接口的**取数**已整体迁到 Nest（分页 / 反爬节奏 / 限流退避 / 会话重登）。
-    Python 的 `sources/*` 现在是转发层：用 `post_json` 把参数交给 Nest 的 `/api/fetch/*`，
-    再把原始数据结构交回上层计算。`sources/_http.py` 在此之上加了「会话失效 → AuthError」
-    的判定；重登已归 Nest 独占，Python 不再触发重登。
-
-两者的错误口径不同，故有两套封装：
-  · `_post` / `_get`（钉钉）：面向「成功即用」的业务调用，HTTP ≥400 或 ok=false 直接抛。
-  · `post_json` / `get_json`（取数）：**不抛 HTTP 错误**，把响应体原样交回调用方判定
-    （需要区分「会话失效 → 重登」与「服务错误 → 上报」）。
+错误口径：`post_json` / `get_json` **不抛 HTTP 错误**，把响应体原样交回调用方判定，
+让调用方区分「会话失效」与「服务错误」。钉钉协议（发消息 / 在线表 / 群解析）由
+Nest `apps/api/src/modules/dingtalk` 独占，Python 侧不再保留对应客户端封装。
 """
 import json
 import os
@@ -106,82 +100,7 @@ def _read(req, path, timeout):
         raise RuntimeError("无法连接 NestJS (%s): %s" % (nest_base(), e.reason))
 
 
-# ---------------------------------------------------------------- 一、钉钉（成功即用）
-def _post(path, payload=None):
-    url = nest_base() + path
-    data = json.dumps(payload or {}).encode("utf-8")
-    req = urllib.request.Request(url, data=data, headers=_headers(), method="POST")
-    return _do(req, path)
-
-
-def _get(path, params=None):
-    url = nest_base() + path
-    if params:
-        url += "?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers=_headers(), method="GET")
-    return _do(req, path)
-
-
-def _do(req, path):
-    code, body = _read(req, path, 120)
-    if code >= 400:
-        raise RuntimeError("NestJS 调用失败 %s %s: %s" % (path, code, body[:300]))
-    return _unwrap(json.loads(body))
-
-
-def _unwrap(j):
-    if isinstance(j, dict) and j.get("ok") is False:
-        raise RuntimeError("NestJS 返回失败: " + str(j.get("error") or j.get("message")))
-    return j.get("data") if isinstance(j, dict) else j
-
-
-def send_message(group, text, at_open_dingtalk_ids=None, dry_run=False):
-    p = {"group": group, "text": text, "dryRun": bool(dry_run)}
-    if at_open_dingtalk_ids:
-        p["atOpenDingTalkIds"] = list(at_open_dingtalk_ids)
-    return _post("/api/ding/send-message", p)
-
-
-def send_file(group, file, dry_run=False):
-    p = {"group": group, "file": file, "dryRun": bool(dry_run)}
-    return _post("/api/ding/send-file", p)
-
-
-def list_groups():
-    return _get("/api/ding/groups")
-
-
-def search_groups(q, limit=20):
-    return _get("/api/ding/search-groups", {"q": q, "limit": str(limit)})
-
-
-def get_group_by_number(n):
-    return _get("/api/ding/group", {"number": str(n)})
-
-
-def resolve_group(name):
-    r = _get("/api/ding/resolve-group", {"name": name})
-    return r.get("openConversationId"), r.get("title")
-
-
-def sheet_read(node, sheet_id, range_):
-    return _post("/api/ding/sheet/read", {"node": node, "sheetId": sheet_id, "range": range_})
-
-
-def sheet_update(node, sheet_id, range_, values, dry_run=False):
-    return _post(
-        "/api/ding/sheet/update",
-        {
-            "node": node,
-            "sheetId": sheet_id,
-            "range": range_,
-            "values": values,
-            "dryRun": bool(dry_run),
-        },
-    )
-
-
-# ---------------------------------------------------------------- 二、取数回调（交回判定）
+# ---------------------------------------------------------------- 取数回调（交回判定）
 def _json_or_error(code, body):
     try:
         return json.loads(body)

@@ -1,6 +1,6 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { CacheGenerationService } from '../../infra/fetch/storage/cache-generation.service';
 import { ImContactFetchService } from './im-contact-fetch.service';
 
 /**
@@ -20,7 +20,7 @@ import { ImContactFetchService } from './im-contact-fetch.service';
 export class ImContactController {
   constructor(
     private readonly svc: ImContactFetchService,
-    private readonly config: ConfigService,
+    private readonly generation: CacheGenerationService,
   ) {}
 
   /**
@@ -29,7 +29,7 @@ export class ImContactController {
    * 取数默认 = T-1 所在月的**整月**（report 数据滞后一天，按用户要求默认取整月并累计落库）；
    * 仅当显式传入 start/end 时才按传入区间取（仍 upsert 累计，不破坏历史）。
    *
-   * 落盘成功后回调 Python 失效本看板全部结果缓存（数据区间变化，按具体区间失效不可靠）。
+   * 落盘成功后递增全局 generation（数据区间变化，按具体区间失效不可靠）。
    */
   @RequirePerm('data:refresh')
   @Post('refresh')
@@ -73,21 +73,10 @@ export class ImContactController {
   }
 
   /**
-   * 取数落盘后回调 Python 计算服务，失效 IM 电联看板全部结果缓存。
-   * 计算缓存键含前端展示区间（近 7 天等），刷新后是整月落库，按具体区间失效不可靠，
-   * 故直接 all:true 全量失效。计算服务不可达时静默忽略 —— 缓存 TTL 60s 兜底。
+   * 取数落盘后递增全局 generation：缓存键含前端展示区间（近 7 天等），
+   * 按具体日期失效不可靠，统一让 Python 下次重算。
    */
   private async notifyInvalidate(): Promise<void> {
-    const base = this.config.get<string>('PYTHON_COMPUTE_URL');
-    if (!base) return;
-    try {
-      await fetch(`${base}/api/cache/invalidate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ all: true }),
-      });
-    } catch {
-      /* ignore */
-    }
+    this.generation.bumpAll();
   }
 }

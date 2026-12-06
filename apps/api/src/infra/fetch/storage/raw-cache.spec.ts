@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ConfigService } from '@nestjs/config';
+import { CacheGenerationService } from './cache-generation.service';
 import { RawCacheService, todayYmd, nowStamp } from './raw-cache.service';
 
 /**
@@ -21,10 +21,7 @@ describe('RawCacheService（原始层唯一写入方）', () => {
     // 统一契约（paths.ts）通过 env 取仓库根；测试与其共用同一临时根，
     // 否则 production 的 dirs.runtime() 解析出的根与 spec 的 file() 不一致。
     process.env.PROJECT_ROOT = root;
-    const cfg = {
-      get: (k: string) => (k === 'PROJECT_ROOT' ? root : undefined),
-    } as unknown as ConfigService;
-    svc = new RawCacheService(cfg);
+    svc = new RawCacheService(new CacheGenerationService());
   });
 
   afterEach(() => {
@@ -61,6 +58,16 @@ describe('RawCacheService（原始层唯一写入方）', () => {
     svc.saveRaw('att', 't', { tc: '1', rows: [1, 2] }, '2026-09-21');
     svc.saveRaw('att', 't', { tc: '2', rows: [3] }, '2026-09-21');
     expect(read('att', 't', '2026-09-21')).toEqual({ tc: '2', rows: [3] });
+  });
+
+  it('落盘会递增共享 cache generation（替代旧的 HTTP 失效回调）', async () => {
+    const genFile = path.join(root, 'apps', 'api', 'runtime', 'cache-generation.json');
+    svc.saveRaw('orders', 't', [{ a: 1 }], '2026-09-21');
+    await svc.invalidateResults(['t'], '2026-09-21');
+    expect(JSON.parse(fs.readFileSync(genFile, 'utf-8')).teams['t:2026-09-21']).toBe(2);
+
+    await svc.invalidateAll();
+    expect(JSON.parse(fs.readFileSync(genFile, 'utf-8')).global).toBe(1);
   });
 
   it('kind 非法时抛错（与 Python save_raw 的 ValueError 对应）', () => {

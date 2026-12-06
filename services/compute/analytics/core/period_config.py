@@ -8,7 +8,7 @@
 选择该方案的理由（性能 / 可维护性权衡）：
   - 配置体量极小（单月 ≤ 数十个时段），单文件 JSON 足够，无需分片或数据库；
   - 月份归属直接写在文件名上，运维/排障一眼可辨，互不串扰；
-  - 历史月份天然隔离：只读不写，写操作只在「当前月及以后」生效。
+  - 历史月份天然隔离：计算侧只读，写入由 Nest 配置端点统一负责。
 
 文件结构：
   {
@@ -36,34 +36,23 @@
 
 对外接口：
   current_month()          -> "YYYY-MM"
-  list_months()            -> {"months":[...降序], "current":"YYYY-MM"}
   load(month=None)         -> {schema_version, month, updated_at, configured, periods, editable}
-  save(periods, month=None)-> 校验后落盘；返回完整配置
   unconfigured_note(month, configured=False) -> 无时段规则月份的统一提示文案
   norm_weight(v)           -> 时段权重归一化（0-100，缺省/非法 100）
+
+写入由 Nest ConfigService 统一负责；本模块只做计算侧只读解析。
 """
 import os
 
 from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
 
-import re
 import json
-import glob
 import datetime
-import threading
-
-BJ = datetime.timezone(datetime.timedelta(hours=8))
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_LOCK = threading.Lock()
-_TIME_RE = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 _PREFIX = "period_config_"
 _SUFFIX = ".json"
-
-
-def _now_iso():
-    return datetime.datetime.now(BJ).strftime("%Y-%m-%dT%H:%M:%S+08:00")
 
 
 def current_month():
@@ -136,14 +125,6 @@ def _read(month):
     return d
 
 
-def _write(month, data):
-    """原子写：先写 .tmp 再 rename，避免半截文件被读。Windows / Linux 通用。"""
-    tmp = _path_for(month) + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-    os.replace(tmp, _path_for(month))
-
-
 def load(month=None):
     """读取某月配置（缺省=当前月）。
 
@@ -198,83 +179,6 @@ def load(month=None):
     }
 
 
-def _norm_period(p, idx):
-    """单条时段配置校验与归一化。"""
-    if not isinstance(p, dict):
-        raise ValueError("时段项须为对象")
-    start = str(p.get("start") or "").strip()
-    end = str(p.get("end") or "").strip()
-    name = str(p.get("name") or "").strip()
-    if not _TIME_RE.match(start):
-        raise ValueError("开始时间格式须为 HH:MM: %s" % start)
-    if not _TIME_RE.match(end):
-        raise ValueError("结束时间格式须为 HH:MM: %s" % end)
-    # 合法性：允许跨日（end < start，如 22:00-00:00），也允许 start == end（表示跨到次日 00:00，即 24 小时）。
-    # 注意：_duration_h 会把 end <= start 的情况按次日计算。
-    if not name:
-        raise ValueError("时段名称不能为空")
-    try:
-        orders = int(p.get("orders"))
-    except (ValueError, TypeError):
-        raise ValueError("单量要求须为整数")
-    if orders < 0:
-        raise ValueError("单量要求不能为负数")
-    # 有效在线时长要求：考核目标值，须为非负数
-    try:
-        req = float(p.get("effective_online_req_h"))
-    except (ValueError, TypeError):
-        raise ValueError("有效在线时长要求须为数字")
-    if req < 0:
-        raise ValueError("有效在线时长要求不能为负数")
-    # 时段权重：百分比（0-100）
-    try:
-        weight = float(p.get("weight") if p.get("weight") is not None else 100)
-    except (ValueError, TypeError):
-        raise ValueError("时段权重须为数字")
-    if weight < 0 or weight > 100:
-        raise ValueError("时段权重须在 0-100 之间（百分比）")
-    return {"start": start, "end": end, "name": name, "orders": orders,
-            "weight": round(weight, 2),
-            "period_duration_h": _duration_h(start, end),
-            "effective_online_req_h": round(req, 2)}
-
-
-def save(periods, month=None):
-    """校验 + 落盘（按月单文件）。历史月份（< 当前月）拒绝写入。"""
-    month = month or current_month()
-    if month < current_month():
-        raise ValueError("历史月份（%s）不可编辑" % month)
-    if not isinstance(periods, list):
-        raise ValueError("periods 须为数组")
-    # 不在此处强制按 start 重排：顺序以调用方传入为准（前端支持手动拖拽排序），
-    # 保留用户调整后的行序。下游 rider_period_detail 按 name/time 字典匹配且各自排序，
-    # 故数组顺序不影响考核计算正确性。
-    normed = [_norm_period(x, i) for i, x in enumerate(periods)]
-    with _LOCK:
-        data = {
-            "schema_version": 3,
-            "month": month,
-            "updated_at": _now_iso(),
-            "periods": normed,
-        }
-        _write(month, data)
-    return data
-
-
-def list_months():
-    """已落盘配置的月份列表（降序）+ 当前月（即便无文件也列出）。"""
-    files = glob.glob(os.path.join(_HERE, _PREFIX + "????-??" + _SUFFIX))
-    months = []
-    for f in files:
-        bn = os.path.basename(f)
-        m = bn[len(_PREFIX):-len(_SUFFIX)]
-        if re.match(r"^\d{4}-\d{2}$", m):
-            months.append(m)
-    cur = current_month()
-    if cur not in months:
-        months.append(cur)
-    months = sorted(set(months), reverse=True)
-    return {"months": months, "current": cur}
 
 
 if __name__ == "__main__":

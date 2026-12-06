@@ -14,14 +14,14 @@
       "from": "services/compute/analytics/domains/assessment/assessment_overview.py",
       "import": "analytics.domains.standard",
       "reason": "考核大屏复用标准达成的 achievement / rider_dimension / station_report 计算大屏卡片。",
-      "repay": "大屏应只消费各看板已算好的结果（apps/api/runtime/results/），而不是直接调它们的计算函数；或把大屏做成自己的域、从结果层取数。"
+      "repay": "大屏应做成自己的域、显式调用各看板公开计算函数并声明口径；或由 Nest 统一提供结果 API（不再依赖 runtime/results 文件）。"
     },
     {
       "rule": "R4",
       "from": "services/compute/analytics/domains/assessment/assessment_overview.py",
       "import": "analytics.domains.attend_period",
       "reason": "考核大屏用 attend_period_source 的进程内数据集出「时段出勤」卡片（只读缓存、不主动取数）。",
-      "repay": "大屏应只消费各看板已落盘的结果（apps/api/runtime/results/），而不是直接读另一个域的数据集；或把大屏做成自己的域、从结果层取数。"
+      "repay": "大屏应做成自己的域、显式声明使用的数据口径；或由 Nest 统一提供结果 API（不再依赖 runtime/results 文件）。"
     }
   ]
 }

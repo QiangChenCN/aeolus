@@ -16,6 +16,8 @@
   · **进程内结果缓存** —— `get_result` / `put_result` / `clear_results` **不迁**：
     它是计算进程内的 memoization（省掉反复 json.load 数 MB 原始 JSON + 全量扫描 + 聚合）。
     迁到 Nest 等于让 Nest 缓存 Python 的内存对象，没有意义。
+  · **失效协同** —— Nest 写 raw / 改配置后递增共享 `cache-generation.json`，本模块命中前
+    自行校验代号；不再依赖 HTTP 推失效（gunicorn 多 worker 下一次请求只能清一个进程）。
 
 ⚠️ **结果层已删除**：原 `analytics/cache/{rider,ach}_*.json` 与配套的 `save()`
   一并移除 —— 迁移时核实全仓**无任何读取方**（Python 无 `CACHE.load(` 调用，前端与 Nest
@@ -155,34 +157,78 @@ def latest_cache_time_all(date=None):
 
 # ===================== 进程内结果缓存 =====================
 # 解决「切站点 / 切维度 / 首屏加载」每次都重新读数 MB 原始 JSON + 重跑聚合的体感卡顿。
-# 生命周期：原始层写入后（由 Nest 落盘并通知）失效对应 team/date 的结果；
-# 等级标准 / 门槛配置变更时由对应接口调用 clear_results() 整体清空（避免旧口径）。
+# 生命周期：Nest 写 raw / 改配置后递增共享 generation，本模块命中前校验；
 # 命中即返回浅拷贝（覆盖 source 字段），不改动缓存中的原对象。
 #
-# ⚠️ 失效依赖 Nest 调 /api/cache/invalidate 回调；该回调偶发未触发时，缓存会一直返回首次
-#   计算的结果（表现即「看板数字几小时不动」）。故这里额外加一层 TTL：即便失效回调没到，
-#   结果最多 60 秒后也会自动重算，保证实时看板数据能跟上原始层刷新。
+# TTL 仍是最终兜底：generation 文件读写异常时，结果最多 60 秒后也会自动重算。
 _RESULT_LOCK = threading.Lock()
 _RESULT_CACHE = {}      # key=(module, team, date, month, source) -> 聚合结果 dict
 _RESULT_TS = {}         # 同上 key -> 写入时间戳（秒），用于 TTL 过期
+_RESULT_GEN = {}        # 同上 key -> (global_gen, team_gen)
 _RESULT_TTL = 60        # 秒；实时看板数据最多 60s 后自动重算
+
+_GEN_FILE = dirs.runtime("cache-generation.json")
+_GEN_LOCK = threading.Lock()
+_GEN_STATE = {"mtime_ns": None, "global": 0, "teams": {}}
+
+
+def _gen_int(v):
+    try:
+        n = int(v)
+        return n if n >= 0 else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _generation():
+    """读取 Nest 写入的共享代号；按 mtime 缓存，跨 worker 也能看到最新值。"""
+    try:
+        mtime_ns = os.stat(_GEN_FILE).st_mtime_ns
+    except OSError:
+        mtime_ns = None
+    with _GEN_LOCK:
+        if _GEN_STATE["mtime_ns"] == mtime_ns:
+            return _GEN_STATE["global"], _GEN_STATE["teams"]
+        data = {"global": 0, "teams": {}}
+        if mtime_ns is not None:
+            try:
+                with open(_GEN_FILE, "r", encoding="utf-8") as f:
+                    raw = json.load(f)
+                if isinstance(raw, dict):
+                    data["global"] = _gen_int(raw.get("global"))
+                    teams = raw.get("teams")
+                    if isinstance(teams, dict):
+                        data["teams"] = {str(k): _gen_int(v) for k, v in teams.items()}
+            except Exception:
+                pass
+        _GEN_STATE.clear()
+        _GEN_STATE.update({"mtime_ns": mtime_ns, **data})
+        return data["global"], data["teams"]
 
 
 def _result_key(module, team_id, date, month, source):
     return (module, str(team_id), str(date), str(month), str(source))
 
 
-def get_result(module, team_id, date, month=None, source="cache"):
-    """命中进程内结果缓存则返回浅拷贝（覆盖 source 字段），未命中 / 过期返回 None。
+def _team_gen(teams, team_id, date):
+    return teams.get("%s:%s" % (team_id, date), 0)
 
-    用于 recompute / build_one：原始层已有落盘时直接复用上次算好的聚合结果，
-    省掉对 orders 原始 JSON 的反复 json.load + 全量扫描 + 聚合。
-    TTL 过期视为未命中（即便 Nest 失效回调未触发也能自动刷新）。
-    """
+
+def get_result(module, team_id, date, month=None, source="cache"):
+    """命中进程内结果缓存则返回浅拷贝；共享 generation 变化 / TTL 过期均视为未命中。"""
     k = _result_key(module, team_id, date, month, source)
+    g_global, g_teams = _generation()
+    expected_gen = (g_global, _team_gen(g_teams, team_id, date))
     with _RESULT_LOCK:
         v = _RESULT_CACHE.get(k)
         ts = _RESULT_TS.get(k)
+        if v is not None and _RESULT_GEN.get(k) != expected_gen:
+            # 代号变了：立刻丢弃旧结果，避免每个 worker 各自缓存一份过期数据。
+            _RESULT_CACHE.pop(k, None)
+            _RESULT_TS.pop(k, None)
+            _RESULT_GEN.pop(k, None)
+            v = None
+            ts = None
     if v is None or ts is None:
         return None
     if (datetime.datetime.now().timestamp() - ts) > _RESULT_TTL:
@@ -193,27 +239,30 @@ def get_result(module, team_id, date, month=None, source="cache"):
 
 
 def put_result(module, team_id, date, month, source, value):
-    """写入进程内结果缓存。value 为已算好的聚合结果 dict。"""
+    """写入进程内结果缓存，并记录当前共享 generation。"""
     k = _result_key(module, team_id, date, month, source)
+    g_global, g_teams = _generation()
+    expected_gen = (g_global, _team_gen(g_teams, team_id, date))
     with _RESULT_LOCK:
         _RESULT_CACHE[k] = value
         _RESULT_TS[k] = datetime.datetime.now().timestamp()
+        _RESULT_GEN[k] = expected_gen
     return value
 
 
 def clear_results():
-    """清空全部进程内结果缓存（等级标准 / 门槛配置变更后调用，避免读到旧口径）。"""
+    """清空全部进程内结果缓存（兼容旧调用；配置变更现由 Nest 递增全局代号）。"""
     with _RESULT_LOCK:
         _RESULT_CACHE.clear()
         _RESULT_TS.clear()
+        _RESULT_GEN.clear()
 
 
 def invalidate_results(team_id, date):
-    """失效该 team/date 下所有模块/口径的结果缓存。
+    """兼容旧调用：直接清掉本进程该 team/date 的结果缓存。
 
-    调用方有两类：
-      · Nest 落盘原始层后回调本进程（见下方 /api/cache/invalidate 端点）；
-      · `compute_api` 的 `/api/cache/invalidate` 端点 —— Nest 直接写文件后回调本进程清缓存。
+    正常链路已不再走 Nest HTTP 回调；Nest 写 raw 后递增共享 generation，
+    `get_result` 自己校验。此函数保留给测试/本地工具直接清理内存。
     """
     tid, d = str(team_id), str(date)
     with _RESULT_LOCK:
@@ -221,3 +270,4 @@ def invalidate_results(team_id, date):
         for k in drop:
             _RESULT_CACHE.pop(k, None)
             _RESULT_TS.pop(k, None)
+            _RESULT_GEN.pop(k, None)

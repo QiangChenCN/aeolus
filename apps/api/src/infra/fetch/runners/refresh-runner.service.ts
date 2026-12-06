@@ -32,7 +32,7 @@ const ORDERS_HOST = new URL(ORDERS_API).hostname;
  * （`compute_service` 的 `/api/compute/{violations,rider-dimension,achievement}`）。
  *
  * 分工：
- *   阶段 0   运单取数 + 分组落盘 + 通知 Python 失效结果缓存 → 全在 Nest（`RefreshAllService`）
+ *   阶段 0   运单取数 + 分组落盘 + 递增共享 generation → 全在 Nest（`RefreshAllService`）
  *   阶段 0.5 违规明细 → 计算步在 Python（其落盘格式与读取方都在 Python）
  *   每站循环 骑手维度 → 站点维度 → 计算步在 Python
  *

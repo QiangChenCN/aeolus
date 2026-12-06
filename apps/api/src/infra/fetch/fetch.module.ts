@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { AuthModule } from '../../modules/auth/auth.module';
 import { ComputeModule } from '../../modules/compute/compute.module';
 import { RefreshRunnerService } from './runners/refresh-runner.service';
@@ -32,6 +32,7 @@ import { CookieStatusService } from './runners/cookie-status.service';
 import { ScheduleFetchService } from './sources/schedule-fetch.service';
 import { ScheduleExportFetchService } from './sources/schedule-export.service';
 import { RawCacheService } from './storage/raw-cache.service';
+import { CacheGenerationService } from './storage/cache-generation.service';
 import { SourceConfigController } from './source-config/source-config.controller';
 import { SourceConfigStoreService } from './source-config/source-config-store.service';
 import { SourceConfigService } from './source-config/source-config.service';
@@ -62,7 +63,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
  *     提供前端用的 `GET /api/teams` / `GET /api/cookies/status`
  */
 @Module({
-  imports: [AuthModule, ComputeModule],
+  imports: [forwardRef(() => AuthModule), ComputeModule],
   controllers: [FetchController, SourceRegistryController, SourceConfigController],
   providers: [
     FetchCoordinatorService,
@@ -91,6 +92,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ScheduleExportFetchService,
     RefreshRunnerService,
     RawCacheService,
+    CacheGenerationService,
     ViolationListFetchService,
     ViolationStoreService,
     RealtimeStoreService,
@@ -127,6 +129,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ScheduleExportFetchService,
     RefreshRunnerService,
     RawCacheService,
+    CacheGenerationService,
     ViolationListFetchService,
     ViolationStoreService,
     RealtimeStoreService,

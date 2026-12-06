@@ -18,8 +18,7 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 **未结清的跨看板依赖**（已登记在 services/compute/scripts/arch-baseline.json，属待还技术债）：
   · analytics.domains.assessment.compound   —— 复合超时口径
   · analytics.domains.assessment.violations —— 提前点送达扣减
-  · analytics.domains.assessment.result_store —— 结果落盘（中性工具，位置放错了，建议提为共享层）
-  这三项意味着「考核改口径会带着本看板变」，与看板独立原则冲突，计划按基线里的方案迁走。
+  这两项意味着「考核改口径会带着本看板变」，与看板独立原则冲突，计划按基线里的方案迁走。
 """
 
 __all__ = ['timeout', 'handler', 'data_source']

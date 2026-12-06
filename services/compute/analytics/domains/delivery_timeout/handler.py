@@ -33,8 +33,6 @@ def get_delivery_timeout(self, qs):
     try:
         date = CACHE.today_ymd()
         row = RTO.build_one(team, date)
-        from analytics.core import result_store as RS
-        RS.save_result("timeout", team, date, row)
         miss = bool(row.get("need_refresh"))
         self._json({
             "ok": True,

@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
 import { dirs } from '../../../config/paths';
+import { CacheGenerationService } from './cache-generation.service';
 
 /**
  * 原始数据落盘的**唯一写入方**（原 Python `dashboard/standard/cache.py::save_raw`）。
@@ -33,17 +33,12 @@ export type RawKind = (typeof RAW_KINDS)[number];
 /**
  * 写原始层时的可选项。
  *
- * `notify`：写成功后是否通知 Python 失效进程内结果缓存，**默认 true（安全默认）**。
+ * `notify`：写成功后是否递增共享 cache generation，**默认 true（安全默认）**。
  *
- * 为什么默认「通知」而不是「不通知」：Python 的 `dashboard.standard.cache._RESULT_CACHE`
- * 是**计算进程内的 memoization**，Nest 直接写盘它完全不知情。漏一次通知，看板就返回一个过期
- * 聚合结果 —— 表现为「刷新显示成功、数字却不变」，且全程无报错（2026-09-23 刚踩过同源事故：
- * 那条 /api/cache/invalidate 链路 milli 级别的疏漏，排查成本极高）。
- * 把「记得调 invalidate」改成「除非显式豁免，否则自动通知」，新增写入入口就不可能漏。
- *
- * 唯一需要豁免的场景已不存在：原先 `POST /api/cache/raw` 由 Python 把 payload 交回 Nest 落盘，
- * 因 Python 同进程已失效过结果缓存，再回调是无谓往返；现原始层写已整体迁到 Nest（刷新编排与
- * 各看板 controller 直接写），不再有 Python → Nest 的写回，故默认即通知、无需豁免。
+ * 为什么默认递增：Python 的 `_RESULT_CACHE` 是计算进程内的 memoization，Nest 直接写盘它
+ * 不会自动感知。漏一次失效，看板就返回过期聚合结果（2026-09-23 排查过同类事故）。
+ * 现在失效不再 HTTP 推给 Python，而是写 `cache-generation.json`；Python 在命中缓存前
+ * 自己校验代号，天然适配 gunicorn 多 worker。
  */
 export interface RawWriteOptions {
   notify?: boolean;
@@ -80,7 +75,7 @@ export class RawCacheService {
   /** 结果层目录（dashboard/standard/cache）——只剩 apps/api/runtime/pace_state.json 等非本服务产物。 */
   readonly cacheDir: string;
 
-  constructor(private readonly config: ConfigService) {
+  constructor(private readonly generation: CacheGenerationService) {
     // 经统一路径契约（config/paths.json），与 services/compute 同口径、物理路径不变。
     this.dataDir = dirs.runtime('raw');
     this.cacheDir = dirs.sharedCache();
@@ -94,9 +89,8 @@ export class RawCacheService {
   /**
    * 写原始层（对应 Python `cache.save_raw`）：非空才写，成功返回 true。
    *
-   * 写成功后**默认**通知 Python 失效该 team/date 的结果缓存（见 `RawWriteOptions.notify`）：
-   * 让「写了一版新数据」与「让计算进程重算」成为同一件事。通知是 fire-and-forget，失败只
-   * 告警、不改变本次落盘结果。
+   * 写成功后**默认**递增该 team/date 的共享 cache generation（见 `RawWriteOptions.notify`）：
+   * 让「写了一版新数据」与「让计算进程重算」成为同一件事。写入失败只告警、不改变落盘结果。
    *
    * 与 Python 版一致的失败语义：抛错由调用方决定怎么处理（Python 原实现是吞掉返回 False，
    * 但 `save_raw` 的调用方都处于已被外层 try 包裹的刷新流程里）。
@@ -156,77 +150,19 @@ export class RawCacheService {
   }
 
   /**
-   * 通知 Python 失效进程内结果缓存。
+   * 数据变化后递增共享 generation；Python 命中结果缓存前会自行校验代号。
    *
-   * 必须做这件事的原因：Python 的结果缓存（`dashboard.standard.cache._RESULT_CACHE`）
-   * 是**计算进程内的 memoization**，Nest 直接写文件它不知情 —— 不通知的话，刷新完看板
-   * 仍返回旧聚合结果，表现为「刷新了但数字没变」。
-   *
-   * 失败只告警、不影响调用方结果（缓存最多是滞后，正确性由下次重算保证）。
-   *
-   * 调用时机：`saveRaw` / `saveViolation` 写成功后默认自动调用（调用方无需再记得）；看板
-   * 配置变更走 `invalidateAll()`。仍保留为公开方法，供「只失效、不落盘」的场景使用。
+   * 调用时机：`saveRaw` / `saveViolation` 写成功后默认自动调用；写 PG 的看板刷新显式调用。
+   * 保留 async 签名是为了不改动现有调用点；实际写入是同步的，失败只告警不影响落盘。
    */
   async invalidateResults(teams: string[], date: string): Promise<void> {
-    const base = this.config.get<string>('PYTHON_COMPUTE_URL');
-    if (!base) {
-      this.logger.warn('PYTHON_COMPUTE_URL 未配置，跳过结果缓存失效通知');
-      return;
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
-    try {
-      const res = await fetch(`${base}/api/cache/invalidate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ teams, date }),
-        signal: ctrl.signal,
-      });
-      if (res.ok) {
-        this.logger.log(`已通知 Python 失效结果缓存（${teams.length} 站 / ${date}）`);
-      } else {
-        this.logger.warn(`结果缓存失效通知失败：HTTP ${res.status}`);
-      }
-    } catch (e) {
-      this.logger.warn(
-        `结果缓存失效通知异常：${(e as Error).message}（不影响本次抓取结果）`,
-      );
-    } finally {
-      clearTimeout(timer);
-    }
+    this.generation.bump(teams, date);
   }
 
   /**
-   * 配置变更后**全量**失效 Python 结果缓存（对应 Python `_CACHE.clear_results()`）。
-   *
-   * 看板配置（考核标准 / 门槛封顶）迁移到 Nest 后，写入方变了，但计算进程内的结果缓存
-   * 仍需失效，否则「改了标准再看板数字不变」。标准达成设置（grade-global）保存时触发
-   * 全量失效（与 Python 原 handler 调用 `clear_results` 的范围一致）。
+   * 配置变化后递增全局 generation：所有看板的口径都可能受影响，必须全量失效。
    */
   async invalidateAll(): Promise<void> {
-    const base = this.config.get<string>('PYTHON_COMPUTE_URL');
-    if (!base) {
-      this.logger.warn('PYTHON_COMPUTE_URL 未配置，跳过全量失效');
-      return;
-    }
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 10000);
-    try {
-      const res = await fetch(`${base}/api/cache/invalidate`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ all: true }),
-        signal: ctrl.signal,
-      });
-      if (res.ok) {
-        this.logger.log('已通知 Python 全量失效结果缓存（配置变更）');
-      } else {
-        this.logger.warn(`全量失效通知失败：HTTP ${res.status}`);
-      }
-    } catch (e) {
-      this.logger.warn(`全量失效通知异常：${(e as Error).message}`);
-    } finally {
-      clearTimeout(timer);
-    }
+    this.generation.bumpAll();
   }
 }

@@ -48,6 +48,3 @@ export function fetchArtifacts(taskId) {
 export function artifactUrl(rel) {
   return '/api/file?path=' + encodeURIComponent(rel);
 }
-export function sheetUrl(rel) {
-  return '/api/sheet?path=' + encodeURIComponent(rel);
-}

@@ -89,7 +89,7 @@ export class RefreshAllService {
     private readonly att: AttendanceFetchService,
   ) {}
 
-  /** 阶段 0：按指定站点导出运单 → 按 teamId 分组 → 逐站落盘 → 通知 Python 失效缓存。 */
+  /** 阶段 0：按指定站点导出运单 → 按 teamId 分组 → 逐站落盘 → 递增共享 generation。 */
   async refreshOrders(
     teams: string[],
     date: string,
@@ -130,9 +130,9 @@ export class RefreshAllService {
     const unknown = grouped.get('_unknown')?.length || 0;
     if (unknown) this.logger.warn(`${unknown} 行缺少 teamId，归入 _unknown 不落盘`);
 
-    // 结果缓存失效不用在这里操心：`this.raw.saveRaw(...)` 写成功后会按站点自动通知 Python
-    // （详见 RawWriteOptions.notify 的注释）。原先这里是整批通知一次，机制下沉后每行都会通知，
-    // 省掉「新增写入点却忘了通知」这个隐蔽坑 —— 那种漏掉的表现是刷新成功但看板数字不变。
+    // 结果缓存失效不用在这里操心：`this.raw.saveRaw(...)` 写成功后会按站点自动递增
+    // 共享 generation（详见 RawWriteOptions.notify 的注释）。原先这里是整批通知一次，
+    // 机制下沉后每行都会写代号，省掉「新增写入点却忘了失效」的隐蔽坑。
     this.logger.log(`阶段 0 完成：全量 ${rows.length} 条，本批站点命中 ${hit} 条`);
     return {
       ok: true,

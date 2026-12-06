@@ -11,6 +11,7 @@ import { RefreshAllService } from './refresh-all.service';
 import { RefreshRunnerService } from './refresh-runner.service';
 import { TeamsFetchService } from '../sources/teams-fetch.service';
 import { PgService } from '../../../modules/pg/pg.service';
+import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service';
 import * as netErr from '../../../common/net-error';
 
 /**
@@ -79,6 +80,7 @@ describe('RefreshRunnerService —— 作用域收敛 / 频控 / 单飞', () => 
         { provide: DataPermService, useValue: { resolveAllowed: jest.fn(() => allowed) } },
         // 失败现场取证会查连接池体检指标：给个空实现，避免用例依赖真实 PG。
         { provide: PgService, useValue: { poolStats: () => null } },
+        { provide: FetchCoordinatorService, useValue: { run: jest.fn() } },
       ],
     }).compile();
 

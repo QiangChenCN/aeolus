@@ -12,7 +12,6 @@ dependencies = [
   # analytics/* 聚合计算的硬依赖。此前靠手动装进 venv、未入版本库，
   # 导致全新部署后计算服务起不来；现由 uv.lock 锁定，uv sync 保证可复现。
   "numpy==2.5.4",
-  "openpyxl==3.1.5",
   # PostgreSQL 同步驱动（Python 计算侧读取端口，与 Nest PgService 同源）。
   # [binary] 自带 libpq，无需系统装 postgresql-client。
   "psycopg[binary]==3.2.13",

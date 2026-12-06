@@ -131,7 +131,7 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
     await this.refreshAll(this.todayYmd());
   }
 
-  /** 违规 + 运单两路取数 → 落盘 → 失效 Python 缓存 → 广播 updated。 */
+  /** 违规 + 运单两路取数 → 落盘 → 递增共享 generation → 广播 updated。 */
   async refreshAll(date: string): Promise<void> {
     if (this.refreshing) return;
     this.refreshing = true;

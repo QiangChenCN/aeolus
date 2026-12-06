@@ -23,9 +23,6 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
     · 本包 → im_contact.source（历史区间需要电联率 / IM 回复率）
   偿还方向：把「确实共享」的部分下沉为共享层，让两个看板各自显式声明用哪套参数，
   而不是共享同一份会变的业务口径。
-
-注：result_store 是中性落盘工具（结果目录已是中性的 apps/api/runtime/results/），已下沉为 analytics/core/result_store.py。
-引用方统一改为 `from analytics.core import result_store`（仅改 import 路径、未动逻辑）。
 """
 
 __all__ = [

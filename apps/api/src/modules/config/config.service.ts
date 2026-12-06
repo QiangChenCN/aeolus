@@ -22,7 +22,7 @@ import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
  *   · 服务质量考核目标 → `<root>/apps/api/runtime/.service_quality_targets.json`
  * 其中 `<root>` = PROJECT_ROOT（默认仓库根，与 Python 的 `_ROOT` 同源）。
  *
- * 接口形状逐条对齐 `compute_service/handlers.py` 的 `_get/_post_*` 处理函数，保证前端零改动。
+ * 接口形状保持与迁移前 `_get/_post_*` 处理函数一致，保证前端零改动；Python 侧不再保留写端点。
  */
 
 // ============================================================================
@@ -671,7 +671,7 @@ export class ConfigService {
   async periodConfigPost(body: any, user: string): Promise<unknown> {
     return this.periodSave(body && body.periods, body && body.month, user);
   }
-  /** 已落盘配置的月份（降序）+ 当前月；与 Python PC.list_months() 同形，但不依赖 8900 在线。 */
+  /** 已落盘配置的月份（降序）+ 当前月；与迁移前 Python 月份列表同形，但不依赖 8900 在线。 */
   periodMonthsGet(): unknown {
     let files: string[] = [];
     try {

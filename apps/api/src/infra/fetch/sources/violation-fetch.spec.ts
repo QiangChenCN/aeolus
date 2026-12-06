@@ -1,3 +1,4 @@
+import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 import { ViolationFetchService } from './violation-fetch.service';
 import { ViolationListFetchService } from './violation-list-fetch.service';
 
@@ -21,6 +22,13 @@ const makePace = () => ({
   coarseSleep: jest.fn().mockResolvedValue(undefined),
 });
 
+/** 用真实 runtime 服务的「未启用配置」回滚语义，避免测试自己重写 URL/body 拼装逻辑。 */
+const makeSourceConfig = () => {
+  const svc = new SourceConfigRuntimeService({ get: jest.fn().mockResolvedValue(null) } as any);
+  jest.spyOn(svc, 'active').mockResolvedValue(null);
+  return svc;
+};
+
 const originalFetch = global.fetch;
 afterEach(() => {
   (global as any).fetch = originalFetch;
@@ -30,7 +38,7 @@ afterEach(() => {
 describe('ViolationFetchService', () => {
   it('会话失效时强制重登并重试一次', async () => {
     const cookies = makeCookies();
-    const svc = new ViolationFetchService(cookies as any);
+    const svc = new ViolationFetchService(cookies as any, makeSourceConfig() as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce(
@@ -52,7 +60,7 @@ describe('ViolationFetchService', () => {
 
   it('显式传入 cookie 时会话失效不重登', async () => {
     const cookies = makeCookies();
-    const svc = new ViolationFetchService(cookies as any);
+    const svc = new ViolationFetchService(cookies as any, makeSourceConfig() as any);
     (global as any).fetch = jest
       .fn()
       .mockResolvedValueOnce(
@@ -70,7 +78,7 @@ describe('ViolationListFetchService', () => {
   it('下推站点/骑手，并按公共字典归一后按违规编号去重', async () => {
     const cookies = makeCookies();
     const pace = makePace();
-    const svc = new ViolationListFetchService(cookies as any, pace as any);
+    const svc = new ViolationListFetchService(cookies as any, pace as any, makeSourceConfig() as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce(result({ total: 2, data: [] }))
@@ -97,7 +105,7 @@ describe('ViolationListFetchService', () => {
   it('命中限流时退避重试而非直接失败', async () => {
     const cookies = makeCookies();
     const pace = makePace();
-    const svc = new ViolationListFetchService(cookies as any, pace as any);
+    const svc = new ViolationListFetchService(cookies as any, pace as any, makeSourceConfig() as any);
     const fetchMock = jest
       .fn()
       .mockRejectedValueOnce(new Error('FREQUENT'))

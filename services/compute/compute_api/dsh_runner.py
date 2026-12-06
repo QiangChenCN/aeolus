@@ -1,16 +1,22 @@
 r"""
 DSH（DeepSeek Harness）Python SDK 的薄封装：只负责「跑一次 agent 任务」。
 
-设计约束（与 compute 服务分工一致）：
-- 本模块只做计算，不做鉴权；调用方 NestJS 已完成 RBAC / 数据权限裁决。
+这是独立于看板大数据计算的 AI 执行能力；仅为复用 Nest 已托管的 DSH venv/runtime 而暂驻
+compute 进程。对外 API / 鉴权 / 配置 / 状态探测均归 NestJS，本模块不参与。
+
+设计约束：
+- 本模块只做执行，不做鉴权；调用方 NestJS 已完成 RBAC / 数据权限裁决。
 - SDK 依赖 deepseek-harness-sdk 是**可选依赖**：未安装时本模块仍可导入，端点返回明确错误，
   不会拖垮 compute 服务启动（见 `_load_sdk()`）。
 - 每次调用使用独立的 Harness home（位于 apps/api/runtime/dsh-home/<session>）与一次性 workspace，
   通过 profile patch 关闭 shell / session-log 外传，仅保留只读问答能力。
 - 并发限制为 1：2 核 4G 机器上 DSH 子进程峰值 300–500MB，并发跑会 OOM。
+  进程内锁之外再加跨进程文件锁，覆盖生产 gunicorn 多 worker。
 """
 from __future__ import annotations
 
+import contextlib
+import errno
 import os
 import re
 import shutil
@@ -19,17 +25,52 @@ import uuid
 from pathlib import Path
 from typing import Any, Optional
 
+try:
+    import fcntl  # type: ignore
+except ImportError:  # Windows 开发机无 fcntl：退化为进程内锁（与旧行为一致）
+    fcntl = None  # type: ignore
+
 # 与仓库根定位保持一致（main.py 已把 ROOT 注入 sys.path，这里独立计算以便单测）。
 # 本文件位于 <repo>/services/compute/compute_api/，向上 4 层才是仓库根。
 _ROOT = Path(__file__).resolve().parent.parent.parent.parent
 _HOME_ROOT = _ROOT / 'apps' / 'api' / 'runtime' / 'dsh-home'
 _WORKSPACE_ROOT = _ROOT / 'apps' / 'api' / 'runtime' / 'dsh-workspace'
+_LOCK_PATH = _ROOT / 'apps' / 'api' / 'runtime' / '.ai-run.lock'
 
 # 只允许安全的 session id：用作目录名，杜绝路径穿越。
 _SAFE_ID = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
 
-# 全局单飞锁：同一 compute 进程内一次只跑一个 DSH agent。
+# 进程内锁先挡住同一 worker 的并发；文件锁再覆盖生产 gunicorn 多 worker。
 _LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _single_flight():
+    """跨进程单飞：抢不到立即失败，语义与旧的 threading.Lock 一致。"""
+    if not _LOCK.acquire(blocking=False):
+        raise RuntimeError('AI 助手正忙：同一时间只支持一个任务（服务器资源限制）')
+    fd = None
+    try:
+        if fcntl is not None:
+            _LOCK_PATH.parent.mkdir(parents=True, exist_ok=True)
+            fd = os.open(str(_LOCK_PATH), os.O_CREAT | os.O_RDWR, 0o600)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError as e:
+                if e.errno in (errno.EACCES, errno.EAGAIN):
+                    raise RuntimeError('AI 助手正忙：同一时间只支持一个任务（服务器资源限制）') from e
+                raise
+        yield
+    finally:
+        try:
+            if fd is not None:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_UN)
+                finally:
+                    os.close(fd)
+        finally:
+            _LOCK.release()
+
 
 # SDK 懒加载：避免未安装依赖时影响服务启动。
 _SDK: Any = None
@@ -123,9 +164,7 @@ def run_agent(
     patch = home / 'aeolus-safety.patch.yml'
     patch.write_text(_SAFETY_PATCH, encoding='utf-8')
 
-    if not _LOCK.acquire(blocking=False):
-        raise RuntimeError('AI 助手正忙：同一时间只支持一个任务（服务器资源限制）')
-    try:
+    with _single_flight():
         kwargs: dict[str, Any] = {
             'dsh_home': str(home),
             'cwd': str(workspace),
@@ -156,5 +195,3 @@ def run_agent(
             'final_response': final,
             'finish_reason': finish,
         }
-    finally:
-        _LOCK.release()

@@ -76,11 +76,11 @@ export class AssessmentController {
     }
     try {
       const r = await this.violationSvc.fetchAndLand(teams, date);
-      // 取数落盘后必须通知 Python 失效考核看板的结果缓存，否则 Python 一直返回
-      // 进程内旧缓存（build_one 命中即返回），表现就是「刷新了但数字没变」。
+      // 取数落盘后必须递增共享 generation，否则 Python 一直命中进程内旧缓存，
+      // 表现就是「刷新了但数字没变」。
       if (r.ok) {
         // 违规明细是全站合并的全局单文件（fetchAndLand 忽略 teams 参数全站拉取），
-        // 取数成功后必须失效当天全部站点的考核看板结果缓存，与运单取数保持一致。
+        // 取数成功后递增当天全部站点的 generation，与运单取数保持一致。
         await this.cacheSvc.invalidate(date);
         this.events.emitUpdated(date);
       }
@@ -100,7 +100,7 @@ export class AssessmentController {
    * 拉取考核看板运单明细（兼容旧调用）：抓 date 当日（实时，截至当前）全站运单 →
    * UPSERT 到 PG `delivery_realtime`。看板主流程请走 /refresh 统一端点。
    * 入参：date（YYYY-MM-DD，缺省今天）。返回 {ok, msg}。
-   * 运单是全站单文件，取数成功后必须失效当天**全部站点**的考核看板结果缓存
+   * 运单是全站单文件，取数成功后必须递增当天**全部站点**的共享 generation
    * （否则 Python 仍返回旧聚合结果，表现就是「刷新了但推配送/完成/T8 没变」）。
    */
   @RequirePerm('view')
@@ -201,7 +201,7 @@ export class AssessmentController {
         .catch((e: unknown) => ({ ok: false, error: (e as Error).message }));
       results.push({ date: ds, delivery, violation });
       if (delivery.ok || violation.ok) {
-        // 回补落库后失效该日期的看板结果缓存，保证回读即新数据。
+        // 回补落库后递增该日期的 generation，保证回读即新数据。
         await this.cacheSvc.invalidate(ds);
       }
     }

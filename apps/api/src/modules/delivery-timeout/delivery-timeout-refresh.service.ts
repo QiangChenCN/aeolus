@@ -103,8 +103,7 @@ export class DeliveryTimeoutRefreshService {
       };
     }
 
-    // 通知 Python 失效本看板的结果缓存（原来由 RawCacheService.saveRaw 内部代劳；
-    // 改为写库后显式调用，语义一致：写完即让计算进程下次重算）。
+    // 递增本看板 team/date 的共享 generation（写库后显式调用，Python 下次命中缓存时会校验）。
     await this.raw.invalidateResults([...counter.keys()], d);
     this.logger.log(`配送超时刷新完成：全量 ${rows.length} 条，入库 ${saved} 条，覆盖 ${counter.size} 个站点`);
     return {

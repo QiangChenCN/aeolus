@@ -5,7 +5,7 @@ import { AuthService } from './auth.service';
 import { AuthStoreService } from './auth-store.service';
 import { DataPermService, DEFAULT_SCOPE } from './data-perm.service';
 import { PERM_CATALOG, ALL_PERMS } from './permissions';
-import { ComputeService } from '../compute/compute.service';
+import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service';
 import { extractToken } from '../../common/token.util';
 
 /**
@@ -18,7 +18,7 @@ export class AdminController {
   constructor(
     private readonly auth: AuthService,
     private readonly dataPerm: DataPermService,
-    private readonly compute: ComputeService,
+    private readonly teams: TeamsFetchService,
     private readonly store: AuthStoreService,
   ) {}
 
@@ -157,28 +157,17 @@ export class AdminController {
 
   // ---------------- 数据权限 ----------------
   /** 站点全集（含名称）+ 取数来源。
-   *  名称只有 Python 侧有（风神站点接口，带缓存）；Nest 本地只有 id。
-   *  经 ComputePort 复用 /api/teams 的同一份结果；计算服务不可用则降级 none，
+   *  直接复用 Nest 的 TeamsFetchService（全量、不做数据权限过滤），因为数据权限管理页
+   *  必须能看到并配置所有站点；这也与前端 /api/teams 共用同一份 5 分钟缓存。
+   *  取数失败时 fetchAll 会回落到 apps/api/runtime/teams.json；再失败才降级 none，
    *  绝不让管理页因为拿不到站点名就整个打不开。 */
   private async fetchTeams(): Promise<{ list: { id: string; name: string }[]; source: string }> {
     try {
-      const r = await this.compute.proxy({
-        endpoint: '/api/teams',
-        method: 'GET',
-        headers: { 'x-scope': '*', 'x-user': '' },
-      });
-      const d = (r.data || {}) as Record<string, unknown>;
-      const raw = Array.isArray(d['teams']) ? (d['teams'] as unknown[]) : [];
-      const list = raw
-        .map((t) => {
-          const o = (t || {}) as Record<string, unknown>;
-          return { id: String(o['id'] ?? ''), name: String(o['name'] ?? o['id'] ?? '') };
-        })
+      const payload = await this.teams.fetchAll();
+      const list = (payload.teams || [])
+        .map((t) => ({ id: String(t?.id ?? ''), name: String(t?.name ?? t?.id ?? '') }))
         .filter((t) => t.id);
-      const src = typeof d['source'] === 'string'
-        ? String(d['source'])
-        : (list.length ? 'cache' : 'none');
-      return { list, source: src };
+      return { list, source: list.length ? String(payload.source || 'xtop') : 'none' };
     } catch {
       return { list: [], source: 'none' };
     }

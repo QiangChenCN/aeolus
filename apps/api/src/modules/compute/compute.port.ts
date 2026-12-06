@@ -4,7 +4,7 @@
  *
  * - run(): 受控计算（经 ComputeService 编排）
  * - proxy(): 透传 Python 生态独占端点（dashboard.standard.* / aeolus_sdk / group_picker /
- *   openpyxl 等），NestJS 侧只做转发 + 鉴权闸门 + 数据权限裁剪，不进进程内。
+ *   analytics 聚合端点等），NestJS 侧只做转发 + 鉴权闸门 + 数据权限裁剪，不进进程内。
  */
 export interface ComputeTaskInput {
   kind: string;

@@ -12,6 +12,7 @@
     "baseUrl": "./",
     "rootDir": "./",
     "incremental": true,
+    "isolatedModules": true,
     "types": ["node"],
     "skipLibCheck": true,
     "strictNullChecks": true,

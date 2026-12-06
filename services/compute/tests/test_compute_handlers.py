@@ -29,28 +29,24 @@ def test_route_tables_complete():
         assert fn is not None, "路由 %s 的 handler 为 None" % name
         assert callable(fn), "路由 %s 的 handler 不可调用" % name
     assert len(handlers.GET_ROUTES) > 0, "GET 路由表为空"
-    assert len(handlers.POST_ROUTES) > 0, "POST 路由表为空"
+    # 写端点已全部归 Nest；计算服务不再暴露任何 POST 写路由。
+    assert len(handlers.POST_ROUTES) == 0, "POST 路由表不应有写端点"
 
 
 def test_key_routes_present():
     """关键路由必须存在 —— 缺失会直接表现为对应端点 404。
 
     注意这里断言的是 **计算侧仍然负责** 的命名空间。
-    鉴权 / 账号 / 角色 / 策略 / 数据权限 / cron / 任务运行 / 日志下载 / 产物预览
-    等已由 NestJS 原生实现；teams / sheet / cookies/status / groups 由
-    compute_api 自带端点实现 —— 它们**不在**派发表里才是正确的。
+    鉴权 / 账号 / 角色 / 策略 / 数据权限 / cron / 任务运行 / 日志下载 / 产物预览 /
+    配置读写 / teams / cookies/status 等已由 NestJS 原生实现 —— 它们**不在**派发表里
+    才是正确的。
     """
     # 注意：refresh-all / refresh-all-status 已于 2026-09-23 迁为 Nest 原生端点，
     # 故不在此列（见下方 NEST_NATIVE）。
     for p in ("/api/standard/station-report",
               "/api/standard/achievement", "/api/standard/riders",
-              "/api/assessment/station",
-              "/api/attend-period/months", "/api/overview/standard"):
+              "/api/assessment/station", "/api/overview/standard"):
         assert p in handlers.GET_ROUTES, "缺少关键 GET 路由 %s" % p
-    # /api/standard/teams-config 已随「参与考核站点」字段一并移除（改为
-    # 标准达成设置里【按月份 × 站点】有配置即考核，由 Nest grade-global 端点负责）。
-    for p in ("/api/attend-period/config",):
-        assert p in handlers.POST_ROUTES, "缺少关键 POST 路由 %s" % p
 
 
 # 已迁移到 NestJS 的端点（抽样）：计算侧不应再持有，否则又变成双份实现
@@ -58,8 +54,12 @@ NEST_NATIVE = (
     "/api/state", "/api/history", "/api/log", "/api/download", "/api/file",
     "/api/files", "/api/events", "/api/cron", "/api/cron/runs",
     "/api/admin/users", "/api/admin/roles", "/api/policy", "/api/data-perms",
-    "/api/run", "/api/stop", "/api/cancel", "/api/teams", "/api/sheet",
+    "/api/run", "/api/stop", "/api/cancel", "/api/teams",
     "/api/cookies/status",
+    # 配置读写（Nest ConfigService 原生，Python 计算侧只读同一份文件）
+    "/api/attend-period/config", "/api/attend-period/months",
+    "/api/standard/grade-global", "/api/service-quality/targets",
+    "/api/service-quality/weather", "/api/im-contact/teams",
     # 全量刷新（编排归 Nest：refresh.controller.ts + refresh-runner.service.ts）
     "/api/standard/refresh-all", "/api/standard/refresh-all-status",
 )
@@ -118,7 +118,7 @@ def test_no_workbench_side_effects():
 
 def test_helpers_used_by_compute_api_exist():
     """compute_api 直接复用的纯函数必须在同模块内可调用。"""
-    for fn in ("_fetch_all_teams", "_safe_resolve", "sheet_to_json"):
+    for fn in ("_fetch_all_teams",):
         assert callable(getattr(handlers, fn, None)), \
             "缺少被 compute_api 复用的函数 %s" % fn
 
@@ -173,35 +173,33 @@ def test_assessment_station_batch_and_single():
       · team=单站 （向后兼容） → rows 行数 == 1；
       · team/teams 都缺 → 400；
       · x-scope 受限：不可见站点静默丢弃，全不可见 → 403 DATA_SCOPE_DENIED。
-    用 patch 隔离 RS.save_result 的落盘副作用（避免测试污染 apps/api/runtime）。
     """
-    with patch("analytics.core.result_store.save_result", lambda *a, **k: None):
-        # 1) 批量
-        code, obj = _call_station({"teams": ["101,102"]})
-        assert code == 200 and obj["ok"] is True
-        assert obj["teams"] == ["101", "102"]
-        assert isinstance(obj["rows"], list) and len(obj["rows"]) == len(obj["teams"])
-        assert obj["data_status"] in ("ok", "partial", "no_data")
+    # 1) 批量
+    code, obj = _call_station({"teams": ["101,102"]})
+    assert code == 200 and obj["ok"] is True
+    assert obj["teams"] == ["101", "102"]
+    assert isinstance(obj["rows"], list) and len(obj["rows"]) == len(obj["teams"])
+    assert obj["data_status"] in ("ok", "partial", "no_data")
 
-        # 2) 单站 team（向后兼容）
-        code, obj = _call_station({"team": ["101"]})
-        assert code == 200 and obj["ok"] is True
-        assert obj["teams"] == ["101"]
-        assert len(obj["rows"]) == len(obj["teams"])
+    # 2) 单站 team（向后兼容）
+    code, obj = _call_station({"team": ["101"]})
+    assert code == 200 and obj["ok"] is True
+    assert obj["teams"] == ["101"]
+    assert len(obj["rows"]) == len(obj["teams"])
 
-        # 3) team/teams 都缺 → 400
-        code, obj = _call_station({})
-        assert code == 400 and obj["ok"] is False
+    # 3) team/teams 都缺 → 400
+    code, obj = _call_station({})
+    assert code == 400 and obj["ok"] is False
 
-        # 4) x-scope 受限：可见 101，请求 101,999 → 仅 101 出现在结果
-        code, obj = _call_station({"teams": ["101,999"]}, scope=["101"])
-        assert code == 200 and obj["ok"] is True
-        assert obj["teams"] == ["101"]
-        assert len(obj["rows"]) == len(obj["teams"])
+    # 4) x-scope 受限：可见 101，请求 101,999 → 仅 101 出现在结果
+    code, obj = _call_station({"teams": ["101,999"]}, scope=["101"])
+    assert code == 200 and obj["ok"] is True
+    assert obj["teams"] == ["101"]
+    assert len(obj["rows"]) == len(obj["teams"])
 
-        # 5) x-scope 受限且全不可见 → 403
-        code, obj = _call_station({"teams": ["999"]}, scope=["101"])
-        assert code == 403 and obj.get("code") == "DATA_SCOPE_DENIED"
+    # 5) x-scope 受限且全不可见 → 403
+    code, obj = _call_station({"teams": ["999"]}, scope=["101"])
+    assert code == 403 and obj.get("code") == "DATA_SCOPE_DENIED"
 
 
 def test_assessment_station_top_status_no_data():
@@ -213,8 +211,7 @@ def test_assessment_station_top_status_no_data():
       · rows 仍回出（每行含 team_id 与 data_status），供前端逐行判定；
       · 这是 P0-2 把「0 单」与「没落盘」区分开的关键不变量。
     """
-    with patch("analytics.core.result_store.save_result", lambda *a, **k: None), \
-         patch("analytics.domains.assessment.delivery_source.load_delivery_orders",
+    with patch("analytics.domains.assessment.delivery_source.load_delivery_orders",
                lambda *a, **k: None):
         # 清掉进程内结果缓存，避免命中测试 #1 已缓存的 101/102 旧结果而绕过 load 桩。
         from analytics.core import cache as _CACHE

@@ -6,7 +6,7 @@ Aeolus 独立计算服务（§6「Python 生态独占端点」的 FastAPI 落地
   数据权限范围通过请求头 `x-scope` 下发，本服务只负责「用 Python 算」。
 - 复用项目既有 Python 模块（sources.*（转发层）/ analytics.* + common.nest_client）。
 - 计算 handler 库是同包的 `handlers.py`（原根目录 `server.py` 的计算子集：
-  命名空间 handler + Cookie 探针 / 站点缓存 / 路径守卫 / 表格解析 / 频控）。
+  命名空间 handler + 站点缓存 / 频控）。
   历史：曾 `import server as _monolith` 桥接根目录单体；该单体已删除，
   其计算子集已按依赖闭包精确迁入本包，故本服务已彻底脱离 server.py。
 - 端点路径与 Nest 代理转发的 `req.url` 严格对齐（含 /api 前缀），响应体形状与 server.py
@@ -90,25 +90,6 @@ def health():
 # 不属于大数据计算，按分工原则归 Nest。本服务不再提供这两个端点。
 
 
-@app.get("/api/sheet")
-def sheet(path: str = ""):
-    """把 xlsx/xls 解析成 {sheets:[{name, headers, rows}]}（与 server.py 同语义）。"""
-    if not path:
-        return {"ok": False, "error": "缺少 path"}
-    target = _h._safe_resolve(path)
-    if target is None:
-        return {"ok": False, "error": "非法路径或受限文件"}
-    if not os.path.isfile(target):
-        return {"ok": False, "error": "文件不存在"}
-    try:
-        data, err = _h.sheet_to_json(target)
-    except Exception as e:  # noqa: BLE001
-        return {"ok": False, "error": "解析失败：%s" % e}
-    if err:
-        return {"ok": False, "error": err}
-    return {"ok": True, "file": os.path.basename(target), **data}
-
-
 # /api/groups 已由 NestJS 的 GroupsModule 原生实现（不再经本服务，也不依赖 group_picker）。
 # 本服务只保留「只算、不鉴权」的计算端点。
 
@@ -124,6 +105,8 @@ def sheet(path: str = ""):
 #   2) _GatewayHandler._visible_ids()                          —— 用 x-scope 给出「本次可见站点
 #      id 集合」，供直接需要集合的处理器使用。
 # Nest 是唯一鉴权网关，它已按 RBAC + 数据权限算好 x-scope 下发。
+# x-scope 缺失 / 非法 / 空数组一律 403 DATA_SCOPE_DENIED（fail-closed），不再退回 '*'：
+# 正常情况下只有 Nest 会调这些通配端点，它总会带合法 header；裸调必须显式声明范围。
 #
 # 原先这里用猴子补丁把 core.dataperm.allowed_team_ids 在 role=="gateway" 时重定向到 x-scope
 # （经线程局部 _SCOPE 传递）。那条兜底路径连同 core/dataperm.py 已删除：本进程不再读
@@ -140,7 +123,9 @@ class _GatewayHandler:
     """
 
     def __init__(self, scope, user):
-        self._scope = "*" if scope in ("*", None) else scope
+        # None 表示「无可见站点」，绝不再等价为 '*'；正常请求由上层 fail-closed 拦住，
+        # 这里保留防御：直接 new 出来时也必须显式传 '*' 或合法站点列表。
+        self._scope = "*" if scope == "*" else set(str(i) for i in (scope or []))
         self._user = user
         # 身份仅用于归属/日志（如 targets 的 updated_by、selection 的按用户存储）；
         # 权限一律由 x-scope 裁决，不依赖 role（role 恒为 gateway，不代表任何权限含义）。
@@ -182,29 +167,41 @@ class _GatewayHandler:
 
 
 def _parse_scope(header_val):
-    if not header_val or header_val in ("*", ""):
+    """解析 Nest 下发的 x-scope；缺失/非法/空数组返回 None（拒绝），不再 fail-open。
+
+    合法值：
+      · '*'                    —— 不受限（admin / 系统）；
+      · JSON 字符串数组        —— 允许的 team id 集合，元素统一归一化成字符串。
+    """
+    raw = (header_val or "").strip()
+    if raw == "*":
         return "*"
+    if not raw:
+        return None
     try:
-        v = json.loads(header_val)
-        return v if isinstance(v, list) else "*"
+        v = json.loads(raw)
     except Exception:
-        return "*"
+        return None
+    if not isinstance(v, list) or not v:
+        return None
+    ids = []
+    for item in v:
+        if isinstance(item, bool) or not isinstance(item, (str, int, float)):
+            return None
+        s = str(item).strip()
+        if not s:
+            return None
+        ids.append(s)
+    return ids or None
 
 
 @app.post("/api/cache/invalidate")
 async def cache_invalidate(req: Request):
-    """NestJS 写原始层后回调：失效本进程的**结果缓存**。
+    """兼容旧调用：直接清本进程结果缓存；正常链路已改用共享 generation。
 
-    背景：取数已迁到 NestJS，它会直接写 apps/api/runtime/raw/{kind}_{team}_{date}.json；
-    而 Python 的进程内结果缓存（cache._RESULT_CACHE）只在**自己**调 save_raw 时才失效。
-    不通知的话，Nest 刷新完 Python 仍返回旧聚合结果 —— 表现为「刷新了但看板数字没变」，
-    且全程不报错（2026-09-23 排查过：同类缓存未失效的问题定位成本极高）。
-
-    这条端点不能被删除，它是「Nest 写盘」与「Python 重算」之间唯一的显式接缝。
-    Nest 侧已把调用下沉为**写入后的默认行为**（RawCacheService.saveRaw 的 notify 默认
-    true），唯一豁免是 /api/cache/raw —— 那份 payload 由 Python 自己发出、已同进程失效。
-
-    本端点保持「Python 只算、不鉴权」（仅环回调用，服务只监听 127.0.0.1）。
+    Nest 写 raw / 改配置后递增 apps/api/runtime/cache-generation.json；Python 在
+    `get_result` 命中前校验代号，天然适配 gunicorn 多 worker。此端点保留给旧工具
+    和手工排查，Nest 自身不再调用。
     """
     try:
         data = await req.json()
@@ -252,13 +249,14 @@ async def _json_body(req):
 
 
 # ---------------------------------------------------------------------------
-# AI 助手：DeepSeek Harness SDK 执行端点（NestJS 前置鉴权后调用；本服务只算不鉴权）
+# AI 助手（独立 AI 能力，不属看板大数据计算）：DeepSeek Harness SDK 执行端点。
+# NestJS 负责对外 API / 鉴权 / 配置 / 状态探测；这里仅保留执行层（暂驻 compute 进程以复用 DSH venv）。
 # ---------------------------------------------------------------------------
 
 
 @app.get("/api/ai/status")
 def ai_status():
-    """返回 DSH SDK 是否可用（供 NestJS 配置页显示真实状态）。"""
+    """兼容旧调用：Nest 已改为本地探测；保留端点避免影响直接访问 8900 的工具。"""
     try:
         import dsh_runner as _dsh
         return _dsh.status()
@@ -391,6 +389,12 @@ async def _namespace_catch_all(request: Request):
 
     raw_path = request.url.path  # 如 /api/standard/station-report
     scope = _parse_scope(request.headers.get("x-scope"))
+    if scope is None:
+        # fail-closed：裸调 / header 拼错 / 空权限集合都不允许进入任何计算 handler。
+        return JSONResponse(
+            {"ok": False, "error": "缺失或非法 x-scope", "code": "DATA_SCOPE_DENIED"},
+            status_code=403,
+        )
     user = request.headers.get("x-user") or ""
 
     if request.method == "POST":

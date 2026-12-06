@@ -14,13 +14,13 @@ import { extractToken } from '../../common/token.util';
 
 /**
  * Python 生态独占端点转发（见 server.py→NestJS 映射文档 §6）。
- * 这些端点逻辑在 Python 侧（dashboard.standard.* / aeolus_sdk / group_picker / openpyxl），
+ * 这些端点逻辑在 Python 侧（dashboard.standard.* / aeolus_sdk / group_picker），
  * 按 ADR 经 ComputePort 委托；NestJS 在委托前先算数据权限范围（team 维度），
  * 经请求头 x-scope 下发 ——「数据权限在 NestJS 侧执行，再委托 Python 计算」。
  *
- * 路由表与迁移前的 server.py 对齐：standard/* attend-period/* overview/* assessment/* sheet。
- * （groups / teams / cookies-status 已原生化，见各自模块；auth/* / account/change-pw / admin/* /
- *   policy / data-perms 由 Nest 内置控制器处理。）
+ * 路由表与迁移前的 server.py 对齐：standard/* attend-period/* overview/* assessment/*。
+ * （sheet 已因无调用方下线；groups / teams / cookies-status 已原生化，见各自模块；
+ *   auth/* / account/change-pw / admin/* / policy / data-perms 由 Nest 内置控制器处理。）
  * 注：原 std/* ov/* ap/* 是死配置（前端与 server 均未使用这些前缀），已移除。
  *
  * 重要（Express5 / path-to-regexp v8 坑）：
@@ -223,9 +223,4 @@ export class ProxyController {
   //   · /api/teams           → TeamsModule（取数在 FetchModule.TeamsFetchService + 数据权限过滤）
   //   · /api/cookies/status  → StatusModule（探针在 FetchModule.CookieStatusService）
   // 同路径重复注册时 Express 只会保留先注册的那个，另一个静默失效 —— 排查成本极高。
-  @RequirePerm('file:read')
-  @Get('sheet')
-  getSheet(@Req() req: Request) {
-    return this.unwrap(this.proxyReq(req, 'GET'));
-  }
 }

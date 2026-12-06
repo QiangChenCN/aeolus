@@ -1,3 +1,4 @@
+import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 import { KnightDetailQueryService } from './knight-detail-query.service';
 
 function jsonResponse(body: any, status = 200): any {
@@ -30,6 +31,13 @@ const makePace = () => ({
   persistFloor: jest.fn(),
 });
 
+/** 用真实 runtime 服务的「未启用配置」回滚语义，保留 query-string 拼装行为。 */
+const makeSourceConfig = () => {
+  const svc = new SourceConfigRuntimeService({ get: jest.fn().mockResolvedValue(null) } as any);
+  jest.spyOn(svc, 'active').mockResolvedValue(null);
+  return svc;
+};
+
 const originalFetch = global.fetch;
 afterEach(() => {
   (global as any).fetch = originalFetch;
@@ -40,7 +48,7 @@ describe('KnightDetailQueryService', () => {
   it('单页查询下推姓名/站点/在职状态，并返回上游原生行与公共字典列定义', async () => {
     const cookies = makeCookies();
     const pace = makePace();
-    const svc = new KnightDetailQueryService(cookies as any, pace as any);
+    const svc = new KnightDetailQueryService(cookies as any, pace as any, makeSourceConfig() as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValue(jsonResponse(page([{ knightId: 1, staffName: '张三' }], 7)));
@@ -69,7 +77,7 @@ describe('KnightDetailQueryService', () => {
   it('会话失效（403 + 请重新登录）时强制重登并重试', async () => {
     const cookies = makeCookies();
     const pace = makePace();
-    const svc = new KnightDetailQueryService(cookies as any, pace as any);
+    const svc = new KnightDetailQueryService(cookies as any, pace as any, makeSourceConfig() as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce(
@@ -89,7 +97,7 @@ describe('KnightDetailQueryService', () => {
   it('全量查询自动翻页，按 knightId 去重', async () => {
     const cookies = makeCookies();
     const pace = makePace();
-    const svc = new KnightDetailQueryService(cookies as any, pace as any);
+    const svc = new KnightDetailQueryService(cookies as any, pace as any, makeSourceConfig() as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce(
@@ -111,7 +119,7 @@ describe('KnightDetailQueryService', () => {
   });
 
   it('非法数值过滤参数直接报错，不静默丢弃', async () => {
-    const svc = new KnightDetailQueryService(makeCookies() as any, makePace() as any);
+    const svc = new KnightDetailQueryService(makeCookies() as any, makePace() as any, makeSourceConfig() as any);
     await expect(svc.queryKnights({ departmentId: 'abc' })).rejects.toThrow(/department_id/);
   });
 });

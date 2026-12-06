@@ -7,7 +7,7 @@ NestJS（`apps/api/`），HTTP 外壳（8917）也已移除；本文件只保留
 
 保留内容（由 AST 传递闭包精确确定，非手工增删）：
   · 命名空间 handler：standard / attend-period / overview / assessment
-  · 其依赖：速率限制、站点缓存、Cookie 探针、路径守卫、表格解析
+  · 其依赖：速率限制、站点缓存、Cookie 探针
 
 已剔除（迁 NestJS 或废弃，约 900 行）：
   RunManager（任务队列）、产物列举、静态托管、鉴权令牌、诊断规则、
@@ -17,7 +17,6 @@ NestJS（`apps/api/`），HTTP 外壳（8917）也已移除；本文件只保留
 替身，只实现 `_json` / `_enforce_team_scope` / `_scoped_universe` / `_visible_ids` /
 `session` / `client_address`。数据权限一律由 Nest 下发的 `x-scope` 裁决。
 """
-import fnmatch
 import hashlib
 import json
 import logging
@@ -43,17 +42,6 @@ for _d in [ROOT, os.path.join(PY_HOME, "workbench"), os.path.join(PY_HOME, "comm
 from common import nest_client
 
 log = logging.getLogger("workbench")
-
-# 表格解析（开源库，可选）：xlsx 用 openpyxl、老 xls 用 xlrd。
-# 没装不影响其它接口，仅 /api/sheet 会返回 ok:false。
-try:
-    import openpyxl
-except Exception:
-    openpyxl = None
-try:
-    import xlrd
-except Exception:
-    xlrd = None
 
 # 频控的兜底指纹：原先由全局 API_TOKEN 派生，但鉴权已整体收敛到 NestJS，
 # 本进程不再持有令牌 —— 也就不该再读写 .api_token（那是「鉴权」的副作用，
@@ -279,120 +267,6 @@ def _attend_period_visible_teams(mode, val):
 #     （`probeDetail` 用 curl 的 `%{http_code}` 区分「401/403 硬拒」与「HTML 登录页」，
 #       `cacheStatus` 区分「未兑换」与「缓存损坏」）
 # 计算进程不再持有登录态探针，也不读写任何凭证缓存 —— 登录态归 Nest。
-
-
-# H1: 敏感路径黑名单 —— /api/file、/api/sheet 一律拒绝落入这些区域的文件，
-# 防止通过 path 参数读取 aeolus_sdk/cookie.txt、*.db、tasks.json、.venv 等凭证/运行数据。
-_SENSITIVE_DIRS = frozenset({
-    "aeolus_sdk", "quark_sdk", ".venv", "venv",
-    "node_modules", ".git", "credentials", "secrets", "runs",
-})
-_SENSITIVE_FILES = frozenset({
-    "tasks.json", "cookie.txt", "cookies_meituan.json",
-    "db_config.json", "quark_da_cache.json",
-})
-_SENSITIVE_GLOBS = ("*.db", "*.sqlite", "*.sqlite3",
-                    "*.key", "*.pem", "*.pfx", "*.p12",
-                    "*.env", ".env")
-
-
-def _is_sensitive_path(rel):
-    """相对 ROOT 的路径是否命中敏感区域（凭证 / 运行数据 / 不应外发文件）。"""
-    norm = os.path.normpath(rel).replace("\\", "/").strip("./")
-    if not norm or norm == ".":
-        return True  # 不允许直接读 ROOT 本身
-    parts = norm.split("/")
-    # workbench/data 等运行数据目录
-    if len(parts) >= 2 and parts[0] == "workbench" and parts[1] == "data":
-        return True
-    for part in parts:
-        low = part.lower()
-        if part in _SENSITIVE_DIRS or part in _SENSITIVE_FILES:
-            return True
-        for g in _SENSITIVE_GLOBS:
-            if fnmatch.fnmatch(low, g):
-                return True
-    return False
-
-
-def _safe_resolve(rel):
-    """防目录穿越 + 敏感路径黑名单：归一化到 ROOT 内，
-    越界或命中敏感区域（凭证 / 运行数据）返回 None。"""
-    if _is_sensitive_path(rel):
-        return None
-    target = os.path.normpath(os.path.join(ROOT, rel))
-    if not (target == ROOT or target.startswith(ROOT + os.sep)):
-        return None
-    return target
-
-
-def sheet_to_json(target, max_rows=5000):
-    """把 xlsx/xls 解析成 {sheets:[{name, headers, rows}]}。
-
-    rows 为二维数组；表头取第一行。超 max_rows 行截断并标记 truncated。
-    单元格统一转字符串（None → 空串）。
-    """
-    ext = os.path.splitext(target)[1].lower()
-    sheets = []
-    truncated = False
-    if ext == ".xlsx":
-        if not openpyxl:
-            return None, "未安装 openpyxl（pip install openpyxl）"
-        wb = openpyxl.load_workbook(target, read_only=True, data_only=True)
-        for ws in wb.worksheets:
-            rows_iter = ws.iter_rows(values_only=True)
-            grid = []
-            for r in rows_iter:
-                if len(grid) >= max_rows:
-                    truncated = True
-                    break
-                grid.append(["" if c is None else str(c) for c in r])
-            sheets.append(_grid_to_sheet(ws.title, grid))
-        wb.close()
-    elif ext == ".xls":
-        if not xlrd:
-            return None, "未安装 xlrd（pip install xlrd）"
-        wb = xlrd.open_workbook(target)
-        for ws in wb.sheets():
-            grid = []
-            for ri in range(ws.nrows):
-                if len(grid) >= max_rows:
-                    truncated = True
-                    break
-                grid.append(["" if c is None else str(c) for c in ws.row_values(ri)])
-            sheets.append(_grid_to_sheet(ws.name, grid))
-    else:
-        return None, "不支持的表格类型：" + ext
-    return {"sheets": sheets, "truncated": truncated}, None
-
-
-def _smart_header(grid, lookahead=5):
-    """从 grid 前 lookahead 行中挑出真正的表头行索引。
-
-    真实业务报表常含：合并大标题行（仅首格有值，其余空）、空行、说明行。
-    若直接拿第一行当表头，会导致列名大量为空 → 前端兜底成「列2/列3…」。
-    表头行判定：非空单元格数 >= max(2, 列数//2)。
-    返回 (header_index, data_start_index)。前 lookahead 行都找不到时退回 (0, 1) 保持原行为。
-    """
-    if not grid:
-        return 0, 0
-    ncols = max((len(r) for r in grid), default=0)
-    if ncols == 0:
-        return 0, 0
-    threshold = max(2, ncols // 2)
-    for i in range(min(len(grid), lookahead)):
-        nonempty = sum(1 for c in grid[i] if str(c).strip() != "")
-        if nonempty >= threshold:
-            return i, i + 1
-    return 0, 1
-
-
-def _grid_to_sheet(name, grid):
-    hi, di = _smart_header(grid)
-    headers = grid[hi] if hi < len(grid) else []
-    rows = grid[di:] if di < len(grid) else []
-    return {"name": name, "headers": headers, "rows": rows,
-            "ncols": len(headers), "nrows": len(rows)}
 
 
 def _get_std_achievement(self, qs):
@@ -703,36 +577,6 @@ def _get_ap_dataset(self, qs):
                             "time_period": APSRC.to_time_period(ds)}})
 
 
-def _get_ap_config(self, qs):
-    month = (qs.get("month") or [""])[0] or None
-    try:
-        from analytics.core import period_config as PC
-        self._json({"ok": True, **PC.load(month)})
-    except Exception as e:
-        self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)})
-
-
-def _get_ap_months(self, qs):
-    try:
-        from analytics.core import period_config as PC
-        self._json({"ok": True, **PC.list_months()})
-    except Exception as e:
-        self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)})
-
-
-def _post_ap_config(self, data):
-    try:
-        from analytics.core import period_config as _PC
-        month = data.get("month") or None
-        periods = data.get("periods")
-        saved = _PC.save(periods, month)
-        self._json({"ok": True, **saved})
-    except ValueError as e:
-        self._json({"ok": False, "error": str(e)}, 400)
-    except Exception as e:
-        self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 400)
-
-
 # >>>ROUTES_MARKER<<<
 
 # >>>ROUTES_MARKER<<<
@@ -741,7 +585,6 @@ def _post_ap_config(self, data):
 # 计算逻辑已迁至 analytics/assessment/board.py；此处仅做站点权限闸门 + 转发。
 def _get_assessment_station(self, qs):
     from analytics.domains.assessment import board as RTB
-    from analytics.core import result_store as RS
     from analytics.domains.assessment import period as PERIOD
     from analytics.core import cache as CACHE
     today = CACHE.today_ymd()
@@ -774,7 +617,6 @@ def _get_assessment_station(self, qs):
                 row = RTB.build_one(team, today) if is_realtime else PERIOD.build_range(team, start, end)
             except Exception:
                 continue  # 单站计算异常不拖垮整批，该站不出现于结果
-            RS.save_result("station", team, key, row)
             rows.append(row)
         # 顶层状态：任一站 no_data（含本次拉取失败）→ no_data（前端弹「未落盘」横幅）；
         # 否则任一站 partial → partial；否则 ok。data_note 取首个 no_data 站的说明。
@@ -898,8 +740,6 @@ GET_ROUTES = {
     "/api/attend-period/rider-detail": _get_ap_rider_detail,
     "/api/attend-period/station-data": _get_ap_station_data,
     "/api/attend-period/dataset": _get_ap_dataset,
-    "/api/attend-period/config": _get_ap_config,
-    "/api/attend-period/months": _get_ap_months,
     "/api/overview/site-orders": _get_ov_site_orders,
     "/api/overview/standard": _get_ov_standard,
     "/api/overview/assessment": _get_ov_assessment,
@@ -908,6 +748,5 @@ GET_ROUTES = {
     "/api/im-contact/data":       _get_im_contact,
 }
 
-POST_ROUTES = {
-    "/api/attend-period/config": _post_ap_config,
-}
+# 写端点已全部迁 Nest（配置、原始层落盘、刷新编排）；计算服务只有 GET 路由。
+POST_ROUTES = {}
