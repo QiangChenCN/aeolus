@@ -2,122 +2,127 @@
   <div class="dv">
     <div class="dv-bar">
       <h1 class="v-title">标准达成</h1>
-      <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
+    </div>
+    <div class="dv-filter-bar">
+      <el-select v-model="teamSel" size="small" style="width: 130px" placeholder="站点" @change="load">
         <el-option label="全部站点" value="__all__" />
         <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
       </el-select>
       <el-date-picker
         v-model="date" type="date" value-format="YYYY-MM-DD"
-        placeholder="选择日期（清空则默认今天）" class="dv-date" clearable @change="load"
+        placeholder="选择日期" size="small" clearable @change="load"
       />
-      <span class="dv-data-time" :class="{ 'is-stale': dataStale }" :title="dataStale ? '取数时间早于所选日期，数据可能已过期，请点「刷新数据」' : '数据取数时间'">
-        <el-icon><Clock /></el-icon> 取数时间：{{ dataTime || '未知' }}
-      </span>
-      <span class="sp" />
-      <el-button
-        type="primary"
-        :loading="refreshing"
-        :disabled="refreshing || cooldown > 0"
-        :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒（与后端限时一致）` : ''"
-        @click="onRefresh"
-      >
-        <el-icon><Refresh /></el-icon>
-        <span v-if="refreshing">刷新中…</span>
-        <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
-        <span v-else>刷新数据</span>
-      </el-button>
+      <el-tooltip v-for="h in hints" :key="h.key" :content="h.text" placement="bottom" :show-after="100">
+        <span class="dv-inline-hint" :class="{ 'is-warning': h.type === 'warning' }">
+          <el-icon><component :is="h.type === 'info' ? 'InfoFilled' : 'WarningFilled'" /></el-icon>
+          {{ h.label }}
+        </span>
+      </el-tooltip>
+      <div class="dv-refresh-group">
+        <span
+          class="dv-data-time"
+          :class="{
+            'is-stale': dataStale && !refreshState,
+            'is-success': refreshState === 'success',
+            'is-error': refreshState === 'error',
+          }"
+          :title="refreshTitle"
+        >
+          <el-icon><component :is="refreshIcon" /></el-icon> {{ refreshLabel }}
+        </span>
+        <el-button
+          type="primary"
+          size="small"
+          :loading="refreshing"
+          :disabled="refreshing || cooldown > 0"
+          :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒（与后端限时一致）` : ''"
+          @click="onRefresh"
+        >
+          <el-icon><Refresh /></el-icon>
+          <span v-if="refreshing">刷新中…</span>
+          <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
+          <span v-else>刷新</span>
+        </el-button>
+      </div>
     </div>
 
-    <el-alert v-if="needRefresh" type="info" :closable="false" show-icon class="dv-hint">
-      当前数据尚未刷新，点击下方「刷新数据」拉取最新结果。
-    </el-alert>
-    <el-alert v-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
-    <el-alert v-if="noStationConfig" type="warning" :closable="false" show-icon class="dv-hint">
-      <template v-if="!monthConfigured">
-        {{ monthOf() }} 月份尚未配置考核标准，请到「考核设置 → 标准达成设置」为该月份添加参与站点并保存，看板才会展示数据。
-      </template>
-      <template v-else>
-        {{ monthOf() }} 月份未添加任何参与考核站点（已保存为空），请到「考核设置 → 标准达成设置」添加站点。
-      </template>
-    </el-alert>
-
-    <el-tabs v-model="tab" type="card" class="dv-tabs">
+    <el-tabs v-model="tab" class="dv-tabs">
       <el-tab-pane label="站点看板" name="station">
-        <el-card class="dv-table-wrap" shadow="never">
-          <el-table v-loading="loading" :data="stationRows" stripe border class="dv-table" height="100%" :row-class-name="stationRowClass" @sort-change="onStationSort">
+        <div class="dv-table-wrap">
+          <el-table v-loading="loading" :data="stationRows" stripe border size="small" class="dv-table" height="100%" :row-class-name="stationRowClass" @sort-change="onStationSort">
+            <!-- 数值列 min-width 按 small 表格 12px 表头 + 24px 排序箭头 + 16px 内边距估算；站点名较长，单独保留 120 -->
             <el-table-column prop="team_name" label="站点" min-width="120" fixed sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="scale_target" label="天应排" min-width="90" align="center" sortable="custom" />
-            <el-table-column label="门槛" min-width="90" align="center" sortable="custom">
+            <el-table-column prop="scale_target" label="天应排" min-width="80" align="center" sortable="custom" />
+            <el-table-column label="门槛" min-width="72" align="center" sortable="custom">
               <template #default="{ row }">
                 <span v-if="row._isTotal">{{ row.threshold_count == null ? '—' : row.threshold_count }}</span>
                 <span v-else-if="row.threshold_count == null" class="dv-warn" :title="row.data_note || '未设置门槛'">未设置</span>
                 <span v-else>{{ row.threshold_count }}</span>
               </template>
             </el-table-column>
-            <el-table-column label="封顶" min-width="90" align="center" sortable="custom">
+            <el-table-column label="封顶" min-width="72" align="center" sortable="custom">
               <template #default="{ row }">
                 <span v-if="row._isTotal">{{ row.cap_count == null ? '—' : row.cap_count }}</span>
                 <span v-else-if="row.cap_count == null" class="dv-warn" :title="row.data_note || '未设置封顶'">未设置</span>
                 <span v-else>{{ row.cap_count }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="scheduled_num" label="排班" min-width="90" align="center" sortable="custom" />
-            <el-table-column prop="schedule_rate" label="排班满足率" min-width="110" align="center" sortable="custom" show-overflow-tooltip>
+            <el-table-column prop="scheduled_num" label="排班" min-width="72" align="center" sortable="custom" />
+            <el-table-column prop="schedule_rate" label="排班满足率" min-width="104" align="center" sortable="custom" show-overflow-tooltip>
               <template #default="{ row }"><span :class="rateCls(row.schedule_rate)">{{ fmtPct(row.schedule_rate) }}</span></template>
             </el-table-column>
-            <el-table-column prop="rider_with_order" label="有单" min-width="90" align="center" sortable="custom" />
-            <el-table-column prop="achieved_num" label="达标" min-width="90" align="center" sortable="custom" />
-            <el-table-column prop="achieved_rate" label="达标率" min-width="110" align="center" sortable="custom" show-overflow-tooltip>
+            <el-table-column prop="rider_with_order" label="有单" min-width="72" align="center" sortable="custom" />
+            <el-table-column prop="achieved_num" label="达标" min-width="72" align="center" sortable="custom" />
+            <el-table-column prop="achieved_rate" label="达标率" min-width="80" align="center" sortable="custom" show-overflow-tooltip>
               <template #default="{ row }">
                 <span :class="gradientRateCell(row, 'achieved_rate').cls" :style="gradientRateCell(row, 'achieved_rate').style">{{ fmtPct(row.achieved_rate) }}</span>
               </template>
             </el-table-column>
-            <el-table-column prop="expected_achievable_num" label="预计达成" min-width="110" align="center" sortable="custom" show-overflow-tooltip />
-            <el-table-column prop="expected_achievable_rate" label="预计达成率" min-width="120" align="center" sortable="custom" show-overflow-tooltip>
+            <el-table-column prop="expected_achievable_num" label="预计达成" min-width="92" align="center" sortable="custom" show-overflow-tooltip />
+            <el-table-column prop="expected_achievable_rate" label="预计达成率" min-width="104" align="center" sortable="custom" show-overflow-tooltip>
               <template #default="{ row }">
                 <span :class="gradientRateCell(row, 'expected_achievable_rate').cls" :style="gradientRateCell(row, 'expected_achievable_rate').style">{{ fmtPct(row.expected_achievable_rate) }}</span>
               </template>
             </el-table-column>
           </el-table>
-        </el-card>
+        </div>
       </el-tab-pane>
 
       <el-tab-pane label="骑手看板" name="rider">
           <div class="dv-filter">
-            <el-input v-model="riderFilter" clearable placeholder="筛选骑手姓名" class="dv-filter-input">
+            <el-input v-model="riderFilter" clearable placeholder="筛选骑手姓名" size="small" style="width: 180px">
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
-            <el-select v-model="riderStdFilter" clearable placeholder="达成标准" class="dv-filter-sel">
-              <el-option label="全部标准" value="" />
+            <el-select :model-value="riderStdFilter" multiple collapse-tags collapse-tags-tooltip clearable placeholder="全部" size="small" style="width: 150px" @change="onStdChange">
+              <el-option label="全部" :value="ALL_SENTINEL" />
               <el-option v-for="s in riderStdOptions" :key="s" :label="s" :value="s" />
             </el-select>
-            <el-select v-model="riderOnlineFilter" clearable placeholder="在线状态" class="dv-filter-sel">
+            <el-select :model-value="riderOnlineFilter" multiple collapse-tags collapse-tags-tooltip clearable placeholder="在线状态" size="small" style="width: 140px" @change="onOnlineChange">
               <el-option v-for="o in riderOnlineOptions" :key="o.value" :label="o.label" :value="o.value" />
             </el-select>
             <el-popover placement="bottom-end" :width="280" trigger="click">
               <template #reference>
-                <el-button><el-icon><Setting /></el-icon> 列设置</el-button>
+                <el-button size="small"><el-icon><Setting /></el-icon> 列设置</el-button>
               </template>
               <div class="col-set">
                 <div v-for="g in COL_GROUPS" :key="g.name" class="col-set-group">
                   <div class="col-set-gname">{{ g.name }}</div>
                   <el-checkbox v-for="c in g.cols" :key="c.prop" v-model="colVis[c.prop]" size="small">{{ c.label }}</el-checkbox>
                 </div>
-                <div class="col-set-tip">「骑手ID / 姓名 / 所属站点」为定位列，始终显示</div>
+                <div class="col-set-tip">「骑手ID / 姓名」为固定定位列；「所属站点」始终显示但可横向滚动</div>
               </div>
             </el-popover>
-            <span class="dv-filter-count">共 {{ riderRowsView.length }} 名骑手</span>
           </div>
           <div class="dv-rider-body">
-            <el-card class="dv-table-wrap" shadow="never">
-              <el-table v-loading="riderLoading" :data="riderPagedRows" stripe border size="large" class="dv-table" height="100%" empty-text="暂无骑手数据" @sort-change="onRiderSort">
+            <div class="dv-table-wrap">
+              <el-table v-loading="riderLoading" :data="riderPagedRows" stripe border size="small" class="dv-table" height="100%" empty-text="暂无骑手数据" @sort-change="onRiderSort">
                 <el-table-column prop="rider_id" label="骑手ID" :min-width="riderColWidths['rider_id']" fixed sortable="custom" />
                 <el-table-column prop="rider_name" label="骑手姓名" :min-width="riderColWidths['rider_name']" fixed sortable="custom">
                   <template #default="{ row }">
                     <span>{{ row.rider_name }}</span><el-tag size="small" :type="row.scheduled ? 'success' : 'info'" class="dv-sched-tag">{{ row.scheduled ? '排班' : '未排班' }}</el-tag>
                   </template>
                 </el-table-column>
-                <el-table-column prop="team_name" label="所属站点" :min-width="riderColWidths['team_name']" fixed sortable="custom" />
+                <el-table-column prop="team_name" label="所属站点" :min-width="riderColWidths['team_name']" sortable="custom" />
                 <el-table-column v-if="colVisible('valid_orders')" prop="valid_orders" label="有效完成单量" :min-width="riderColWidths['valid_orders']" align="center" sortable="custom" />
                 <el-table-column v-if="colVisible('valid_online_min')" prop="valid_online_min" label="有效出勤时长" :min-width="riderColWidths['valid_online_min']" align="center" sortable="custom">
                   <template #default="{ row }">{{ fmtDur(row.valid_online_min) }}</template>
@@ -156,9 +161,9 @@
                   <template #default="{ row }"><span :class="{ 'dv-zero-gray': Number(row.reassign_orders) === 0 }">{{ row.reassign_orders }}</span></template>
                 </el-table-column>
               </el-table>
-            </el-card>
+            </div>
             <el-pagination
-              class="dv-pager" background layout="total, sizes, prev, pager, next, jumper"
+              class="dv-pager" background size="small" :layout="pagerLayout"
               :total="riderTotal" :page-size="riderPageSize" :current-page="riderPage"
               :page-sizes="[25, 50, 75, 100]"
               @current-change="riderPage = $event" @size-change="onRiderSizeChange"
@@ -204,6 +209,22 @@ function monthOf() { return effDate.value.slice(0, 7); }
 const data = ref(null);
 const loading = ref(false);
 const refreshing = ref(false);
+/* 刷新反馈落在「刷新于」标签上：成功短暂展示，失败持续到下一次刷新 */
+const refreshState = ref('');   // '' | 'success' | 'error'
+const refreshMsg = ref('');
+let refreshStateTimer = null;
+function setRefreshState(state, msg = '') {
+  if (refreshStateTimer) clearTimeout(refreshStateTimer);
+  refreshStateTimer = null;
+  refreshState.value = state;
+  refreshMsg.value = msg;
+  if (state === 'success') {
+    refreshStateTimer = setTimeout(() => {
+      refreshState.value = '';
+      refreshMsg.value = '';
+    }, 4000);
+  }
+}
 let pollTimer = null;
 
 /* 进度轮询兜底：与后端 REFRESH_MAX_SEC（watchdog 强制收尾阈值）对齐。
@@ -228,6 +249,13 @@ function stopPolling(reason) {
 const cooldown = ref(0);
 let cooldownTimer = null;
 const REFRESH_COOLDOWN_SEC = 60;
+/* 分页器窄屏去掉 jumper，避免「总数+每页+页码+跳页」挤爆容器 */
+const isNarrow = ref(false);
+let pagerMq = null;
+function onPagerMqChange(e) { isNarrow.value = e.matches; }
+const pagerLayout = computed(() => isNarrow.value
+  ? 'total, sizes, prev, pager, next'
+  : 'total, sizes, prev, pager, next, jumper');
 function startCooldown(sec) {
   const s = Math.max(1, Math.ceil(Number(sec) || REFRESH_COOLDOWN_SEC));
   cooldown.value = s;
@@ -247,10 +275,46 @@ const needRefresh = computed(() => rows.value.some((r) => r.need_refresh) || (da
 const dataNote = computed(() => (data.value && data.value.data_note) || '');
 /* 取数时间：原始数据最近一次落盘时间；若早于所选日期则视为过期 */
 const dataTime = computed(() => (data.value && data.value.data_time) || '');
+/* 右侧操作组只展示「月-日 时:分」，完整时间放到 title 提示 */
+const dataTimeShort = computed(() => {
+  const t = dataTime.value;
+  if (!t) return '未知';
+  return t.length >= 16 ? `${t.slice(5, 10)} ${t.slice(11, 16)}` : t;
+});
 const dataStale = computed(() => {
   const t = dataTime.value;
   if (!t) return true;                       // 无取数时间 → 视为过期/未知
   return t.slice(0, 10) < effDate.value;       // 取数日期 < 所选日期 → 过期
+});
+const refreshIcon = computed(() =>
+  refreshState.value === 'success' ? 'CircleCheckFilled'
+    : refreshState.value === 'error' ? 'WarningFilled' : 'Clock');
+const refreshLabel = computed(() =>
+  refreshState.value === 'success' ? '已刷新'
+    : refreshState.value === 'error' ? '刷新失败' : `刷新于 ${dataTimeShort.value}`);
+const refreshTitle = computed(() =>
+  refreshState.value === 'error' ? refreshMsg.value
+    : refreshState.value === 'success' ? `刷新完成，数据刷新时间：${dataTime.value || '未知'}`
+      : (dataStale.value ? '数据刷新时间早于所选日期，数据可能已过期，请点「刷新」' : `数据刷新时间：${dataTime.value || '未知'}`));
+/* 提示改为筛选行内紧凑标签：不占垂直空间，完整文案走 tooltip */
+const hints = computed(() => {
+  const list = [];
+  if (needRefresh.value) {
+    list.push({ key: 'refresh', type: 'info', label: '待刷新', text: '当前数据尚未刷新，点击「刷新」拉取最新结果。' });
+  }
+  if (dataNote.value) {
+    list.push({ key: 'note', type: 'warning', label: '数据提示', text: dataNote.value });
+  }
+  if (noStationConfig.value) {
+    const m = monthOf();
+    list.push({
+      key: 'config', type: 'warning', label: '站点未配置',
+      text: monthConfigured.value
+        ? `${m} 月份未添加任何参与考核站点（已保存为空），请到「考核设置 → 标准达成设置」添加站点。`
+        : `${m} 月份尚未配置考核标准，请到「考核设置 → 标准达成设置」为该月份添加参与站点并保存，看板才会展示数据。`,
+    });
+  }
+  return list;
 });
 
 /* 站点看板：合计行固定在第一行；自定义排序只作用于站点行，合计行始终置顶 */
@@ -363,24 +427,52 @@ function gradientRateCell(row, key) {
 const riderLoading = ref(false);
 const riderRows = ref([]);
 const riderLoaded = ref(false);
-const riderStdFilter = ref('');
-/* 在线状态筛选：选项与「在线状态」列文案一致（在线/小休/下线） */
-const riderOnlineFilter = ref('');
-const riderOnlineOptions = [
-  { label: '全部在线状态', value: '' },
-  { label: '在线', value: '在线' },
-  { label: '小休', value: '小休' },
-  { label: '下线', value: '下线' },
-];
+/* 「全部」哨兵：点击=全选，已全选再点=取消全部；达成标准 / 在线状态共用同一套逻辑 */
+const ALL_SENTINEL = '__all__';
+function useAllToggle(options, model) {
+  const selected = computed(() => model.value.filter((v) => v !== ALL_SENTINEL));
+  function onChange(val) {
+    const arr = Array.isArray(val) ? val : [];
+    const opts = options.value
+      .map((o) => (typeof o === 'string' ? o : o.value))
+      .filter((v) => v && v !== ALL_SENTINEL);
+    const hadAll = model.value.includes(ALL_SENTINEL);
+    const hasAll = arr.includes(ALL_SENTINEL);
+    const picked = arr.filter((v) => opts.includes(v));
+
+    if (hasAll && !hadAll) { model.value = opts.length ? [...opts, ALL_SENTINEL] : []; return; }
+    if (!hasAll && hadAll) {
+      model.value = picked.length === opts.length && opts.length > 0 ? [] : picked;
+      return;
+    }
+    model.value = picked.length === opts.length && opts.length > 0
+      ? [...picked, ALL_SENTINEL] : picked;
+  }
+  return { selected, onChange };
+}
+
+const riderStdFilter = ref([]);
 const riderStdOptions = computed(() => {
   const set = new Set();
   (riderRows.value || []).forEach((r) => { if (r.achieved_standard != null) set.add(r.achieved_standard); });
   return [...set];
 });
+const { selected: riderStdSelected, onChange: onStdChange } = useAllToggle(riderStdOptions, riderStdFilter);
+
+/* 在线状态选项与「在线状态」列文案一致（在线/小休/下线） */
+const riderOnlineFilter = ref([]);
+const riderOnlineOptions = computed(() => [
+  { label: '全部', value: ALL_SENTINEL },
+  { label: '在线', value: '在线' },
+  { label: '小休', value: '小休' },
+  { label: '下线', value: '下线' },
+]);
+const { selected: riderOnlineSelected, onChange: onOnlineChange } = useAllToggle(riderOnlineOptions, riderOnlineFilter);
+
 const riderRowsView = computed(() => filterRiders(riderRows.value, {
   name: riderFilter.value,
-  std: riderStdFilter.value,
-  online: riderOnlineFilter.value,
+  std: riderStdSelected.value,
+  online: riderOnlineSelected.value,
 }));
 
 /* ============ 骑手看板：自定义排序 + 前端分页 ============ */
@@ -438,14 +530,17 @@ function fmtDur(m) {
   const mm = total % 60;
   return `${String(h).padStart(2, '0')}小时${String(mm).padStart(2, '0')}分钟`;
 }
-/* 全列自适应最小列宽：用 canvas 实测「表头 / 单元格」两处文本像素宽度，取较宽者 + 内边距/标签/排序箭头余量，
-   保证所有列内容完整展示、不换行不省略。当总宽超过容器时，前 3 列（骑手ID/姓名/所属站点）fixed 冻结，
-   其余列横向滚动（见模板 fixed 设置）。 */
+/* 全列自适应最小列宽：用 canvas 按 small 表格实际字号(12px)实测「表头 / 单元格」文本像素宽度，
+   取较宽者 + 实际内边距/标签/排序箭头余量，保证不换行不省略。总宽超容器时，前 2 列固定冻结。 */
 let _measureCtx = null;
-function measureTextWidth(str, fontSize = 14) {
+function measureTextWidth(str, fontSize = 12, fontWeight = 400) {
   if (str == null) return 0;
   if (!_measureCtx) _measureCtx = document.createElement('canvas').getContext('2d');
-  _measureCtx.font = `${fontSize}px "Helvetica Neue", Helvetica, Arial, "PingFang SC", "Microsoft YaHei", sans-serif`;
+  /* 用页面实际字体栈测量，避免换了 Inter/Noto Sans SC 后仍按旧字体估宽导致挤行 */
+  const family = typeof window !== 'undefined'
+    ? (getComputedStyle(document.body).fontFamily || 'sans-serif')
+    : 'sans-serif';
+  _measureCtx.font = `${fontWeight} ${fontSize}px ${family}`;
   return _measureCtx.measureText(String(str)).width;
 }
 /* 骑手看板列元信息：label=表头文案；fmt=单元格展示文本转换；tag=是否带 el-tag（需额外内边距）；
@@ -475,23 +570,30 @@ function riderColText(row, c) {
   return v == null ? '' : String(v);
 }
 function riderColFitWidth(c) {
-  /* 表头宽 = 文本 + 单元格内边距(24) + 排序箭头(14)；可排序列均有箭头 */
-  const headerW = measureTextWidth(c.label, 14) + 24 + 14;
+  /* .el-table--small .cell 左右内边距共 16px；caret-wrapper 宽 24px（仅排序列显示，统一预留避免排序后变窄）；
+     el-tag--small 左右内边距+边框约 16px，取 18px 余量；再加 8px 防舍入/字体差异导致换行。 */
+  const cellPadding = 16;
+  const sortCaret = 24;
+  const safe = 8;
+  const headerW = measureTextWidth(c.label, 12, 700) + cellPadding + sortCaret + safe;
   let bodyMax = 0;
   for (const r of (riderRows.value || [])) {
-    const w = measureTextWidth(riderColText(r, c), 14);
+    const w = measureTextWidth(riderColText(r, c), 12);
     if (w > bodyMax) bodyMax = w;
   }
-  const bodyW = bodyMax + 24 + (c.tag ? 22 : 0) + (c.extra || 0);
+  const bodyW = bodyMax + cellPadding + (c.tag ? 18 : 0) + (c.extra || 0) + safe;
   return Math.max(80, Math.ceil(Math.max(headerW, bodyW)));
 }
+/* 自托管字体 font-display:swap，字体就绪后 bump 一次，触发列宽按真实字体重算 */
+const fontReadyTick = ref(0);
 const riderColWidths = computed(() => {
+  void fontReadyTick.value;
   const m = {};
   for (const c of RIDER_COLUMNS) m[c.prop] = riderColFitWidth(c);
   return m;
 });
 /* 方案1：列显隐设置——按指标分组，用户勾选显示哪些列；默认仅开启关键 KPI，表格更窄、避免横向滚动。
-   前 3 列（骑手ID/姓名/所属站点）为定位列，始终显示，不在此设置范围内。 */
+   前 2 列（骑手ID/姓名）为固定定位列；所属站点始终显示但参与横向滚动，均不在此设置范围内。 */
 const COL_GROUPS = [
   { name: '单量', cols: [
     { prop: 'valid_orders', label: '有效完成单量' },
@@ -624,6 +726,7 @@ watch(date, async () => {
 
 async function onRefresh() {
   if (refreshing.value || cooldown.value > 0) return;
+  setRefreshState('');
   refreshing.value = true;
   loading.value = true;          // 覆盖「后端刷新计算 + 轮询等待」这段最长空窗，使表格全程有 loading 反馈
   riderLoading.value = true;
@@ -638,7 +741,9 @@ async function onRefresh() {
       return;
     }
     if (!res || !res.ok) {
-      ElMessage.error((res && res.error) || '刷新启动失败');
+      const msg = (res && res.error) || '刷新启动失败';
+      setRefreshState('error', msg);
+      ElMessage.error(msg);
       refreshing.value = false;
       loading.value = false;           // 启动失败不进入轮询，手动复位表格 loading
       riderLoading.value = false;
@@ -651,7 +756,9 @@ async function onRefresh() {
     // 后端频控：429 + RATE_LIMITED，body.retry_after 为实际剩余秒数（≤60 或全局 15s 窗口剩余）
     const ra = e && e.data && e.data.retry_after;
     startCooldown(ra && ra > 0 ? ra : REFRESH_COOLDOWN_SEC);
-    ElMessage.error(e.message || '刷新失败');
+    const msg = humanizeErr(e.message || '刷新失败');
+    setRefreshState('error', msg);
+    ElMessage.error(msg);
     refreshing.value = false;
     loading.value = false;           // 异常不进入轮询，手动复位表格 loading
     riderLoading.value = false;
@@ -698,16 +805,15 @@ function poll() {
         if (errs.length) {
           const first = String((errs[0] && errs[0].error) || '未知原因');
           const more = errs.length > 1 ? `（另有 ${errs.length - 1} 个站点同样失败）` : '';
-          ElMessage({
-            type: 'error',
-            message: `刷新失败：${humanizeErr(first)}${more}`,
-            duration: 10000,
-            showClose: true,
-          });
+          const msg = `刷新失败：${humanizeErr(first)}${more}`;
+          setRefreshState('error', msg);
+          ElMessage({ type: 'error', message: msg, duration: 10000, showClose: true });
         } else if (!status) {
-          ElMessage.error('刷新状态读取失败，请确认后端服务是否正常');
+          const msg = '刷新状态读取失败，请确认后端服务是否正常';
+          setRefreshState('error', msg);
+          ElMessage.error(msg);
         } else {
-          ElMessage.success('刷新完成');
+          setRefreshState('success');
         }
         load();
         riderLoaded.value = false;
@@ -718,6 +824,14 @@ function poll() {
 }
 
 onMounted(async () => {
+  if (typeof window !== 'undefined' && window.matchMedia) {
+    pagerMq = window.matchMedia('(max-width: 1280px)');
+    isNarrow.value = pagerMq.matches;
+    pagerMq.addEventListener('change', onPagerMqChange);
+  }
+  if (typeof document !== 'undefined' && document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(() => { fontReadyTick.value += 1; });
+  }
   try { const t = await fetchTeams(); teams.value = (t && t.teams) || []; } catch (e) { /* ignore */ }
   await load();
   await refreshParticipating();
@@ -729,7 +843,7 @@ onMounted(async () => {
     const sec = st && st.status && st.status.cooldown_sec;
     if (sec && sec > 0) startCooldown(sec);
     // 后端仍有任务在跑（刚刷新过页面 / 从别的页签回来）：直接接入进度轮询，
-    // 否则按钮显示「刷新数据」，点下去只会回一句 already_running。
+    // 否则按钮显示「刷新」，点下去只会回一句 already_running。
     if (st && st.status && st.status.running) {
       refreshing.value = true;
       loading.value = true;
@@ -740,75 +854,90 @@ onMounted(async () => {
 
 onUnmounted(() => {
   if (cooldownTimer) clearInterval(cooldownTimer);
+  if (refreshStateTimer) clearTimeout(refreshStateTimer);
+  if (pagerMq) pagerMq.removeEventListener('change', onPagerMqChange);
 });
 </script>
 
 <style scoped>
 /* 整页 flex 列布局，占满 app-main 高度，使表格区域可弹性填充视口、底部贴合边缘 */
-.dv { padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
-.dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
+.dv { --dv-fs-caption: 11px; padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
+.dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-12); flex-wrap: wrap; }
+/* 站点/日期筛选独占一行，整体下移到标题行下方 */
+.dv-filter-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
+/* 数据刷新时间 + 刷新按钮组成右侧操作组 */
+.dv-refresh-group { margin-left: auto; display: flex; align-items: center; gap: var(--sp-8); }
 .v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
-.dv-sel { width: 160px; }
-.dv-date { width: 160px; }
-.dv-data-time { display: inline-flex; align-items: center; gap: 4px; font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); white-space: nowrap; }
+/* 需自定义宽度的输入组件用模板内联 style（EP 透传 $attrs.style，优先级最高）；
+   日期框按 EP 默认宽度，不在此声明，避免两套宽度来源。 */
+/* 字号：从 EP extra-small(12px) 再降两级 → 10px；灰度仍用 EP secondary 阶 */
+.dv-data-time { display: inline-flex; align-items: center; gap: 4px; font-size: var(--dv-fs-caption); color: var(--el-text-color-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dv-data-time.is-stale { color: var(--el-color-warning); font-weight: var(--fw-semibold); }
-.dv-bar .sp { flex: 1; }
-.dv-hint { margin-bottom: var(--sp-12); }
+.dv-data-time.is-success { color: var(--el-color-success); font-weight: var(--fw-semibold); }
+.dv-data-time.is-error { color: var(--el-color-danger); font-weight: var(--fw-semibold); }
+/* 提示收拢为筛选行内紧凑标签，完整文案走 tooltip；不占垂直空间 */
+.dv-inline-hint { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 8px; border-radius: 12px; font-size: var(--dv-fs-caption); white-space: nowrap; color: var(--el-color-info); background: var(--el-color-info-light-9); }
+.dv-inline-hint.is-warning { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
 /* 表格根元素作为 flex item：min-width:0 破除 flex 默认的 min-width:auto，
    否则内部列宽之和(骑手看板 14 列)会把表格撑出容器，导致两个 tab 宽度不一致 */
 .dv-table { border-radius: var(--el-border-radius-base); width: 100%; min-width: 0; flex: 1; }
-/* 表格外层卡片：站点/骑手各一张 el-card（无 header/footer，body 沿用 EP 默认 20px padding）。
-   占满标签页剩余高度；由 el-card__body 接过原包裹层的 flex 布局，min-width:0 需逐层传递，
-   否则骑手看板 14 列会撑出容器；el-table(height=100%) 仍贴合视口、内部滚动 */
+/* 表格外层包裹层（不再使用 el-card）：占满标签页剩余高度；
+   min-width:0 逐层传递，防止骑手看板多列撑出容器；el-table(height=100%) 贴合视口、内部滚动 */
 .dv-table-wrap { flex: 1; min-height: 0; display: flex; min-width: 0; overflow: hidden; }
-.dv-table-wrap :deep(.el-card__body) { flex: 1; min-height: 0; display: flex; min-width: 0; }
 /* 骑手看板：表格 + 分页器纵向铺满；min-width:0 防止被超宽分页器撑出容器 */
 .dv-rider-body { flex: 1; min-height: 0; display: flex; flex-direction: column; min-width: 0; }
-.dv-pager { flex: none; padding: var(--sp-12) 0 0; display: flex; justify-content: flex-end; min-width: 0; }
+/* 骑手看板列宽已按内容实测留足余量，单元格统一不换行（含骑手ID长数字串） */
+.dv-rider-body :deep(.el-table__body .cell) { white-space: nowrap; }
+.dv-pager { flex: none; padding: var(--sp-12) 0 0; display: flex; justify-content: flex-end; flex-wrap: wrap; row-gap: var(--sp-8); min-width: 0; }
 
 /* tabs 占满 dv 剩余高度，内容区弹性填充，确保激活的表格填满可视区 */
-.dv-tabs { margin-top: var(--sp-4); flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.dv-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dv-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-12); flex: none; }
 .dv-tabs :deep(.el-tabs__content) { flex: 1; min-height: 0; }
 .dv-tabs :deep(.el-tab-pane) { height: 100%; display: flex; flex-direction: column; }
-.dv-filter { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-12); }
-.dv-filter-input { width: 260px; }
-.dv-filter-count { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
-.dv-filter-sel { width: 160px; }
-/* Req2：仅当前排序的列显示排序标识，其余列完全不占位（避免空隙与箭头错位） */
-.dv-table :deep(.caret-wrapper) { display: none; }
-.dv-table :deep(.ascending .caret-wrapper),
-.dv-table :deep(.descending .caret-wrapper) { display: inline-flex; }
-/* 表头统一为主题色底 + 白字（与「时段出勤」看板一致）；CSS 变量可被固定列的表头继承 */
+.dv-filter { display: flex; align-items: center; gap: var(--sp-12); row-gap: var(--sp-8); margin-bottom: var(--sp-12); flex-wrap: wrap; }
+/* 所有可排序列都显示箭头：未激活用浅灰占位，保证列标题右边缘对齐 */
+.dv-table :deep(.caret-wrapper) { display: inline-flex; }
+/* 表头：主题浅底（light-9）+ 主题色文字；CSS 变量可被固定列的表头继承 */
 .dv-table {
-  --el-table-header-bg-color: var(--el-color-primary);
-  --el-table-header-text-color: #fff;
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
 }
-/* 排序箭头在主题色表头上改白，保证未激活/激活两态都清晰可见 */
-.dv-table :deep(.el-table__header .sort-caret.ascending) { border-bottom-color: #fff; }
-.dv-table :deep(.el-table__header .sort-caret.descending) { border-top-color: #fff; }
-/* 表头防折行：列名与排序图标始终同一行；长列名由 nowrap + 自适应列宽兜底（列宽已按表头文本实测） */
+/* 排序箭头缩小：三角边长 5px → 4px。注意 border 盒含透明边：
+   升序可见区在盒内偏移 4~8px，降序在 0~4px，故 top/bottom 用 -2px 才能上下相邻不重叠 */
+.dv-table :deep(.el-table__header .sort-caret) { border-width: 4px; }
+.dv-table :deep(.el-table__header .sort-caret.ascending) { top: -2px; }
+.dv-table :deep(.el-table__header .sort-caret.descending) { bottom: -2px; }
+/* 默认箭头用主题 5 阶浅色，与 light-9 表头同色系且可辨识；当前排序列的对应方向箭头用主题色 */
+.dv-table :deep(.el-table__header .sort-caret.ascending) { border-bottom-color: var(--el-color-primary-light-5); }
+.dv-table :deep(.el-table__header .sort-caret.descending) { border-top-color: var(--el-color-primary-light-5); }
+.dv-table :deep(.el-table__header .ascending .sort-caret.ascending) { border-bottom-color: var(--el-color-primary); }
+.dv-table :deep(.el-table__header .descending .sort-caret.descending) { border-top-color: var(--el-color-primary); }
+/* 表头防折行：列名与排序图标始终同一行 */
 .dv-table :deep(.el-table__header .cell) { white-space: nowrap; }
-/* 站点看板合计行（首行）：主题浅底 + 加粗，与站点行区分（!important 压过 stripe 交替底色） */
+/* 站点看板合计行（首行）：无背景（透明压过 stripe），保留加粗 + 首格左侧主题色条建立层次 */
 .dv-table :deep(.el-table__body tr.dv-total-row > td.el-table__cell) {
-  background: var(--el-color-primary-light-9) !important;
+  background: transparent !important;
   font-weight: var(--fw-bold);
+}
+.dv-table :deep(.el-table__body tr.dv-total-row > td.el-table__cell:first-child) {
+  border-left: 3px solid var(--el-color-primary) !important;
 }
 /* 合计行所有单元格居中（站点列默认左对齐，这里统一改为居中；含 fixed 列） */
 .dv-table :deep(tr.dv-total-row > td.el-table__cell > .cell) { text-align: center; }
 /* 未设置门槛/封顶时的报错提醒（红字） */
-.dv-warn { color: var(--danger, #f56c6c); font-weight: var(--fw-semibold); }
+.dv-warn { color: var(--el-color-danger); font-weight: var(--fw-semibold); }
 /* 骑手姓名前的排班状态标签与姓名间距 */
-.dv-sched-tag { margin-left: 6px; vertical-align: middle; font-size: 10px; height: 18px; line-height: 16px; padding: 0 5px; }
-/* 指定列中值为 0 的单元格字色置浅灰 */
-.dv-zero-gray { color: #c0c4cc; }
-.rate-good { color: #1aac5a; font-weight: var(--fw-bold); }
-.rate-mid { color: #e6a23c; font-weight: var(--fw-bold); }
-.rate-bad { color: #f56c6c; font-weight: var(--fw-bold); }
+.dv-sched-tag { margin-left: 6px; vertical-align: middle; font-size: var(--dv-fs-caption); height: 18px; line-height: 16px; padding: 0 5px; }
+/* 指定列中值为 0 的单元格字色置浅灰（EP 占位灰阶） */
+.dv-zero-gray { color: var(--el-text-color-placeholder); }
+.rate-good { color: var(--el-color-success); font-weight: var(--fw-bold); }
+.rate-mid { color: var(--el-color-warning); font-weight: var(--fw-bold); }
+.rate-bad { color: var(--el-color-danger); font-weight: var(--fw-bold); }
 .rate-colored { font-weight: var(--fw-bold); }
 /* 列设置弹层：按指标分组勾选 */
 .col-set { display: flex; flex-direction: column; gap: 12px; }
 .col-set-group { display: flex; flex-direction: column; gap: 4px; }
-.col-set-gname { font-size: 12px; font-weight: 600; color: var(--el-text-color-secondary); margin-bottom: 2px; }
-.col-set-tip { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.4; }
+.col-set-gname { font-size: var(--el-font-size-extra-small); font-weight: var(--fw-semibold); color: var(--el-text-color-secondary); margin-bottom: 2px; }
+.col-set-tip { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); line-height: 1.4; }
 </style>

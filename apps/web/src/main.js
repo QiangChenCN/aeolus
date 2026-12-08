@@ -5,6 +5,7 @@ import ElementPlus, { ElMessage, ElNotification } from 'element-plus';
 import zhCn from 'element-plus/es/locale/lang/zh-cn';
 import '@shared-ui/tokens.css';
 import 'element-plus/dist/index.css';
+import './styles/fonts.css';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 
 import App from './App.vue';

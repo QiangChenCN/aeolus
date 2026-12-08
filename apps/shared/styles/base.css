@@ -23,7 +23,7 @@ body {
   background: var(--scrollbar-thumb);
   border-radius: var(--el-border-radius-small);
 }
-::-webkit-scrollbar-thumb:hover { background: var(--c-text-faint); }
+::-webkit-scrollbar-thumb:hover { background: var(--el-text-color-placeholder); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 a { color: var(--el-color-primary); text-decoration: none; }

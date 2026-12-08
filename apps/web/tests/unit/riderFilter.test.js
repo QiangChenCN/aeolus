@@ -29,9 +29,21 @@ describe('filterRiders', () => {
     expect(filterRiders(rows, { std: '未达标' })).toHaveLength(1);
   });
 
+  it('按达成标准多选：命中任一标准，空数组为全部', () => {
+    expect(filterRiders(rows, { std: ['未达标'] })).toHaveLength(1);
+    expect(filterRiders(rows, { std: ['已达标', '未达标'] })).toHaveLength(4);
+    expect(filterRiders(rows, { std: [] })).toHaveLength(4);
+  });
+
   it('按在线状态精确匹配', () => {
     expect(filterRiders(rows, { online: '在线' })).toHaveLength(2);
     expect(filterRiders(rows, { online: '下线' })).toHaveLength(1);
+  });
+
+  it('按在线状态多选：命中任一状态，空数组为全部', () => {
+    expect(filterRiders(rows, { online: ['小休'] })).toHaveLength(1);
+    expect(filterRiders(rows, { online: ['在线', '小休'] })).toHaveLength(3);
+    expect(filterRiders(rows, { online: [] })).toHaveLength(4);
   });
 
   it('组合条件取交集', () => {

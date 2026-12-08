@@ -10,17 +10,18 @@
 /**
  * 按 姓名 / 达成标准 / 在线状态 过滤骑手行。
  * @param {Array} rows 骑手原始行（含 rider_name / achieved_standard / online_status）
- * @param {{name?:string, std?:string, online?:string}} f
+ * @param {{name?:string, std?:string|string[], online?:string|string[]}} f std/online 可为单值或多选数组（空数组=全部）
  * @returns {Array}
  */
 export function filterRiders(rows, { name = '', std = '', online = '' } = {}) {
   const f = (name || '').trim();
-  const s = std || '';
-  const o = (online || '').trim();
+  const stdList = (Array.isArray(std) ? std : (std ? [std] : [])).filter(Boolean);
+  const onlineList = (Array.isArray(online) ? online : (online ? [online] : []))
+    .map((v) => String(v).trim()).filter(Boolean);
   return (rows || []).filter((r) => {
     if (f && !(r.rider_name || '').includes(f)) return false;
-    if (s && r.achieved_standard !== s) return false;
-    if (o && (r.online_status || '') !== o) return false;
+    if (stdList.length && !stdList.includes(r.achieved_standard)) return false;
+    if (onlineList.length && !onlineList.includes(r.online_status || '')) return false;
     return true;
   });
 }
