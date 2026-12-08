@@ -3,14 +3,6 @@
   <div class="rm">
     <div class="rm-bar">
       <h1 class="v-title">骑手管理</h1>
-      <el-select v-model="teamSel" class="rm-sel" size="small" placeholder="站点" clearable filterable @change="reload">
-        <el-option label="全部站点" value="" />
-        <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
-      </el-select>
-      <el-input
-        v-model="keyword" class="rm-search" size="small" placeholder="搜索姓名 / 骑手ID / 手机号" clearable
-        :prefix-icon="Search" @input="onKeywordInput" @clear="reload"
-      />
       <div class="rm-actions">
         <el-button
           v-if="canWrite" :loading="importing"
@@ -30,10 +22,20 @@
 
     <section class="rm-list">
       <div class="rm-filter-row">
+        <div class="rm-filter-left">
+          <el-input
+            v-model="keyword" class="rm-search" size="small" placeholder="搜索姓名 / 骑手ID / 手机号" clearable
+            :prefix-icon="Search" @input="onKeywordInput" @clear="reload"
+          />
+          <el-select v-model="teamSel" class="rm-sel" size="small" placeholder="站点" clearable filterable @change="reload">
+            <el-option label="全部站点" value="" />
+            <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
+          </el-select>
+        </div>
         <el-radio-group v-model="workStatus" @change="reload">
           <el-radio-button value="">全部</el-radio-button>
           <el-radio-button value="1">在职</el-radio-button>
-          <el-radio-button value="applied">已申请离职</el-radio-button>
+          <el-radio-button value="applied">申请离职</el-radio-button>
           <el-radio-button value="2">离职</el-radio-button>
         </el-radio-group>
       </div>
@@ -41,7 +43,7 @@
 
         <el-alert v-if="error" type="error" :closable="false" show-icon class="rm-hint">{{ error }}</el-alert>
 
-        <el-card class="rm-table-card" shadow="never">
+        <div class="rm-table-card">
           <el-table
             v-loading="loading" :data="rows" stripe size="small" class="rm-table" height="100%"
             :empty-text="emptyText" :row-class-name="rowClass" @row-click="selectRow"
@@ -87,7 +89,7 @@
               @size-change="() => { page = 1; load(); }"
             />
           </div>
-        </el-card>
+        </div>
     </section>
 
     <el-dialog
@@ -947,10 +949,10 @@ onMounted(() => {
 .rm-add { margin-left: 0; }
 
 .rm-list { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.rm-filter-row { display: flex; align-items: center; gap: var(--sp-12); border-bottom: 1px solid var(--el-border-color-light); padding-bottom: var(--sp-8); }
+.rm-filter-row { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding-bottom: var(--sp-8); }
+.rm-filter-left { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
 .rm-hint { margin-bottom: var(--sp-12); }
 .rm-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.rm-table-card :deep(.el-card__body) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rm-table {
   --el-table-header-bg-color: var(--el-color-primary);
   --el-table-header-text-color: #fff;
