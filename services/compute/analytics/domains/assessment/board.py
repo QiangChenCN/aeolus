@@ -407,11 +407,11 @@ def adverse_ratio(orders):
     return c * 100.0 / total
 
 
-def violation_metrics(team_id, date, pushed, completed, delivery_orders=None):
+def violation_metrics(team_id, date, pushed, completed, delivery_orders=None, violation_raw=RV.UNSET):
     """违规处罚明细派生指标：投诉/差评/索赔/物流责取消/提前点送达 + 高比单物流责取消
     + 不满意率/物流妥投率。
 
-    违规明细不可用（load_team 返回 None）时全部为 None，前端显示「—」；
+    违规明细不可用（load_team_raw 返回 None / fetch_ok=false）时全部为 None，前端显示「—」；
     已刷新但当天 0 条时各计数为 0，比率按 0 计算。
 
     不可用包含两种情况：「从未刷新」与「本次拉取失败」（见 Nest 侧
@@ -422,13 +422,14 @@ def violation_metrics(team_id, date, pushed, completed, delivery_orders=None):
     按运单号 JOIN「是否高比单」二次过滤；为 None 时 gaobi_cancel_liable 记 None（与
     违规明细不可用同等对待，前端显示「—」）。
     """
-    rows = RV.load_team(team_id, date)
-    if rows is None:
+    raw = RV.load_team_raw(team_id, date, violation_raw)
+    if raw is None or raw.get("fetch_ok") is False:
         return {"complaint": None, "bad_review": None, "claim": None,
                 "cancel_liable": None, "early_delivered": None,
                 "gaobi_cancel_liable": None,
                 "false_report_slow_unfinished": None,
                 "unsat_rate": None, "fulfillment_rate": None}
+    rows = raw.get("rows") or []
     c = RV.count_violations(rows, team_id)
     hv_map = RV.build_waybill_highvalue_map(delivery_orders)
     gaobi_cancel = RV.count_gaobi_cancel_liable(rows, team_id, hv_map)
@@ -447,9 +448,9 @@ def violation_metrics(team_id, date, pushed, completed, delivery_orders=None):
     }
 
 
-def _violation_note(team_id, date):
+def _violation_note(team_id, date, violation_raw=RV.UNSET):
     """违规明细不可用时的一句话说明：区分「从未拉取」与「本次拉取失败」。"""
-    raw = RV.load_team_raw(team_id, date)
+    raw = RV.load_team_raw(team_id, date, violation_raw)
     base = "投诉/差评/索赔/不满意率/物流妥投率等违规派生指标暂无数据"
     if raw is None:
         return "违规明细尚未拉取，" + base
@@ -481,11 +482,12 @@ def latest_assessment_data_time(date=None):
     return max(candidates)
 
 
-def build_one(team_id, date=None):
+def build_one(team_id, date=None, violation_payload=RV.UNSET):
     """单站实时概览。date 缺省取北京时间当天。
 
     原始运单缺失即返回 need_refresh=True（运单明细由考核看板刷新写入 PG `delivery_realtime`，
     并非标准达成「刷新数据」）。命中进程内结果缓存直接返回。
+    violation_payload：调用方可预取一次全站违规明细传入，多站点共享，避免 N 次重复 HTTP。
     """
     team_id = str(team_id)
     if date is None:
@@ -565,7 +567,9 @@ def build_one(team_id, date=None):
         "compound_overtime_sec": comp["numerator_sec"],
         "avg_compound_overtime_sec": comp["avg_sec"],
     }
-    result.update(violation_metrics(team_id, date, pushed, completed, orders))
+    # 全站违规明细只读一次：metrics 与不可用说明共用同一份包装，避免同站重复打 Nest。
+    violation_raw = RV.load_team_raw(team_id, date, violation_payload)
+    result.update(violation_metrics(team_id, date, pushed, completed, orders, violation_raw))
     # t8_ontime_rate 依赖违规派生项（虚假报备出餐慢未完成单 / 提前点送达），
     # 须等 violation_metrics 合并后再算；违规明细不可用时这些项为 None → 率值为 None。
     result["t8_ontime_rate"] = ontime_rate(
@@ -584,7 +588,7 @@ def build_one(team_id, date=None):
     # 由前端渲染提示；运单类指标（推配送/完成/T8）仍然有效，故不是 no_data。
     if result.get("complaint") is None:
         result["data_status"] = "partial"
-        result["data_note"] = _violation_note(team_id, date)
+        result["data_note"] = _violation_note(team_id, date, violation_raw)
     CACHE.put_result(MODULE, team_id, date, "", "alldata_v3", result)
     return result
 

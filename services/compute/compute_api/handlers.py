@@ -586,6 +586,7 @@ def _get_ap_dataset(self, qs):
 def _get_assessment_station(self, qs):
     from analytics.domains.assessment import board as RTB
     from analytics.domains.assessment import period as PERIOD
+    from analytics.domains.assessment import violations as RV
     from analytics.core import cache as CACHE
     today = CACHE.today_ymd()
     start = (qs.get("start") or [None])[0] or today
@@ -612,9 +613,13 @@ def _get_assessment_station(self, qs):
         self._json({"ok": False, "error": "无权访问该站点数据", "code": "DATA_SCOPE_DENIED"}, 403); return
     try:
         rows = []
+        # 违规明细是全站单份：一次 station 请求只打 Nest 一次，各站点本地按团队 ID 过滤。
+        # 旧实现每站至少 2 次（指标 + 文案）全站拉取，9 站即 18 次跨进程往返。
+        violation_payload = RV._fetch_day_payload(today) if is_realtime else RV.UNSET
         for team in team_ids:
             try:
-                row = RTB.build_one(team, today) if is_realtime else PERIOD.build_range(team, start, end)
+                row = (RTB.build_one(team, today, violation_payload) if is_realtime
+                       else PERIOD.build_range(team, start, end))
             except Exception:
                 continue  # 单站计算异常不拖垮整批，该站不出现于结果
             rows.append(row)

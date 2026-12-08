@@ -424,6 +424,13 @@ function beijingMs(s) {
    避免把「刚推来的就是最新数据」误判成陈旧而白等一轮。 */
 const FRESH_TOLERANCE_MS = 15000;
 
+/** 手动刷新已经读到该事件对应的数据时，连同未触发的防抖定时器一起清掉。
+    否则定时器 600ms 后用 sinceMs=0 再拉起 waitForFresh，会把 loading 空转到 45s。 */
+function clearSseReadback() {
+  if (rbTimer) { clearTimeout(rbTimer); rbTimer = null; }
+  rbPendingAt = 0;
+}
+
 /**
  * SSE「updated」到达：防抖后回读，并把该事件的服务端时戳带给等待循环。
  *
@@ -441,6 +448,8 @@ function scheduleReadback(at = 0) {
     // 刷新循环或取数周期进行中：时戳留在 rbPendingAt，由 waitForFresh 每轮读取并消费。
     if (refreshing || refreshCycleActive) return;
     const sinceMs = rbPendingAt;
+    // 时戳已被本次刷新自己消费（见 clearSseReadback）：别再起一个没有事件可等的空循环。
+    if (!sinceMs) return;
     rbPendingAt = 0;
     void waitForFresh(lastUpdated.value || null, sinceMs);
   }, 600);
@@ -978,7 +987,7 @@ function waitForFresh(beforeFa, sinceMs = 0, didRefresh = false) {
       const newer = Number.isFinite(faMs) && !(Number.isFinite(beforeMs) && faMs <= beforeMs);
       if (caughtUp || newer) {
         freshest = r.fetched_at;
-        if (rbPendingAt <= eventMs) rbPendingAt = 0; // 已消费到该时戳
+        if (rbPendingAt <= eventMs) clearSseReadback(); // 连防抖定时器一起清，避免随后空转
         break; // 立即收尾（数据与动画/时间同步）
       }
       if (Date.now() < deadline) await sleep(3000);
@@ -1064,14 +1073,10 @@ async function load(silent = false, fetch = false, manual = false) {
       }
       didRefresh = (violationRes && violationRes.ok) || (deliveryRes && deliveryRes.ok);
     }
-    // 手动刷新：两路取数 await 完成后，进入「等待新数据就绪」循环。期间加载动画保持、
-    // 更新时间不变；只有读到 fetched_at 比刷新前新且稳定，才更新表格与更新时间并关闭动画，
-    // 杜绝「动画消失后数据才刷新 / 时间变了数字没变」。
-    if (manual && fetch && !history && didRefresh) {
-      await waitForFresh(lastUpdated.value || null, 0, didRefresh);
-      return; // waitForFresh 自行收尾（循环结束后刷新 loading/updated）
-    }
-    // 非刷新等待场景（页面加载 / 历史 / 手动冷却未实际取数）：单次读盘即展示。
+    // 刷新端点返回时：两路已落盘 + 缓存已失效 + SSE 已发，单次读盘就是完整新数据。
+    // 不再走 waitForFresh 的 45s 循环 —— 它自己清掉时戳后，600ms 的 SSE 防抖定时器
+    // 仍会用 sinceMs=0 再起一个空循环，表现即「数据闪一下又转 10 多秒」。
+    // refreshCycleActive 在本函数 finally 前一直为真，期间到达的 SSE 只会攒着，随后统一清掉。
     const resp = await fetchAssessmentStation({ teams: ids, start, end }).catch((e) => {
       // 请求层异常（网络/超时/5xx）：显式进入错误态，不再静默吞成「空表」或误判「未落盘」。
       hasError.value = true;
@@ -1080,6 +1085,8 @@ async function load(silent = false, fetch = false, manual = false) {
     });
     if (resp) applyStationRows(resp, history);
     if (!history && resp && resp.ok && resp.fetched_at) lastUpdated.value = resp.fetched_at;
+    // 本次刷新已回读到新数据：连同未触发的 SSE 防抖定时器一起清掉，杜绝二次转圈。
+    if (manual && fetch && !history && didRefresh) clearSseReadback();
   } catch (e) {
     if (!silent) ElMessage.error(e.message || '加载失败');
     if (!silent) rows.value = [];

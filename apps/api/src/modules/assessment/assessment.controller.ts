@@ -10,6 +10,7 @@ import { AssessmentCacheService } from './assessment-cache.service';
 import { backfillDates, beijingDate } from './assessment-date.util';
 import { AssessmentEventBus } from './assessment-events.service';
 import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
 
 /**
  * 考核看板自有取数端点。
@@ -33,6 +34,7 @@ export class AssessmentController {
     private readonly cacheSvc: AssessmentCacheService,
     private readonly events: AssessmentEventBus,
     private readonly auto: AssessmentAutoRefreshService,
+    private readonly refresher: AssessmentRefreshCoordinatorService,
   ) {}
 
   /** 手动刷新冷却状态查询（页面加载恢复读秒用）。 */
@@ -143,24 +145,15 @@ export class AssessmentController {
       return { ...cooldown, violation: cooldown, delivery: cooldown };
     }
     try {
-      const [v, d] = await Promise.all([
-        this.violationSvc
-          .fetchAndLand([], date)
-          .catch((e) => ({ ok: false, error: (e as Error).message })),
-        this.deliverySvc
-          .fetchAndLand(date)
-          .catch((e) => ({ ok: false, error: (e as Error).message })),
-      ]);
-      const ok = v.ok || d.ok;
-      if (ok) {
-        await this.cacheSvc.invalidate(date);
-        this.events.emitUpdated(date);
-      }
-      if (manual) this.cooldownSvc.finish(ok);
+      // 同一天的刷新（手动 / 自动 / 多端并发）由协调器单飞：重叠时复用在途取数，
+      // 不再重复触发风神全站导出 —— 这是偶发 30~180s 长等待的主要来源。
+      const r = await this.refresher.refresh(date);
+      if (manual) this.cooldownSvc.finish(r.ok);
       return {
-        ok,
-        violation: { ok: v.ok, msg: (v as any).msg, error: (v as any).error },
-        delivery: { ok: d.ok, msg: (d as any).msg, error: (d as any).error },
+        ok: r.ok,
+        violation: r.violation,
+        delivery: r.delivery,
+        durations_ms: r.durations_ms,
         ...(manual ? { remaining_sec: this.cooldownSvc.remainingSec() } : {}),
       };
     } catch (e) {

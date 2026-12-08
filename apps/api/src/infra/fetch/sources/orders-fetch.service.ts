@@ -139,6 +139,9 @@ export class OrdersFetchService {
     this.logger.log(
       `运单取数：异步导出（无分页兜底）${teamIds.length ? `，站点 ${teamIds.join(',')}` : '，全站'}...`,
     );
+    // 完整性对账的「第 1 页 total」与导出互不依赖：并行发出，导出完成后再取结果。
+    // 串行时这段固定多一次风神往返（实测约 1s，慢时更久），且对账失败已被 queryTotal 吞掉。
+    const totalPromise = teamIds.length ? null : this.queryTotal(startMs, endMs, timeField);
     let rows: OrderRow[];
     try {
       rows = await this.exportSvc.exportOrders(startMs, endMs, timeField, this.cookie, teamIds);
@@ -154,7 +157,7 @@ export class OrdersFetchService {
 
     // 完整性核对：仅全站导出时做。按站点导出时 queryTracking 的 total 口径无法保证与
     // teamIds 一致（若忽略该参数会返回全站 total），差行会误判残缺，故跳过。
-    const total = teamIds.length ? null : await this.queryTotal(startMs, endMs, timeField);
+    const total = totalPromise ? await totalPromise : null;
     if (VERIFY_TOTAL && total != null) {
       const gap = Math.max(0, total - deduped.length);
       const tol = shortTolerance(total);

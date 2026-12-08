@@ -8,6 +8,7 @@ import { AssessmentCooldownService } from './assessment-cooldown.service';
 import { AssessmentCacheService } from './assessment-cache.service';
 import { AssessmentEventBus, InMemoryAssessmentEventBus } from './assessment-events.service';
 import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
 import { AssessmentHistoryStoreService } from './assessment-history-store.service';
 import { AssessmentDetailStoreService } from './assessment-detail-store.service';
 import { VisitFetchService } from './visit-fetch.service';
@@ -36,6 +37,7 @@ import { AssessmentInternalController } from './assessment-internal.controller';
     AssessmentCacheService,
     { provide: AssessmentEventBus, useClass: InMemoryAssessmentEventBus },
     AssessmentAutoRefreshService,
+    AssessmentRefreshCoordinatorService,
     AssessmentHistoryStoreService,
     AssessmentDetailStoreService,
     VisitFetchService,

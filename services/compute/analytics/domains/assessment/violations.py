@@ -228,6 +228,11 @@ def count_gaobi_cancel_liable(rows, team_id, hv_map):
 
 
 # ───────────────────────── 读侧：读考核看板自有 PG 数据 ─────────────────────────
+# 区分「调用方没传 payload」与「调用方明确传入 None（预取失败）」：
+# 单次 station 请求只拉一次全站违规明细，再由各站点本地过滤，避免 N 站点 × 全站行的重复 HTTP。
+UNSET = object()
+
+
 def _fetch_day_payload(date):
     """经 Nest 内部端点读某天**全站**违规明细；不可用（Nest 不可达 / PG 未启用）返回 None。"""
     try:
@@ -237,14 +242,17 @@ def _fetch_day_payload(date):
     return j if isinstance(j, dict) else None
 
 
-def load_team_raw(team_id, date):
+def load_team_raw(team_id, date, payload=UNSET):
     """读站点违规明细的原始包装 dict（含 fetched_at / rows）；不可用返回 None。
 
     数据源为 PG 表 `violation_realtime`（全站当天一份，与旧「全站单文件」同形态）：
     该表没有 team_id 列，明细行自带「团队ID」，故在此按团队ID过滤出本站点行，
     重建与单站点等价的包装，使 load_team / board 的调用方无需感知底层是表还是文件。
+
+    payload：可选的全站包装（单次 station 请求预取）；显式传 None 表示预取失败，
+    不再重复打 Nest。缺省 UNSET 时才自行调用 `_fetch_day_payload`。
     """
-    j = _fetch_day_payload(date)
+    j = _fetch_day_payload(date) if payload is UNSET else payload
     if not j or j.get("ok") is not True:
         return None
     all_rows = j.get("rows")
@@ -252,6 +260,8 @@ def load_team_raw(team_id, date):
         return None
     team_rows = [r for r in all_rows if _pick(r, TEAM_ID_KEYS) == str(team_id)]
     return {
+        # 带 ok 标记，使该包装可再次作为 load_team_raw 的 payload 复用（board 指标+文案共用）。
+        "ok": True,
         "date": j.get("date") or date,
         "team_id": str(team_id),
         "fetched_at": j.get("fetched_at"),
@@ -261,9 +271,9 @@ def load_team_raw(team_id, date):
     }
 
 
-def load_team(team_id, date):
+def load_team(team_id, date, payload=UNSET):
     """读站点违规明细 list[dict]；「未入库 / 读不到」返回 None（与「已入库但 0 条」区分）。"""
-    raw = load_team_raw(team_id, date)
+    raw = load_team_raw(team_id, date, payload)
     if raw is None:
         return None
     if raw.get("fetch_ok") is False:
@@ -277,5 +287,5 @@ __all__ = [
     "STATUS_ESTABLISHED", "METRIC_KEYS", "WAYBILL_JOIN_KEYS",
     "day_range", "parse_csv", "count_violations", "unsat_rate", "fulfillment_rate",
     "group_by_team", "build_waybill_highvalue_map", "count_gaobi_cancel_liable",
-    "load_team_raw", "load_team",
+    "load_team_raw", "load_team", "UNSET",
 ]

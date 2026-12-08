@@ -37,11 +37,19 @@ export class PythonComputeAdapter implements ComputePort {
       return { ok: false, error: 'PYTHON_COMPUTE_URL not configured' };
     }
     const url = rawPath ? `${base}${path}` : `${base}${path}`;
+    // 实时监控 station 读盘是前端刷新链路的最后一环；上游卡住时不能让 Nest 请求永久悬挂。
+    // 前端该接口 30s 超时，这里留 10s 余量；其它计算端点保持原行为（重计算可能很慢）。
+    const stationTimeoutMs = rawPath && path === '/api/assessment/station'
+      ? Number(this.config.get<string>('PYTHON_COMPUTE_STATION_TIMEOUT_MS') || '40000')
+      : 0;
+    const ctrl = stationTimeoutMs > 0 ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), stationTimeoutMs) : null;
     try {
       const res = await fetch(url, {
         method,
         headers: { 'content-type': 'application/json', ...(headers || {}) },
         body: method === 'POST' && body != null ? JSON.stringify(body) : undefined,
+        signal: ctrl ? ctrl.signal : undefined,
       });
       const text = await res.text();
       let data: unknown;
@@ -63,6 +71,8 @@ export class PythonComputeAdapter implements ComputePort {
       return { ok: true, data };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
   }
 }

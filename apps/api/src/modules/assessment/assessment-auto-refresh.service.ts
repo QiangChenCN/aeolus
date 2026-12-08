@@ -2,11 +2,8 @@ import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
 import { VisitFetchService } from './visit-fetch.service';
-import { AssessmentEventBus } from './assessment-events.service';
-import { AssessmentCacheService } from './assessment-cache.service';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
 
 /**
  * 考核看板「服务端定时取数」—— 取代前端固定间隔盲轮询。
@@ -32,11 +29,8 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
   private readonly configFile: string;
 
   constructor(
-    private readonly violationSvc: AssessmentViolationFetchService,
-    private readonly deliverySvc: AssessmentDeliveryFetchService,
     private readonly visitSvc: VisitFetchService,
-    private readonly events: AssessmentEventBus,
-    private readonly cacheSvc: AssessmentCacheService,
+    private readonly refresher: AssessmentRefreshCoordinatorService,
     private readonly config: ConfigService,
   ) {
     // 默认开启；ASSESSMENT_AUTO_REFRESH=false 可关闭（完全由手动刷新驱动）。
@@ -125,36 +119,30 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
   private async tick(): Promise<void> {
     this.loadPersisted(); // 感知其他实例写入的开关/间隔
     if (!this.enabled || this.refreshing) return;
+    const date = this.todayYmd();
+    // 手动刷新 / 其他实例的刷新已在途：本轮直接跳过，避免两个全站导出并发。
+    if (this.refresher.isRefreshing(date)) return;
     const now = Date.now();
     if (now - this.lastFetch < this.intervalSec * 1000) return;
     this.lastFetch = now;
-    await this.refreshAll(this.todayYmd());
+    await this.refreshAll(date);
   }
 
-  /** 违规 + 运单两路取数 → 落盘 → 递增共享 generation → 广播 updated。 */
+  /** 走统一协调器取数（与手动刷新单飞）→ 商家拜访取数。 */
   async refreshAll(date: string): Promise<void> {
     if (this.refreshing) return;
     this.refreshing = true;
     try {
-      const [v, d] = await Promise.all([
-        this.violationSvc.fetchAndLand([], date),
-        this.deliverySvc.fetchAndLand(date),
-      ]);
-      if (v.ok || d.ok) {
-        await this.cacheSvc.invalidate(date);
-        this.events.emitUpdated(date);
-        this.logger.log(
-          `考核看板自动取数完成：violation.ok=${v.ok}, delivery.ok=${d.ok}`,
-        );
-      } else {
+      const r = await this.refresher.refresh(date);
+      if (!r.ok) {
         this.logger.warn(
-          `考核看板自动取数两路均未成功：${v.msg} / ${d.msg}`,
+          `考核看板自动取数两路均未成功：${r.violation.error || r.violation.msg} / ${r.delivery.error || r.delivery.msg}`,
         );
       }
       // 商家拜访取数（尽力而为，失败不影响主流程）：落历史库，供历史区间聚合读取。
       try {
-        const r = await this.visitSvc.fetchAndLand(undefined, date);
-        if (!r.ok) this.logger.warn('考核看板商家拜访取数未成功：' + r.msg);
+        const visit = await this.visitSvc.fetchAndLand(undefined, date);
+        if (!visit.ok) this.logger.warn('考核看板商家拜访取数未成功：' + visit.msg);
       } catch (ve) {
         this.logger.warn('考核看板商家拜访取数异常：' + (ve as Error).message);
       }
