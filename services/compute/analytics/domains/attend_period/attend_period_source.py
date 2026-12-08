@@ -213,6 +213,7 @@ def _config_periods(schedule_periods, month):
             "orders_req": c.get("orders"),
             "online_req_h": c.get("effective_online_req_h"),
             "weight": PC.norm_weight(c.get("weight")),
+            "coefficient": PC.norm_coefficient(c.get("coefficient")),
             "configured": True,
             "actual_num": (sp or {}).get("actual_num"),
             "predict_num": (sp or {}).get("predict_num"),
@@ -221,38 +222,24 @@ def _config_periods(schedule_periods, month):
     return out
 
 
-def _periods_with_target(periods, station_rows):
-    """仅保留「至少一个站点有目标」的时段列。
+def _board_periods(periods, station_rows):
+    """保留全部配置时段列（含整列无目标的时段）。
 
-    目标取各站 metrics 同 time_code 的 target（排班目标 predict_num）；
-    若某时段所有站点都没有目标（未排到 / 0），则该时段列不展示。
-    全天列（is_full_day）不参与此过滤。
+    无目标时段在站点看板「得分」列按达成处理（前端判定 noTarget → 达标），
+    其余三张率值表展示为空；若在此过滤掉，这些时段就无法参与计分。
     """
-    rows = station_rows or []
-    out = []
-    for p in periods or []:
-        if p.get("is_full_day"):
-            out.append(p)
-            continue
-        tc = str(p.get("time_code"))
-        has_target = any(
-            (_norm_int(((sr.get("metrics") or {}).get(tc) or {}).get("target")) or 0) > 0
-            for sr in rows
-        )
-        if has_target:
-            out.append(p)
-    return out
+    return list(periods or [])
 
 
 def _station_periods(periods, date=None):
     """站点卡片时段列顺序：全天(9999) 排第一，真实时段按传入顺序（时段设置保存顺序）。
 
-    旧落盘快照（加权口径上线前生成）的 periods 不带 weight：按「时段设置」的
-    名称 / 起止时间回填，让历史缓存无需重新拉取实时数据也能按当前权重加权。
+    旧落盘快照（加权口径上线前生成）的 periods 不带 weight / coefficient：按「时段设置」
+    的名称 / 起止时间回填，让历史缓存无需重新拉取实时数据也能按当前配置计算得分。
 
     ended：按北京时间判断该时段是否已结束（历史日期全部已结束、未来日期全部未结束、
-    当天按 end_time 比较；end <= start 视为跨到次日，当天内不算结束）。前端全天列
-    对未结束的时段按 100% 参与加权，避免当天进行中的时段拖低全天达成率。
+    当天按 end_time 比较；end <= start 视为跨到次日，当天内不算结束）。
+    coefficient：时段系数（0-10，缺省 1.0），站点看板「得分」列按达标时段累加。
     """
     date_str = str(date or "")[:10]
     month = date_str[:7] if date_str else None
@@ -262,11 +249,16 @@ def _station_periods(periods, date=None):
 
     by_name = {}
     by_time = {}
+    coeff_by_name = {}
+    coeff_by_time = {}
     if month:
         for c in PC.load(month=month).get("periods") or []:
             w = PC.norm_weight(c.get("weight"))
             by_name.setdefault(c.get("name"), w)
             by_time.setdefault((c.get("start"), c.get("end")), w)
+            cf = PC.norm_coefficient(c.get("coefficient"))
+            coeff_by_name.setdefault(c.get("name"), cf)
+            coeff_by_time.setdefault((c.get("start"), c.get("end")), cf)
 
     def _weight_of(p):
         if p.get("weight") is not None:
@@ -275,6 +267,14 @@ def _station_periods(periods, date=None):
         if w is None:
             w = by_time.get((p.get("start_time"), p.get("end_time")))
         return 100.0 if w is None else w
+
+    def _coefficient_of(p):
+        if p.get("coefficient") is not None:
+            return PC.norm_coefficient(p.get("coefficient"))
+        cf = coeff_by_name.get(p.get("time_name"))
+        if cf is None:
+            cf = coeff_by_time.get((p.get("start_time"), p.get("end_time")))
+        return 1.0 if cf is None else cf
 
     def _hm(s):
         if not s or ":" not in str(s):
@@ -302,6 +302,7 @@ def _station_periods(periods, date=None):
         "time_name": p.get("time_name"),
         "is_full_day": False,
         "weight": _weight_of(p),
+        "coefficient": _coefficient_of(p),
         "ended": _ended(p),
         "end_time": p.get("end_time"),
     } for p in periods]
@@ -434,8 +435,8 @@ def to_rider_detail(ds):
     """投影为「骑手明细」接口返回结构。"""
     rider_rows = ds.get("rider_rows") or []
     # 时段列以「考核设置 → 时段设置」为准（兼容旧缓存快照，投影时按当前配置重排）；
-    # 所有站点都没有目标的时段不展示
-    periods = _periods_with_target(
+    # 保留全部配置时段，无目标时段在站点看板按达成计分
+    periods = _board_periods(
         _config_periods(ds.get("periods") or [], str(ds.get("date") or "")[:7]),
         ds.get("station_rows") or [],
     )
@@ -487,7 +488,7 @@ def to_station_data(ds):
             cell["achieved"] = n
             cell["rate"] = _rate(n, cell.get("target"))
     # 所有站点都没有目标的时段列不展示（全天列不受影响）
-    periods = _periods_with_target(
+    periods = _board_periods(
         _station_periods(
             _config_periods(ds.get("periods") or [], str(ds.get("date") or "")[:7]),
             str(ds.get("date") or ""),

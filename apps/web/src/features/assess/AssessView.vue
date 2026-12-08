@@ -1,21 +1,24 @@
 <template>
-  <div class="assess">
-    <div class="assess-bar">
-      <el-tabs
-        v-model="activePath" type="card" class="assess-tabs"
-        @tab-change="(p) => $router.push(String(p))"
-      >
-        <el-tab-pane label="服务质量设置" name="/assess/service" />
-        <el-tab-pane label="标准达成设置" name="/assess/standard" />
-        <el-tab-pane label="时段设置" name="/assess/period" />
-        <el-tab-pane label="天气设置" name="/assess/weather" />
-        <el-tab-pane label="展示站点设置" name="/assess/display-sites" />
-      </el-tabs>
+  <!-- 页面级统一 small：考核设置下所有 tab 页面（含 router-view 子组件）的 Element Plus 组件默认尺寸为 small -->
+  <el-config-provider size="small">
+    <div class="assess">
+      <div class="assess-bar">
+        <el-tabs
+          v-model="activePath" class="assess-tabs"
+          @tab-change="(p) => $router.push(String(p))"
+        >
+          <el-tab-pane label="服务质量设置" name="/assess/service" />
+          <el-tab-pane label="标准达成设置" name="/assess/standard" />
+          <el-tab-pane label="时段设置" name="/assess/period" />
+          <el-tab-pane label="天气设置" name="/assess/weather" />
+          <el-tab-pane label="展示站点设置" name="/assess/display-sites" />
+        </el-tabs>
+      </div>
+      <router-view v-slot="{ Component }">
+        <component :is="Component" />
+      </router-view>
     </div>
-    <router-view v-slot="{ Component }">
-      <component :is="Component" />
-    </router-view>
-  </div>
+  </el-config-provider>
 </template>
 
 <script setup>
@@ -41,8 +44,6 @@ const activePath = computed({
 <style scoped>
 .assess { display: flex; flex-direction: column; min-height: 100%; }
 .assess-bar { padding: var(--sp-12) var(--sp-20) 0; background: var(--el-bg-color); }
-/* 分段式 tab：全局统一样式，此处只隐藏内容区 */
-.assess-tabs { box-shadow: none; }
+/* 内容区由 router-view 渲染，仅隐藏 tabs 自带内容区；标签栏走 Element Plus 默认样式 */
 .assess-tabs :deep(.el-tabs__content) { display: none; }
-.assess-tabs :deep(.el-tabs__item) { height: 40px; line-height: 40px; }
 </style>

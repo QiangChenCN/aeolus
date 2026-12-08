@@ -12,7 +12,8 @@
 
     <div v-if="selected" class="rt-body">
       <div class="rt-left">
-      <section class="rt-panel rt-online-panel">
+      <el-segmented v-model="leftView" :options="leftViewOptions" block class="rt-left-seg" />
+      <section v-if="leftView === 'online'" class="rt-panel rt-online-panel">
         <header class="rt-panel-hd">
           <div>
             <div class="rt-panel-title">实时在线 <em>{{ stationOnlineCards.length }} 站</em></div>
@@ -57,9 +58,9 @@
         </div>
       </section>
 
-      <section class="rt-panel rt-station-panel">
+      <section v-if="leftView === 'achievement'" class="rt-panel rt-station-panel">
         <header class="rt-panel-hd">
-          <div class="rt-panel-title">达成情况 <em>{{ stationCards.length }} 站</em></div>
+          <div class="rt-panel-title">预估达成 <em>{{ stationCards.length }} 站</em></div>
           <span class="rt-panel-sub">{{ selected.time_name }}</span>
         </header>
 
@@ -125,18 +126,18 @@
               <el-option label="全选" :value="SELECT_ALL" />
               <el-option v-for="v in delivOptions" :key="v" :label="String(v)" :value="v" />
             </el-select>
-            <el-radio-group v-model="statusFilter">
-              <el-radio-button value="all">全部</el-radio-button>
-              <el-radio-button value="achieved">已达标</el-radio-button>
-              <el-radio-button value="projected">可达标</el-radio-button>
-              <el-radio-button value="bad">不可达标</el-radio-button>
-            </el-radio-group>
+            <el-select v-model="statusFilter" class="rt-status-sel">
+              <el-option label="全部" value="all" />
+              <el-option label="已达标" value="achieved" />
+              <el-option label="可达标" value="projected" />
+              <el-option label="不可达标" value="bad" />
+            </el-select>
           </div>
         </header>
 
         <div class="rt-table">
           <el-table
-            :data="pagedRiders" stripe class="rt-el-table" height="100%"
+            :data="pagedRiders" stripe size="small" class="rt-el-table" height="100%"
             empty-text="该筛选条件下暂无骑手" :default-sort="{ prop: 'orders', order: orderSort || undefined }"
             @sort-change="onOrderSortChange"
           >
@@ -221,6 +222,13 @@ const {
   keyword, statusFilter, schedFilter, wsFilter, delivFilter,
   page, pageSize, orderSort,
 } = storeToRefs(store);
+
+/* 左侧分段控制器：实时在线 / 预估达成 二选一展示 */
+const leftView = ref('online');
+const leftViewOptions = [
+  { label: '实时在线', value: 'online' },
+  { label: '预估达成', value: 'achievement' },
+];
 
 /* 北京时间时钟：每 30 秒跳一次，让进行中时段的剩余时长持续更新 */
 const nowTick = ref(Date.now());
@@ -623,6 +631,7 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 /* ── 主体两栏 ── */
 .rt-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--sp-16); }
 .rt-left { min-height: 0; display: flex; flex-direction: column; gap: var(--sp-16); }
+.rt-left-seg { flex: none; }
 .rt-online-panel { flex: 1; min-height: 0; }
 .rt-station-panel { flex: 1; min-height: 0; }
 .rt-panel { min-height: 0; display: flex; flex-direction: column; border: var(--bw) solid var(--el-border-color-lighter); border-radius: var(--r-modal); background: var(--el-bg-color); overflow: hidden; }
@@ -673,10 +682,11 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 /* 骑手明细表 */
 .rt-riders-hd { align-items: center; }
 .rt-tools { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; justify-content: flex-end; }
-.rt-search { width: 170px; }
-.rt-ws-sel { width: 160px; }
-.rt-deliv-sel { width: 160px; }
-.rt-sched-sel { width: 120px; }
+.rt-search { width: 130px; }
+.rt-ws-sel { width: 130px; }
+.rt-deliv-sel { width: 130px; }
+.rt-sched-sel { width: 100px; }
+.rt-status-sel { width: 100px; }
 .rt-table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 /* 表头统一主题色底 + 白字（与站点看板等一致） */
 .rt-el-table {

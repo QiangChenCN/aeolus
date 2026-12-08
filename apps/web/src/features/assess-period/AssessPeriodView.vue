@@ -77,6 +77,14 @@
             </div>
           </template>
         </el-table-column>
+        <el-table-column label="时段系数" min-width="120" align="center">
+          <template #default="{ row }">
+            <el-input-number
+              v-model="row.coefficient" :min="0" :max="10" :precision="2"
+              :controls="false" :disabled="!editable"
+            />
+          </template>
+        </el-table-column>
         <el-table-column label="操作" width="160" align="center" fixed="right">
           <template #default="{ $index }">
             <el-button link :disabled="!editable || $index === 0" @click="move($index, -1)">上移</el-button>
@@ -165,6 +173,7 @@ function toRow(p = {}) {
     orders: numOr(p.orders, 0),
     online: numOr(p.effective_online_req_h, durationValue(start, end) ?? 0),
     weight: numOr(p.weight, 100),
+    coefficient: numOr(p.coefficient, 1),
   };
 }
 
@@ -204,6 +213,8 @@ function validate() {
     if (h === null || h < 0) return `${no}：有效在线时长要求须为非负数字`;
     const w = numOr(r.weight, null);
     if (w === null || w < 0 || w > 100) return `${no}：时段权重须在 0~100 之间`;
+    const c = numOr(r.coefficient, null);
+    if (c === null || c < 0 || c > 10) return `${no}：时段系数须在 0~10 之间`;
   }
   return '';
 }
@@ -225,6 +236,7 @@ async function save() {
       orders: numOr(r.orders, 0),
       effective_online_req_h: numOr(r.online, 0),
       weight: numOr(r.weight, 100),
+      coefficient: numOr(r.coefficient, 1),
     }));
     const res = await savePeriodConfig({ month: month.value, periods });
     if (res && res.ok) {
@@ -290,6 +302,7 @@ function addRow() {
     name: '',
     orders: 0,
     weight: 100,
+    coefficient: 1,
     effective_online_req_h: 2,
   }));
   savedInfo.value = false;

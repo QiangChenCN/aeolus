@@ -66,7 +66,7 @@
                   <span class="dv-feedback-text" :class="{ 'dv-feedback-none': !row.hasFeedback }" :title="row.feedbackText">{{ row.feedbackText }}</span>
                   <el-button
                     v-perm="'feedback:write'"
-                    link type="primary" size="default" class="dv-feedback-btn"
+                    link type="primary" size="small" class="dv-feedback-btn"
                     @click="openFeedback(row)"
                   >{{ row.hasFeedback ? '编辑' : '反馈' }}</el-button>
                 </div>

@@ -491,6 +491,13 @@ export class ConfigService {
       } catch {
         p.weight = 100;
       }
+      try {
+        let c = parseFloat(p.coefficient !== undefined && p.coefficient !== null ? String(p.coefficient) : '1');
+        if (c < 0 || c > 10) c = 1;
+        p.coefficient = Math.round(c * 100) / 100;
+      } catch {
+        p.coefficient = 1;
+      }
     }
     return {
       ok: true,
@@ -525,12 +532,16 @@ export class ConfigService {
     const weight = parseFloat(p.weight !== undefined && p.weight !== null ? String(p.weight) : '100');
     if (isNaN(weight)) throw new Error('时段权重须为数字');
     if (weight < 0 || weight > 100) throw new Error('时段权重须在 0-100 之间（百分比）');
+    const coefficient = parseFloat(p.coefficient !== undefined && p.coefficient !== null ? String(p.coefficient) : '1');
+    if (isNaN(coefficient)) throw new Error('时段系数须为数字');
+    if (coefficient < 0 || coefficient > 10) throw new Error('时段系数须在 0-10 之间');
     return {
       start,
       end,
       name,
       orders,
       weight: Math.round(weight * 100) / 100,
+      coefficient: Math.round(coefficient * 100) / 100,
       period_duration_h: this.periodDurationH(start, end),
       effective_online_req_h: Math.round(req * 100) / 100,
     };

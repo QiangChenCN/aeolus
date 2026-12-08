@@ -17,7 +17,7 @@
     "updated_at": "ISO8601",
     "periods": [
       {"start": "00:00", "end": "01:30", "name": "凌晨1", "orders": 1, "weight": 100,
-       "period_duration_h": 1.5, "effective_online_req_h": 1.5},
+       "coefficient": 1.0, "period_duration_h": 1.5, "effective_online_req_h": 1.5},
       ...
     ]
   }
@@ -28,6 +28,7 @@
                             可编辑（落盘），缺省取时段时长。
 
 时段权重 weight：百分比系数（0–100），缺省 100，可编辑，须在 0–100 之间。
+时段系数 coefficient：乘数系数（0–10），缺省 1.0，可编辑，须在 0–10 之间；与 weight 是不同参数。
 
 未保存月份口径（2026-11-10 起，不回落默认）：
   文件缺失时 load() 返回 periods=[] 且 configured=False；计算侧据此判定「该月未配置时段」，
@@ -39,6 +40,7 @@
   load(month=None)         -> {schema_version, month, updated_at, configured, periods, editable}
   unconfigured_note(month, configured=False) -> 无时段规则月份的统一提示文案
   norm_weight(v)           -> 时段权重归一化（0-100，缺省/非法 100）
+  norm_coefficient(v)      -> 时段系数归一化（0-10，缺省/非法 1.0）
 
 写入由 Nest ConfigService 统一负责；本模块只做计算侧只读解析。
 """
@@ -110,6 +112,22 @@ def norm_weight(v):
         return 100.0
 
 
+def norm_coefficient(v):
+    """时段系数归一化（0-10）；缺失 / 非法 / 越界一律回落 1.0（等价于不加成）。
+
+    配置侧与计算侧共用；旧缓存的时段列不含该字段时据此兜底。
+    """
+    try:
+        if v is None or v == "":
+            return 1.0
+        c = float(v)
+        if c < 0 or c > 10:
+            return 1.0
+        return round(c, 2)
+    except (ValueError, TypeError):
+        return 1.0
+
+
 def _read(month):
     p = _path_for(month)
     if not os.path.exists(p):
@@ -137,7 +155,8 @@ def load(month=None):
 
     时段时长 period_duration_h 始终由起止时间重算（避免落盘冗余字段漂移）；
     有效在线时长要求 effective_online_req_h 缺省取时段时长（兼容旧文件 duration_h）；
-    时段权重 weight 缺省 100（旧文件 1.0 视为 100）。
+    时段权重 weight 缺省 100（旧文件 1.0 视为 100）；
+    时段系数 coefficient 缺省 1.0。
     """
     month = month or current_month()
     d = _read(month)
@@ -169,6 +188,8 @@ def load(month=None):
             p["weight"] = round(weight, 2)
         except Exception:
             p["weight"] = 100
+        # 时段系数：乘数（0-10），缺省 1.0，兼容旧文件缺字段
+        p["coefficient"] = norm_coefficient(p.get("coefficient"))
     return {
         "schema_version": 3,
         "month": month,

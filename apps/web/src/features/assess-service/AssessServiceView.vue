@@ -168,7 +168,7 @@
           <el-button size="small" text type="danger" @click="removeOverride(i)">删除</el-button>
         </div>
         <div class="asq-sp-actions">
-          <el-button type="primary" size="default" @click="addOverride">+ 添加特殊日期</el-button>
+          <el-button type="primary" size="small" @click="addOverride">+ 添加特殊日期</el-button>
           <span v-if="!dateOverrides.length" class="asq-tip">暂无特殊日期</span>
         </div>
       </div>
