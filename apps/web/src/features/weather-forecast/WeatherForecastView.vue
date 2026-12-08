@@ -78,59 +78,61 @@
                   <span>{{ viewMode === 'day' ? '未来30天降水' : '未来 24 小时降水' }}</span>
                 </div>
                 <template v-if="card.data">
-                  <div v-if="card.chart.points.length" class="wf-chart">
-                    <div class="wf-chart-ticks">
-                      <div v-for="p in card.chart.points" :key="p.key" class="wf-chart-tick">
-                        <span v-if="viewMode === 'day'" class="wf-tick-label">{{ p.label }}</span>
-                        <i class="wf-qi wf-tick-icon" :class="['qi-' + p.code, 'ic-' + p.icon]" />
-                        <span class="wf-tick-desc">{{ p.desc }}</span>
-                        <span class="wf-tick-temp">{{ p.tempText }}</span>
+                  <div v-if="card.chart.points.length" class="wf-chart" :style="{ '--wf-chart-width': card.chart.width + 'px' }">
+                    <div class="wf-chart-scroll">
+                      <div class="wf-chart-ticks">
+                        <div v-for="p in card.chart.points" :key="p.key" class="wf-chart-tick">
+                          <span v-if="viewMode === 'day'" class="wf-tick-label">{{ p.label }}</span>
+                          <i class="wf-qi wf-tick-icon" :class="['qi-' + p.code, 'ic-' + p.icon]" />
+                          <span class="wf-tick-desc">{{ p.desc }}</span>
+                          <span class="wf-tick-temp">{{ p.tempText }}</span>
+                        </div>
                       </div>
-                    </div>
-                    <div class="wf-chart-plot">
-                      <svg class="wf-chart-svg" :viewBox="`0 0 ${card.chart.width} ${card.chart.height}`" preserveAspectRatio="none">
-                        <defs>
-                          <linearGradient :id="`wf-area-${card.svgKey}`" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="0%" :stop-color="card.chart.stroke" stop-opacity="0.22" />
-                            <stop offset="100%" :stop-color="card.chart.stroke" stop-opacity="0" />
-                          </linearGradient>
-                          <linearGradient
+                      <div class="wf-chart-plot">
+                        <svg class="wf-chart-svg" :viewBox="`0 0 ${card.chart.width} ${card.chart.height}`" preserveAspectRatio="none">
+                          <defs>
+                            <linearGradient :id="`wf-area-${card.svgKey}`" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="0%" :stop-color="card.chart.stroke" stop-opacity="0.22" />
+                              <stop offset="100%" :stop-color="card.chart.stroke" stop-opacity="0" />
+                            </linearGradient>
+                            <linearGradient
+                              v-for="seg in card.chart.segments"
+                              :key="seg.key"
+                              :id="`wf-line-${card.svgKey}-${seg.index}`"
+                              gradientUnits="userSpaceOnUse"
+                              :x1="seg.x1"
+                              :y1="seg.y1"
+                              :x2="seg.x2"
+                              :y2="seg.y2"
+                            >
+                              <stop offset="0%" :stop-color="seg.fromColor" />
+                              <stop offset="100%" :stop-color="seg.toColor" />
+                            </linearGradient>
+                          </defs>
+                          <path :d="card.chart.area" :fill="`url(#wf-area-${card.svgKey})`" />
+                          <path
                             v-for="seg in card.chart.segments"
                             :key="seg.key"
-                            :id="`wf-line-${card.svgKey}-${seg.index}`"
-                            gradientUnits="userSpaceOnUse"
-                            :x1="seg.x1"
-                            :y1="seg.y1"
-                            :x2="seg.x2"
-                            :y2="seg.y2"
-                          >
-                            <stop offset="0%" :stop-color="seg.fromColor" />
-                            <stop offset="100%" :stop-color="seg.toColor" />
-                          </linearGradient>
-                        </defs>
-                        <path :d="card.chart.area" :fill="`url(#wf-area-${card.svgKey})`" />
-                        <path
-                          v-for="seg in card.chart.segments"
-                          :key="seg.key"
-                          :d="seg.path"
-                          fill="none"
-                          :stroke="`url(#wf-line-${card.svgKey}-${seg.index})`"
-                          stroke-width="2"
-                          stroke-linecap="round"
-                          vector-effect="non-scaling-stroke"
-                        />
-                      </svg>
-                      <div class="wf-chart-values" aria-hidden="true">
-                        <span
-                          v-for="p in card.chart.points"
-                          :key="p.key"
-                          class="wf-chart-value"
-                          :style="chartValueStyle(p, card.chart)"
-                        >{{ p.precipText }}</span>
+                            :d="seg.path"
+                            fill="none"
+                            :stroke="`url(#wf-line-${card.svgKey}-${seg.index})`"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            vector-effect="non-scaling-stroke"
+                          />
+                        </svg>
+                        <div class="wf-chart-values" aria-hidden="true">
+                          <span
+                            v-for="p in card.chart.points"
+                            :key="p.key"
+                            class="wf-chart-value"
+                            :style="chartValueStyle(p, card.chart)"
+                          >{{ p.precipText }}</span>
+                        </div>
                       </div>
-                    </div>
-                    <div v-if="viewMode === 'hour'" class="wf-chart-hours">
-                      <span v-for="p in card.chart.points" :key="p.key" class="wf-hour-label">{{ p.label }}</span>
+                      <div v-if="viewMode === 'hour'" class="wf-chart-hours">
+                        <span v-for="p in card.chart.points" :key="p.key" class="wf-hour-label">{{ p.label }}</span>
+                      </div>
                     </div>
                   </div>
                   <div v-else class="wf-card-empty">暂无预测数据</div>
@@ -180,59 +182,61 @@
                         <div class="wf-forecast-head">
                           {{ viewMode === 'day' ? '未来30天降水' : '未来 24 小时降水' }}
                         </div>
-                        <div v-if="s.chart.points.length" class="wf-chart wf-station-chart">
-                          <div class="wf-chart-ticks">
-                            <div v-for="p in s.chart.points" :key="p.key" class="wf-chart-tick">
-                              <span v-if="viewMode === 'day'" class="wf-tick-label">{{ p.label }}</span>
-                              <i class="wf-qi wf-tick-icon" :class="['qi-' + p.code, 'ic-' + p.icon]" />
-                              <span class="wf-tick-desc">{{ p.desc }}</span>
-                              <span class="wf-tick-temp">{{ p.tempText }}</span>
+                        <div v-if="s.chart.points.length" class="wf-chart wf-station-chart" :style="{ '--wf-chart-width': s.chart.width + 'px' }">
+                          <div class="wf-chart-scroll">
+                            <div class="wf-chart-ticks">
+                              <div v-for="p in s.chart.points" :key="p.key" class="wf-chart-tick">
+                                <span v-if="viewMode === 'day'" class="wf-tick-label">{{ p.label }}</span>
+                                <i class="wf-qi wf-tick-icon" :class="['qi-' + p.code, 'ic-' + p.icon]" />
+                                <span class="wf-tick-desc">{{ p.desc }}</span>
+                                <span class="wf-tick-temp">{{ p.tempText }}</span>
+                              </div>
                             </div>
-                          </div>
-                          <div class="wf-chart-plot">
-                            <svg class="wf-chart-svg" :viewBox="`0 0 ${s.chart.width} ${s.chart.height}`" preserveAspectRatio="none">
-                              <defs>
-                                <linearGradient :id="`wf-area-${s.svgKey}`" x1="0" y1="0" x2="0" y2="1">
-                                  <stop offset="0%" :stop-color="s.chart.stroke" stop-opacity="0.22" />
-                                  <stop offset="100%" :stop-color="s.chart.stroke" stop-opacity="0" />
-                                </linearGradient>
-                                <linearGradient
+                            <div class="wf-chart-plot">
+                              <svg class="wf-chart-svg" :viewBox="`0 0 ${s.chart.width} ${s.chart.height}`" preserveAspectRatio="none">
+                                <defs>
+                                  <linearGradient :id="`wf-area-${s.svgKey}`" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" :stop-color="s.chart.stroke" stop-opacity="0.22" />
+                                    <stop offset="100%" :stop-color="s.chart.stroke" stop-opacity="0" />
+                                  </linearGradient>
+                                  <linearGradient
+                                    v-for="seg in s.chart.segments"
+                                    :key="seg.key"
+                                    :id="`wf-line-${s.svgKey}-${seg.index}`"
+                                    gradientUnits="userSpaceOnUse"
+                                    :x1="seg.x1"
+                                    :y1="seg.y1"
+                                    :x2="seg.x2"
+                                    :y2="seg.y2"
+                                  >
+                                    <stop offset="0%" :stop-color="seg.fromColor" />
+                                    <stop offset="100%" :stop-color="seg.toColor" />
+                                  </linearGradient>
+                                </defs>
+                                <path :d="s.chart.area" :fill="`url(#wf-area-${s.svgKey})`" />
+                                <path
                                   v-for="seg in s.chart.segments"
                                   :key="seg.key"
-                                  :id="`wf-line-${s.svgKey}-${seg.index}`"
-                                  gradientUnits="userSpaceOnUse"
-                                  :x1="seg.x1"
-                                  :y1="seg.y1"
-                                  :x2="seg.x2"
-                                  :y2="seg.y2"
-                                >
-                                  <stop offset="0%" :stop-color="seg.fromColor" />
-                                  <stop offset="100%" :stop-color="seg.toColor" />
-                                </linearGradient>
-                              </defs>
-                              <path :d="s.chart.area" :fill="`url(#wf-area-${s.svgKey})`" />
-                              <path
-                                v-for="seg in s.chart.segments"
-                                :key="seg.key"
-                                :d="seg.path"
-                                fill="none"
-                                :stroke="`url(#wf-line-${s.svgKey}-${seg.index})`"
-                                stroke-width="2"
-                                stroke-linecap="round"
-                                vector-effect="non-scaling-stroke"
-                              />
-                            </svg>
-                            <div class="wf-chart-values" aria-hidden="true">
-                              <span
-                                v-for="p in s.chart.points"
-                                :key="p.key"
-                                class="wf-chart-value"
-                                :style="chartValueStyle(p, s.chart)"
-                              >{{ p.precipText }}</span>
+                                  :d="seg.path"
+                                  fill="none"
+                                  :stroke="`url(#wf-line-${s.svgKey}-${seg.index})`"
+                                  stroke-width="2"
+                                  stroke-linecap="round"
+                                  vector-effect="non-scaling-stroke"
+                                />
+                              </svg>
+                              <div class="wf-chart-values" aria-hidden="true">
+                                <span
+                                  v-for="p in s.chart.points"
+                                  :key="p.key"
+                                  class="wf-chart-value"
+                                  :style="chartValueStyle(p, s.chart)"
+                                >{{ p.precipText }}</span>
+                              </div>
                             </div>
-                          </div>
-                          <div v-if="viewMode === 'hour'" class="wf-chart-hours">
-                            <span v-for="p in s.chart.points" :key="p.key" class="wf-hour-label">{{ p.label }}</span>
+                            <div v-if="viewMode === 'hour'" class="wf-chart-hours">
+                              <span v-for="p in s.chart.points" :key="p.key" class="wf-hour-label">{{ p.label }}</span>
+                            </div>
                           </div>
                         </div>
                         <div v-else class="wf-card-empty">暂无预测数据</div>
@@ -441,7 +445,7 @@ function chartOf(data, mode) {
     }));
   if (!source.length) return empty;
 
-  const width = Math.max(320, source.length * 44);
+  const width = Math.max(320, source.length * 56);
   const height = 56;
   const values = source.map((item) => Math.max(0, item.precip));
   const sorted = [...values].sort((a, b) => a - b);
@@ -454,7 +458,7 @@ function chartOf(data, mode) {
     const precipRatio = maxPrecip > 0 ? Math.max(0, item.precip) / maxPrecip : 0;
     return {
       ...item,
-      x: source.length === 1 ? width / 2 : Math.round((i * (width - 24)) / (source.length - 1) + 12),
+      x: Math.round((i + 0.5) * (width / source.length)),
       y: Math.round(44 - precipRatio * 30),
     };
   });
@@ -704,8 +708,8 @@ onMounted(init);
 }
 /* 左右两栏只做空间划分：无边框、无底色，保持同一张卡片的连续感。 */
 .wf-card-main {
-  display: grid; grid-template-columns: minmax(240px, 300px) 1fr;
-  column-gap: var(--sp-20); align-items: stretch;
+  display: grid; grid-template-columns: minmax(220px, 280px) 1fr;
+  column-gap: var(--sp-8); align-items: stretch;
 }
 .wf-card-left {
   display: flex; flex-direction: column; justify-content: space-between;
@@ -732,7 +736,7 @@ onMounted(init);
 .wf-card-area { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
 .wf-qi { font-family: qweather-icons !important; font-style: normal; font-weight: normal; line-height: 1; }
 .wf-card-icon {
-  justify-self: center; transform: translateX(calc(var(--sp-20) / 2));
+  justify-self: center; transform: translateX(calc(var(--sp-8) / 2));
   font-size: 52px;
 }
 .wf-card-now { display: flex; align-items: baseline; gap: var(--sp-12); }
@@ -748,17 +752,16 @@ onMounted(init);
 }
 .wf-chart { min-width: 0; }
 .wf-card-right .wf-chart { margin-top: auto; }
-.wf-chart-plot { position: relative; overflow: visible; }
+.wf-chart-scroll { overflow-x: auto; overflow-y: hidden; padding-bottom: 4px; }
+.wf-chart-plot { position: relative; overflow: visible; min-width: var(--wf-chart-width); }
 .wf-card-right .wf-chart-plot { margin-top: var(--sp-32); }
 .wf-chart-svg { display: block; width: 100%; height: 56px; overflow: visible; }
-.wf-chart-ticks {
+.wf-chart-ticks, .wf-chart-hours {
   display: grid; grid-auto-flow: column; grid-auto-columns: minmax(56px, 1fr);
-  gap: 2px; overflow-x: auto; padding-bottom: 2px;
+  min-width: var(--wf-chart-width);
 }
-.wf-chart-hours {
-  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(56px, 1fr);
-  gap: 2px; overflow-x: auto; margin-top: 2px;
-}
+.wf-chart-ticks { padding-bottom: 2px; }
+.wf-chart-hours { margin-top: 2px; }
 .wf-hour-label {
   font-size: 11px; font-weight: 600; color: var(--el-text-color-primary);
   text-align: center; white-space: nowrap;
@@ -825,8 +828,8 @@ onMounted(init);
 .wf-station-card.theme-fog { background: linear-gradient(150deg, #f5f5f4 0%, #ffffff 78%); }
 .wf-station-card.theme-sun { background: linear-gradient(150deg, #fffbeb 0%, #ffffff 78%); }
 .wf-station-main {
-  display: grid; grid-template-columns: minmax(240px, 320px) 1fr;
-  column-gap: var(--sp-20); align-items: stretch;
+  display: grid; grid-template-columns: minmax(220px, 280px) 1fr;
+  column-gap: var(--sp-8); align-items: stretch;
 }
 .wf-station-left {
   position: relative; padding-right: 64px;
