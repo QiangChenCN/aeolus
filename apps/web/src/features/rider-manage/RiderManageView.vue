@@ -954,8 +954,8 @@ onMounted(() => {
 .rm-hint { margin-bottom: var(--sp-12); }
 .rm-table-card { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .rm-table {
-  --el-table-header-bg-color: var(--el-color-primary);
-  --el-table-header-text-color: #fff;
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
   border-radius: var(--el-border-radius-base);
 }
 .rm-table :deep(.rm-row-active) { --el-table-tr-bg-color: var(--el-color-primary-light-9); }
