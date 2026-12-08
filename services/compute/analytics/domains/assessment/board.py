@@ -317,7 +317,9 @@ def weather_key(level_label, month=None):
 
     分层列表来自「考核设置 → 天气设置」该月配置；第 i 层 → 第 i 个天气键（序号一一对应，不钳制，
     键表见 SQ.weather_cols）；该月未配置（tiers 为空）或 label 为 None 时回落 normal。
+    month 可传 YYYY-MM 或 YYYY-MM-DD（内部归一到月份），避免调用方误传日期导致回落 normal。
     """
+    month = SQ.month_of(month) if month else None
     keys = [c["key"] for c in SQ.weather_cols(month)]
     for i, t in enumerate(SQ.weather_tiers(month)):
         if t["name"] == str(level_label):
@@ -354,7 +356,7 @@ def _compute_scores(result, orders, date):
     tiers_of = lambda metric: tier_map.get(metric) or []
     date_type = SQ.resolve_date_type(date, settings.get("date_overrides"))
     wx_label = weather_level(orders, date)
-    wx = weather_key(wx_label, date)
+    wx = weather_key(wx_label, month)
     raw = {
         "ontime_rate": result.get("t8_ontime_rate"),
         "delivery_rate": result.get("fulfillment_rate"),
@@ -540,6 +542,7 @@ def build_one(team_id, date=None):
     gaobi_order = count_gaobi_orders(orders, date, all_dates=True)
     comp = COMP.analyze_daily(orders, date)
     _wx_label = weather_level(orders, date)
+    _month = SQ.month_of(date)
     result = {
         "team_id": team_id,
         "team_name": TEAM_NAMES.get(team_id, team_id),
@@ -550,7 +553,7 @@ def build_one(team_id, date=None):
         "delivery_completed": completed,
         "weather_level": _wx_label,
         # 等级 → 服务质量配置 weather 键（按等级序号映射），供前端直接取分层目标，免再维护标签映射
-        "weather_key": weather_key(_wx_label, date),
+        "weather_key": weather_key(_wx_label, _month),
         "adverse_ratio": adverse_ratio(orders),
         "total_score": None,
         "t8_ontime_score": None,
