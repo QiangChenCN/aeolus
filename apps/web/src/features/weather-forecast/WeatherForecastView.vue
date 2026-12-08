@@ -5,11 +5,11 @@
         <div class="wf-bar">
           <h1 class="v-title">天气预报</h1>
           <span class="sp" />
-          <el-radio-group v-model="viewMode" class="wf-mode">
+          <el-radio-group v-model="viewMode" class="wf-mode" size="small">
             <el-radio-button value="hour">小时</el-radio-button>
             <el-radio-button value="day">天</el-radio-button>
           </el-radio-group>
-          <el-button :loading="loading" @click="refreshAll">
+          <el-button size="small" :loading="loading" @click="refreshAll">
             <el-icon><Refresh /></el-icon>刷新
           </el-button>
         </div>
@@ -142,7 +142,7 @@
                 </template>
                 <div v-else class="wf-card-error">
                   <span>{{ card.error || '正在加载…' }}</span>
-                  <el-button link type="primary" :loading="card.loading" @click="loadCity(card.city, true)">重试</el-button>
+                  <el-button size="small" link type="primary" :loading="card.loading" @click="loadCity(card.city, true)">重试</el-button>
                 </div>
               </div>
             </div>
@@ -243,7 +243,7 @@
                       </template>
                       <div v-else class="wf-station-error">
                         <span>{{ s.error || '正在加载…' }}</span>
-                        <el-button v-if="s.address" link type="primary" :loading="s.loading" @click="loadStation(s.city, s.id, true)">重试</el-button>
+                        <el-button v-if="s.address" size="small" link type="primary" :loading="s.loading" @click="loadStation(s.city, s.id, true)">重试</el-button>
                       </div>
                     </div>
                   </div>
@@ -690,7 +690,12 @@ onMounted(init);
 </script>
 
 <style scoped>
-.wf { padding: var(--sp-20); height: 100%; box-sizing: border-box; }
+.wf { padding: var(--sp-20); height: 100%; box-sizing: border-box; font-size: var(--el-font-size-small); }
+.wf :deep(.el-button),
+.wf :deep(.el-radio-button__inner),
+.wf :deep(.el-alert__title),
+.wf :deep(.el-alert__description),
+.wf :deep(.el-empty__description p) { font-size: var(--el-font-size-small); }
 .wf-page-card { box-sizing: border-box; }
 .wf-bar { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
 .wf-bar .sp { flex: 1; }
