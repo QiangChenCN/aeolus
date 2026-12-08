@@ -10,7 +10,7 @@ describe('navTo', () => {
     ['history', '/history'],
     ['standard', '/standard'],
     ['attendPeriod', '/attend-period'],
-    ['assessment', '/assessment'],
+    ['realtimeMonitor', '/realtime-monitor'],
     ['timeout', '/timeout'],
     ['imContact', '/im-contact'],
     ['unsatisfied', '/unsatisfied'],
