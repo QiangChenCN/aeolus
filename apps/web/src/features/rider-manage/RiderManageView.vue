@@ -1,25 +1,26 @@
 <template>
+  <el-config-provider size="small">
   <div class="rm">
     <div class="rm-bar">
       <h1 class="v-title">骑手管理</h1>
-      <el-select v-model="teamSel" class="rm-sel" size="default" placeholder="站点" clearable filterable @change="reload">
+      <el-select v-model="teamSel" class="rm-sel" size="small" placeholder="站点" clearable filterable @change="reload">
         <el-option label="全部站点" value="" />
         <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
       </el-select>
       <el-input
-        v-model="keyword" class="rm-search" size="default" placeholder="搜索姓名 / 骑手ID / 手机号" clearable
+        v-model="keyword" class="rm-search" size="small" placeholder="搜索姓名 / 骑手ID / 手机号" clearable
         :prefix-icon="Search" @input="onKeywordInput" @clear="reload"
       />
       <div class="rm-actions">
         <el-button
           v-if="canWrite" :loading="importing"
-          type="default" size="default" @click="openImport"
+          type="default" size="small" @click="openImport"
         >
           <el-icon><UploadFilled /></el-icon> 批量导入
         </el-button>
         <el-button
           v-if="canWrite" class="rm-add"
-          type="primary" size="default" @click="openCreate"
+          type="primary" size="small" @click="openCreate"
         >
           <el-icon><Plus /></el-icon> 新增骑手
         </el-button>
@@ -42,7 +43,7 @@
 
         <el-card class="rm-table-card" shadow="never">
           <el-table
-            v-loading="loading" :data="rows" stripe size="default" class="rm-table" height="100%"
+            v-loading="loading" :data="rows" stripe size="small" class="rm-table" height="100%"
             :empty-text="emptyText" :row-class-name="rowClass" @row-click="selectRow"
           >
             <el-table-column
@@ -51,14 +52,14 @@
             >
               <template #default="{ row }">
                 <template v-if="c.key === 'workStatus'">
-                  <el-tag :type="stateTagType(row)" effect="light" size="default">
+                  <el-tag :type="stateTagType(row)" effect="light" size="small">
                     {{ stateLabel(riderState(row)) }}
                   </el-tag>
                 </template>
                 <template v-else-if="c.key === 'settlementPrice'">
                   <span>{{ priceCell(row) }}</span>
                   <el-button
-                    v-if="priceMasked(row)" link type="primary" size="default"
+                    v-if="priceMasked(row)" link type="primary" size="small"
                     :loading="priceLoading[row.knightId]" @click.stop="revealPrice(row)"
                   >查看</el-button>
                 </template>
@@ -68,7 +69,7 @@
             <el-table-column label="操作" width="120" fixed="right" align="center">
               <template #default="{ row }">
                 <el-tooltip content="查看骑手资料与入离职记录，可在其中编辑、调站、办理离职或复职" placement="top">
-                  <el-button link type="primary" size="default" @click.stop="openHistory(row)">档案与履历</el-button>
+                  <el-button link type="primary" size="small" @click.stop="openHistory(row)">档案与履历</el-button>
                 </el-tooltip>
               </template>
             </el-table-column>
@@ -79,7 +80,7 @@
               v-model:page-size="pageSize"
               :page-sizes="[50, 100, 200, 500]"
               :total="total"
-              size="default"
+              size="small"
               layout="total, sizes, prev, pager, next, jumper"
               background
               @current-change="load"
@@ -237,20 +238,20 @@
             <div class="rm-detail-name">{{ selected.staffName || '—' }}</div>
             <div class="rm-detail-sub">骑手ID {{ selected.knightId || '—' }}</div>
           </div>
-          <el-tag :type="stateTagType(selected)" effect="light" size="default">
+          <el-tag :type="stateTagType(selected)" effect="light" size="small">
             {{ stateLabel(riderState(selected)) }}
           </el-tag>
         </div>
         <div class="rm-detail-actions">
           <template v-if="canWrite && riderState(selected) !== 'leave'">
-            <el-button size="default" type="primary" @click="openEdit(selected)">编辑</el-button>
-            <el-button size="default" @click="openTransfer(selected)">调站</el-button>
-            <el-button size="default" type="danger" @click="openLeave(selected)">办理离职</el-button>
+            <el-button size="small" type="primary" @click="openEdit(selected)">编辑</el-button>
+            <el-button size="small" @click="openTransfer(selected)">调站</el-button>
+            <el-button size="small" type="danger" @click="openLeave(selected)">办理离职</el-button>
           </template>
-          <el-button v-else-if="canWrite" size="default" type="success" @click="openRehire(selected)">复职登记</el-button>
-          <el-button size="default" @click="revealPrice(selected)">查看单价</el-button>
+          <el-button v-else-if="canWrite" size="small" type="success" @click="openRehire(selected)">复职登记</el-button>
+          <el-button size="small" @click="revealPrice(selected)">查看单价</el-button>
         </div>
-        <el-descriptions :column="1" border size="default" class="rm-desc">
+        <el-descriptions :column="1" border size="small" class="rm-desc">
           <el-descriptions-item label="站点">{{ displayCell(selected, 'departmentName') }}</el-descriptions-item>
           <el-descriptions-item label="手机号">{{ displayCell(selected, 'mobile') }}</el-descriptions-item>
           <el-descriptions-item label="骑手属性">{{ displayCell(selected, 'riderAttribute') }}</el-descriptions-item>
@@ -267,7 +268,7 @@
         </el-descriptions>
         <div class="rm-timeline-head">
           <span>生命周期</span>
-          <el-radio-group v-model="historyFilter" size="default">
+          <el-radio-group v-model="historyFilter" size="small">
             <el-radio-button value="all">全部</el-radio-button>
             <el-radio-button value="life">入离职</el-radio-button>
             <el-radio-button value="transfer">调站</el-radio-button>
@@ -314,7 +315,7 @@
         <el-alert v-if="skippedHint" :title="skippedHint" type="warning" :closable="false" show-icon />
         <el-tabs v-model="resultTab" class="imp-tabs">
           <el-tab-pane :label="`失败明细（${importResult.failureCount}）`" name="failures">
-            <el-table :data="importResult.failures" height="340" stripe size="default" empty-text="没有失败记录">
+            <el-table :data="importResult.failures" height="340" stripe size="small" empty-text="没有失败记录">
               <el-table-column prop="line" label="行号" width="80" align="center" />
               <el-table-column prop="knightId" label="骑手ID" width="160" show-overflow-tooltip />
               <el-table-column prop="field" label="字段" width="120" show-overflow-tooltip />
@@ -322,7 +323,7 @@
             </el-table>
           </el-tab-pane>
           <el-tab-pane :label="`成功明细（${importResult.successCount}）`" name="successes">
-            <el-table :data="importResult.successes" height="340" stripe size="default" empty-text="没有成功记录">
+            <el-table :data="importResult.successes" height="340" stripe size="small" empty-text="没有成功记录">
               <el-table-column prop="line" label="行号" width="80" align="center" />
               <el-table-column prop="knightId" label="骑手ID" width="160" show-overflow-tooltip />
               <el-table-column label="已更新字段" min-width="300" show-overflow-tooltip>
@@ -341,6 +342,7 @@
       </template>
     </el-dialog>
   </div>
+  </el-config-provider>
 </template>
 
 <script setup>
