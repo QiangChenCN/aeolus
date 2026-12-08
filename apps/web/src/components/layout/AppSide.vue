@@ -36,7 +36,7 @@ const navItems = computed(() => {
   items.push({ type: 'leaf', key: 'home', kind: 'home', id: '', name: '首页', icon: 'HomeFilled' });
 
   const dashSubs = [
-    { type: 'leaf', kind: 'assessment', id: '', name: '考核看板', icon: 'DataLine' },
+    { type: 'leaf', kind: 'realtimeMonitor', id: '', name: '实时监控', icon: 'DataLine' },
     { type: 'leaf', kind: 'standard', id: '', name: '标准达成', icon: 'Aim' },
     { type: 'leaf', kind: 'attendPeriod', id: '', name: '排班出勤', icon: 'Calendar' },
     { type: 'leaf', kind: 'timeout', id: '', name: '配送超时', icon: 'Timer' },

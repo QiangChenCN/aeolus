@@ -14,7 +14,7 @@
           <button type="button" class="hero-cta hero-cta-primary" @click="go('/tasks')">
             进入任务中心 <el-icon><ArrowRight /></el-icon>
           </button>
-          <button type="button" class="hero-cta hero-cta-ghost" @click="go('/assessment')">查看考核看板</button>
+          <button type="button" class="hero-cta hero-cta-ghost" @click="go('/realtime-monitor')">查看实时监控</button>
         </div>
       </div>
       <div class="hero-stats">

@@ -1,11 +1,10 @@
 <template>
   <div class="dv">
-    <el-card class="dv-page-card" shadow="never">
-    <template #header>
-      <h1 class="v-title">考核看板</h1>
-      <div class="dv-bar">
-      <span class="sp" />
-      <el-button
+    <div class="dv-page-header">
+      <div class="dv-header">
+        <h1 class="v-title">实时监控</h1>
+        <el-button
+        size="small"
         class="dv-filter-btn"
         :class="{ 'is-active': filterOpen || hasActiveFilter }"
         @click="filterOpen = !filterOpen"
@@ -14,6 +13,11 @@
         <span>筛选 · {{ filterSummary }}</span>
         <el-icon class="dv-filter-caret" :class="{ 'is-open': filterOpen }"><ArrowDown /></el-icon>
       </el-button>
+      <el-radio-group v-model="metricView" size="small" class="dv-metric-seg">
+        <el-radio-button value="score">得分</el-radio-button>
+        <el-radio-button value="rate">达成</el-radio-button>
+        <el-radio-button value="order">订单</el-radio-button>
+      </el-radio-group>
       <div class="dv-refresh-group">
         <div class="dv-refresh-row">
         <el-popover
@@ -24,13 +28,13 @@
           :width="200"
         >
           <template #reference>
-            <el-button class="dv-interval-btn" :class="{ 'is-off': !autoRefresh }">
+            <el-button size="small" class="dv-interval-btn" :class="{ 'is-off': !autoRefresh }">
               {{ refreshChipText }}
               <el-icon class="dv-filter-caret" :class="{ 'is-open': intervalPopoverVisible }"><ArrowDown /></el-icon>
             </el-button>
           </template>
           <div class="dv-interval-title">自动刷新</div>
-          <el-radio-group v-model="refreshMode" class="dv-interval-options">
+          <el-radio-group size="small" v-model="refreshMode" class="dv-interval-options">
             <el-radio value="off" class="dv-interval-off">关闭自动刷新</el-radio>
             <el-radio value="300">5 分钟</el-radio>
             <el-radio value="600">10 分钟</el-radio>
@@ -38,7 +42,7 @@
           </el-radio-group>
           <el-text type="info" size="small" class="dv-interval-hint">关闭后仅可手动刷新；SSE 在线时由服务端调度</el-text>
         </el-popover>
-        <el-button :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
+        <el-button size="small" :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
           <template v-if="isHistory">
             历史只读
           </template>
@@ -61,12 +65,12 @@
         </el-text>
       </div>
       </div>
-    </template>
-
-    <div v-if="filterOpen" class="dv-filter-panel">
+    </div>
+    <div class="dv-page-body">
+      <div v-if="filterOpen" class="dv-filter-panel">
       <div class="dv-filter-item">
         <span class="dv-filter-label">站点</span>
-        <el-select v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
+        <el-select size="small" v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
           <el-option label="全部站点" value="__all__" />
           <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
@@ -75,6 +79,7 @@
         <span class="dv-filter-label">日期</span>
         <div class="dv-range-wrap">
           <el-date-picker
+            size="small"
             v-model="dateRange"
             type="daterange"
             value-format="YYYY-MM-DD"
@@ -127,13 +132,13 @@
       <el-table
         v-loading="loading"
         :data="rows"
-        size="large"
+        size="small"
         stripe
         class="dv-table"
         :empty-text="isHistory ? '该区间暂无历史数据（历史明细自启用日起按日落库累积）' : '暂无实时数据'"
       >
         <el-table-column prop="team_name" label="站点" :min-width="teamNameMinWidth" fixed sortable className="dv-col-team" />
-        <el-table-column prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
+        <el-table-column v-if="metricView === 'order'" prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
           <template #default="{ row }">
             <el-text :class="{ 'dv-zero': num(row.pushed_order_volume) === 0 }">{{ row.pushed_order_volume }}</el-text>
           </template>
@@ -155,10 +160,10 @@
             <span v-else class="dv-muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="预估得分" className="dv-grp-score">
+        <el-table-column v-if="metricView === 'score'" label="预估得分" className="dv-grp-score">
           <el-table-column label="总分" align="center" sortable :sort-method="rateSort('total_score')" className="dv-g-score dv-g-total">
             <template #default="{ row }">
-              <div class="score-bg" :style="scoreBgStyle(row.total_score)">
+              <div class="score-bg">
                 <el-text :class="['rt', { 'dv-zero': num(row.total_score) === 0 }]">{{ fmtMin(row.total_score) }}</el-text>
               </div>
             </template>
@@ -199,7 +204,7 @@
             </template>
           </el-table-column>
         </el-table-column>
-        <el-table-column label="达成率" className="dv-grp-rate">
+        <el-table-column v-if="metricView === 'rate'" label="达成率" className="dv-grp-rate">
           <el-table-column label="T8准时率" align="center" sortable :sort-method="rateSort('t8_ontime_rate')" className="dv-g-rate">
             <template #default="{ row }">
               <span class="rt" :class="targetCls(row.t8_ontime_rate, row.t8_ontime_tiers, 'pos', row.tier_scores && row.tier_scores.ontime_rate)">{{ fmtRate(row.t8_ontime_rate, 2) }}</span>
@@ -236,7 +241,7 @@
             </template>
           </el-table-column>
         </el-table-column>
-        <el-table-column label="违规运单" className="dv-grp-other">
+        <el-table-column v-if="metricView === 'order'" label="违规运单" className="dv-grp-other">
           <el-table-column prop="early_delivered" label="提前点送达" sortable className="dv-g-other">
             <template #default="{ row }">
               <span v-if="num(row.early_delivered) > 0" class="dv-drill" role="button" tabindex="0" @keydown.enter.prevent="$event.target.click()" @click="drillTo(row, 'early_delivered')" :title="'查看「' + row.team_name + '」的 ' + row.early_delivered + ' 单提前点送达（违规处罚看板）'">{{ row.early_delivered }}</span>
@@ -294,7 +299,7 @@
         </el-table-column>
       </el-table>
       </div>
-    </el-card>
+    </div>
       </div>
       </template>
 
@@ -307,7 +312,7 @@ import { useRouter } from 'vue-router';
 
 const router = useRouter();
 
-/* 违规运单下钻：点击考核看板某站点的违规计数，跳转到「违规处罚」看板（实时 tab）并按
+/* 违规运单下钻：点击实时监控某站点的违规计数，跳转到「违规处罚」看板（实时 tab）并按
    站点 + 违规分类/类型 + 成立状态 筛选逐单明细。
    映射以 services/compute/analytics/domains/assessment/violations.py 的计数口径为准：
      · 投诉/差评/索赔/物流责取消 → 违规分类 精确相等（COMPLAIN/BAD_REVIEW/CLAIM/CANCEL）
@@ -354,6 +359,7 @@ function drillTimeout(row, metric) {
 const teams = ref([]);
 const teamSel = ref('__all__');
 const filterOpen = ref(false);
+const metricView = ref('score'); // 表格指标分组：得分 / 达成 / 订单
 /* 展示站点配置：teamsCfg = 已配置展示的站点 id；未配置任何站点时回落全部（teamOptions 兜底）。 */
 const teamsCfg = ref([]);
 const teamOptions = computed(() =>
@@ -439,7 +445,7 @@ function scheduleReadback(at = 0) {
     void waitForFresh(lastUpdated.value || null, sinceMs);
   }, 600);
 }
-/** 订阅考核看板 SSE（/api/assessment-fetch/stream）：取数完成 → 服务端推 updated → 前端回读。 */
+/** 订阅实时监控 SSE（/api/assessment-fetch/stream）：取数完成 → 服务端推 updated → 前端回读。 */
 function initSse() {
   if (es) return;
   // withCredentials: 同源（vite 5173 → proxy → 8787，cookie 按 localhost 域共享）携带会话 Cookie，
@@ -578,18 +584,9 @@ const agg = computed(() => {
 });
 
 /* KPI 卡片数据（供 el-statistic 渲染）。
-   el-statistic 的 value 只接受 Number，故无数据时传 0、由 formatter 输出「—」（none 标记）；
-   digits>0 表示比率卡（suffix 带 %，最多 digits 位小数）；digits=0 为计数卡；
-   delta / deltaCls 为「较昨日」环比行（当前数值以「-」占位，后续接入昨日数据后给出真实值，
-   颜色由调用方按指标语义传 is-good / is-bad，如准时率上升传 is-good）。 */
+   el-statistic 的 value 只接受 Number，故无数据时传 0、由 formatter 输出「—」（none 标记）。 */
 const cards = computed(() => {
-  // 分层目标：与表格列同源 —— 按今日日型 × 所展示站点最严天气档位取 t0/t60/t100，直接比较。
-  // 目标配置未拉到/未配置时 tiers 为空，卡片按 is-none 灰色显示（不臆断好坏）。
-  const dateType = resolveDateType(rangeEnd());
-  const weather = worstWeatherKey();
-  const clsOf = (metric, value, direction) =>
-    targetCls(value, metricTiers(metric, dateType, weather), direction,
-      sqTierScores.value[metric] || sqTierScores.value.__all__ || null);
+  const zeroCls = (v) => (v != null && Number(v) === 0 ? 'is-zero' : '');
   const mk = (label, raw, digits, cls, delta = '') => ({
     label,
     value: raw == null ? 0 : raw,
@@ -604,14 +601,11 @@ const cards = computed(() => {
     mk('推配送单量', agg.value.pushed, 0),
     mk('配送完成单', agg.value.completed, 0),
     mk('T8超时单', agg.value.t8, 0),
-    mk('T8准时率', agg.value.ontime, 2, clsOf('ontime_rate', agg.value.ontime, 'pos')),
-    mk('投诉', agg.value.complaint, 0),
-    mk('差评', agg.value.bad, 0),
-    mk('索赔', agg.value.claim, 0),
-    mk('物流责取消', agg.value.cancel, 0),
-    mk('提前点送达', agg.value.early, 0),
-    mk('不满意率', agg.value.unsat, 3, clsOf('unsat_rate', agg.value.unsat, 'neg')),
-    mk('物流妥投率', agg.value.fulfill, 3, clsOf('delivery_rate', agg.value.fulfill, 'pos')),
+    mk('投诉', agg.value.complaint, 0, zeroCls(agg.value.complaint)),
+    mk('差评', agg.value.bad, 0, zeroCls(agg.value.bad)),
+    mk('索赔', agg.value.claim, 0, zeroCls(agg.value.claim)),
+    mk('物流责取消', agg.value.cancel, 0, zeroCls(agg.value.cancel)),
+    mk('提前点送达', agg.value.early, 0, zeroCls(agg.value.early)),
   ];
 });
 
@@ -653,44 +647,6 @@ function scoreBelowFull(v) {
   const n = Number(v);
   return v != null && Number.isFinite(n) && n < 100;
 }
-/* ── 预估得分·总分 取色（纯红 → 纯橙 → 纯绿） ──────────────
-   按分数值在 HSL 空间线性插值取色：分数越低越红、越高越绿。
-   三个锚点均为高饱和纯色（s=100% l=50%）：h=0 纯红、h=30 纯橙、h=120 纯绿。
-   看板满分 100（4 项算得加分后满分 85 + 其余 3 项满分 15），故绿色锚点落在 100；
-   0 为纯红、50 为纯橙（取 0~100 中点）。该取色用于「总分单元格背景」铺色。 */
-const SCORE_STOPS = [
-  { v: 0,   h: 0,   s: 100, l: 50 }, // 纯红
-  { v: 50,  h: 30,  s: 100, l: 50 }, // 纯橙
-  { v: 100, h: 120, s: 100, l: 50 }, // 纯绿
-];
-function scoreColor(v, alpha = 1) {
-  const n = Number(v);
-  if (!Number.isFinite(n)) return null;
-  const x = Math.min(100, Math.max(0, n));
-  for (let i = 1; i < SCORE_STOPS.length; i++) {
-    const a = SCORE_STOPS[i - 1], b = SCORE_STOPS[i];
-    if (x <= b.v) {
-      const t = (x - a.v) / (b.v - a.v);
-      const h = a.h + (b.h - a.h) * t;
-      const s = a.s + (b.s - a.s) * t;
-      const l = a.l + (b.l - a.l) * t;
-      return `hsla(${h.toFixed(1)}, ${s.toFixed(1)}%, ${l.toFixed(1)}%, ${alpha})`;
-    }
-  }
-  const last = SCORE_STOPS[SCORE_STOPS.length - 1];
-  return `hsla(${last.h}, ${last.s}%, ${last.l}%, ${alpha})`;
-}
-/** 总分单元格背景：用 scoreColor 的纯色按 85% 透明度（alpha 0.15）铺底，作淡色提示；
-    文字保持默认深色以确保在淡底上可读。null（显示「—」）与 0 分沿用 .dv-zero 置灰，不铺色。
-    同时 CSS 中已将总分列「本来的」.dv-g-score 浅底去除，避免与色阶背景叠加。 */
-function scoreBgStyle(v) {
-  const n = Number(v);
-  if (v == null || !Number.isFinite(n) || n === 0) return {};
-  const c = scoreColor(v, 0.15);
-  if (!c) return {};
-  return { background: c };
-}
-
 /* 天气等级列：标签配色 + 排序（严重度递增，null 沉底）。
    天气等级在「考核设置 → 天气分层设置」按月份自定义，故非默认四级名称回落 info 配色；
    严重度以后端随行返回的 weather_key（等级序号映射）为准，旧缓存行无该字段时回落固定映射。 */
@@ -1184,12 +1140,17 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.dv { padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
-/* 整页外层卡片占满视口剩余高度、去掉边框；header 放标题 + 工具栏，body 承接其余内容并可滚动 */
-.dv-page-card { flex: 1; min-height: 0; display: flex; flex-direction: column; border: none; }
-.dv-page-card :deep(.el-card__header) { display: flex; align-items: center; gap: var(--sp-12); padding: var(--sp-16); border-bottom: none; }
-.dv-page-card :deep(.el-card__body) { flex: 1; min-height: 0; overflow: auto; padding: var(--sp-16); }
-.dv-bar { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
+.dv { --el-component-size: var(--el-component-size-small); padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
+.dv :deep(.el-text) { font-size: var(--el-font-size-small); }
+/* 页面不再套大卡片：头部固定，内容区承担剩余高度并独立滚动 */
+.dv-page-header { flex: none; padding-bottom: var(--sp-12); }
+.dv-page-body { flex: 1; min-height: 0; overflow: auto; }
+/* 标题与刷新操作保持首行，筛选按钮与指标分段器同处第二行（左右分布） */
+.dv-header { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: var(--sp-12); row-gap: var(--sp-12); }
+.dv-header .v-title { grid-column: 1; grid-row: 1; }
+.dv-header .dv-filter-btn { grid-column: 1; grid-row: 2; justify-self: start; }
+.dv-header .dv-metric-seg { grid-column: 2; grid-row: 2; justify-self: end; }
+.dv-header .dv-refresh-group { grid-column: 2; grid-row: 1; justify-self: end; }
 .v-title { margin: 0; font-size: var(--el-font-size-extra-large); white-space: nowrap; }
 .dv-sel { width: 160px; }
 /* daterange 真实宽度由 EP 变量 --el-date-editor-daterange-width(默认 350px) 控制，且 class
@@ -1197,7 +1158,6 @@ onUnmounted(() => {
    UnsatisfiedView / ImContactView 同款写法）。flex:none 防窄屏被拉伸。 */
 .dv-range-wrap { flex: 0 0 auto; }
 /* daterange 宽度由全局 element-overrides.css 的 --el-date-editor-daterange-width 统一控制 */
-.dv-bar .sp { flex: 1; }
 /* 筛选按钮 + 行内展开面板：按钮常驻工具栏，面板落在 header 下方，不与日期选择器浮层嵌套 */
 .dv-filter-btn { display: inline-flex; align-items: center; gap: var(--sp-4); white-space: nowrap; }
 .dv-filter-btn.is-active { border-color: var(--el-color-primary); color: var(--el-color-primary); }
@@ -1243,6 +1203,7 @@ onUnmounted(() => {
 .dv-card.is-bad :deep(.el-statistic__content) { color: var(--danger, #d32f2f); }
 .dv-card.is-none :deep(.el-statistic__content) { color: var(--el-text-color-secondary); }
 .dv-card.is-deep :deep(.el-statistic__content) { color: var(--danger-deep, #b71c1c); }
+.dv-card.is-zero :deep(.el-statistic__content) { color: var(--el-text-color-placeholder); }
 /* 环比行（较昨日）：数值下方一行小字；颜色由调用方按指标语义传 is-good / is-bad */
 .dv-card-delta { display: block; margin-top: 4px; font-size: var(--el-font-size-extra-small); font-weight: var(--fw-normal); color: var(--el-text-color-secondary); }
 .dv-card-delta.is-good { color: var(--ok, #2e7d32); }
@@ -1263,23 +1224,17 @@ onUnmounted(() => {
 .dv-ratio-ok { color: var(--el-text-color-regular); }
 .dv-ratio-warn { color: var(--el-color-warning); font-weight: var(--fw-semibold); }
 .dv-ratio-danger { color: var(--el-color-danger); font-weight: var(--fw-semibold); }
-/* 三组指标分组区分：组边界列加竖向分隔线；一级表头为主题色实底（见下方表头背景规则），文字改白 */
-.dv-table :deep(.dv-grp-score) .cell { color: #fff; font-weight: 700; }
-.dv-table :deep(.dv-grp-rate) .cell { color: #fff; font-weight: 700; }
-.dv-table :deep(.dv-grp-other) .cell { color: #fff; font-weight: 700; }
-/* 整组纵向色带：表头用更明显的"内容对应色"，数据行用更浅的同色，滚动也能一眼分块
-   注意：表头选择器加 tr 提升特异度，压过其后定义的全局 light-9 表头背景规则 */
-/* —— 二级表头（内容对应色，明显一档） —— */
-.dv-table :deep(.el-table__header-wrapper tr th.dv-g-score) { background-color: color-mix(in srgb, var(--el-color-primary) 16%, #fff); }
-.dv-table :deep(.el-table__header-wrapper tr th.dv-g-rate) { background-color: color-mix(in srgb, #1a9e6f 16%, #fff); }
-.dv-table :deep(.el-table__header-wrapper tr th.dv-g-other) { background-color: color-mix(in srgb, #909399 16%, #fff); }
-/* —— 数据行（更浅的同色） —— */
-.dv-table :deep(.el-table__body-wrapper td.dv-g-score) { background-color: color-mix(in srgb, var(--el-color-primary) 7%, #fff); }
-/* 总分列：去除本来的 .dv-g-score 浅底（避免与下方色阶背景叠加），仅保留定位与文字居中 */
-.dv-table :deep(.el-table__body-wrapper td.dv-g-total) { position: relative; background-color: transparent; }
+/* 三组指标分组区分：组边界列加竖向分隔线；一级/二级表头统一 9 级主题色，文字用主色 */
+.dv-table :deep(.dv-grp-score) .cell { color: var(--el-color-primary); font-weight: 700; }
+.dv-table :deep(.dv-grp-rate) .cell { color: var(--el-color-primary); font-weight: 700; }
+.dv-table :deep(.dv-grp-other) .cell { color: var(--el-color-primary); font-weight: 700; }
+/* —— 二级表头（统一 9 级主题色） —— */
+.dv-table :deep(.el-table__header-wrapper tr th.dv-g-score),
+.dv-table :deep(.el-table__header-wrapper tr th.dv-g-rate),
+.dv-table :deep(.el-table__header-wrapper tr th.dv-g-other) { background-color: var(--el-color-primary-light-9); }
+/* 数据内容区不铺自定义背景色；总分列仅保留定位与文字居中 */
+.dv-table :deep(.el-table__body-wrapper td.dv-g-total) { position: relative; }
 .score-bg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
-.dv-table :deep(.el-table__body-wrapper td.dv-g-rate) { background-color: color-mix(in srgb, #1a9e6f 7%, #fff); }
-.dv-table :deep(.el-table__body-wrapper td.dv-g-other) { background-color: color-mix(in srgb, #909399 9%, #fff); }
 .rt.is-ok { color: var(--ok, #2e7d32); }
 .rt.is-warn { color: var(--warn, #ed6c02); }
 .rt.is-bad { color: var(--danger, #d32f2f); }
@@ -1318,7 +1273,7 @@ onUnmounted(() => {
 .dv-table :deep(.el-table__header .sort-caret.descending) { border-top-color: var(--el-color-primary); }
 
 /* ── 指定列表头（站点/推配送单量/配送完成单/天气等级/恶单占比）与一级表头（预估得分/达成率/违规运单）：
-      背景改为主题色实底，文字与排序箭头改白保证对比 ── */
+      背景统一 9 级主题色，文字与排序箭头改主色保证对比 ── */
 .dv-table :deep(.el-table__header-wrapper tr th.el-table__cell.dv-hd-theme),
 .dv-table :deep(.el-table__fixed-header-wrapper tr th.el-table__cell.dv-hd-theme),
 .dv-table :deep(.el-table__header-wrapper tr th.el-table__cell.dv-col-team),
@@ -1326,7 +1281,7 @@ onUnmounted(() => {
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-score),
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-rate),
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-other) {
-  background-color: var(--el-color-primary);
+  background-color: var(--el-color-primary-light-9);
 }
 .dv-table :deep(th.el-table__cell.dv-hd-theme .cell),
 .dv-table :deep(th.el-table__cell.dv-col-team .cell),
@@ -1334,18 +1289,18 @@ onUnmounted(() => {
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-score .cell),
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-rate .cell),
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-other .cell) {
-  color: #fff;
+  color: var(--el-color-primary);
 }
 .dv-table :deep(th.el-table__cell.dv-hd-theme .sort-caret.ascending),
 .dv-table :deep(th.el-table__cell.dv-col-team .sort-caret.ascending),
 .dv-table :deep(tr th.dv-grp-score .sort-caret.ascending),
 .dv-table :deep(tr th.dv-grp-rate .sort-caret.ascending),
-.dv-table :deep(tr th.dv-grp-other .sort-caret.ascending) { border-bottom-color: #fff; }
+.dv-table :deep(tr th.dv-grp-other .sort-caret.ascending) { border-bottom-color: var(--el-color-primary); }
 .dv-table :deep(th.el-table__cell.dv-hd-theme .sort-caret.descending),
 .dv-table :deep(th.el-table__cell.dv-col-team .sort-caret.descending),
 .dv-table :deep(tr th.dv-grp-score .sort-caret.descending),
 .dv-table :deep(tr th.dv-grp-rate .sort-caret.descending),
-.dv-table :deep(tr th.dv-grp-other .sort-caret.descending) { border-top-color: #fff; }
+.dv-table :deep(tr th.dv-grp-other .sort-caret.descending) { border-top-color: var(--el-color-primary); }
 
 /* 默认隐藏排序图标及占位，仅当前排序列展示 */
 .dv-table :deep(.caret-wrapper) { display: none; }

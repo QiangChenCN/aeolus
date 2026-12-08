@@ -10,7 +10,7 @@ export function navTo(it) {
     case 'history': return '/history';
     case 'standard': return '/standard';
     case 'attendPeriod': return '/attend-period';
-    case 'assessment': return '/assessment';
+    case 'realtimeMonitor': return '/realtime-monitor';
     case 'weatherForecast': return '/weather-forecast';
     case 'delivery': return '/delivery';
     case 'timeout': return '/timeout';

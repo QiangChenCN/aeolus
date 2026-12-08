@@ -13,7 +13,7 @@
     <el-card class="ads-card" shadow="never">
       <template #header>
         <div class="ads-head">
-          <span class="ads-card-h">考核看板展示站点</span>
+          <span class="ads-card-h">实时监控展示站点</span>
           <span class="sp" />
           <el-button size="small" :disabled="!options.length || loading" @click="selectAll">全选</el-button>
         </div>
@@ -38,7 +38,7 @@
 
       <div class="ads-foot">
         <span v-if="dirty && selected.length" class="ads-dirty">有未保存的修改</span>
-        <span v-else-if="!selected.length && options.length" class="ads-warn">至少保留一个站点；未配置时考核看板默认展示全部站点。</span>
+        <span v-else-if="!selected.length && options.length" class="ads-warn">至少保留一个站点；未配置时实时监控默认展示全部站点。</span>
       </div>
     </el-card>
   </div>
