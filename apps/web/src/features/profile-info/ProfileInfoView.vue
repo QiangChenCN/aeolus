@@ -109,7 +109,7 @@
     </el-dialog>
 
     <!-- 修改密码弹窗 -->
-    <el-dialog v-model="pwDlg" title="修改登录密码" width="420px" align-center>
+    <el-dialog v-model="pwDlg" title="修改登录密码" width="420px" align-center @closed="clearPwQuery">
       <el-form label-width="96px">
         <el-form-item label="旧密码"><el-input v-model="pwForm.old" type="password" show-password placeholder="请输入当前密码" /></el-form-item>
         <el-form-item label="新密码"><el-input v-model="pwForm.next" type="password" show-password placeholder="请输入新密码" /></el-form-item>
@@ -124,11 +124,14 @@
 </template>
 
 <script setup>
-import { computed, ref, reactive } from 'vue';
+import { computed, ref, reactive, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { changePw } from '@shared/api/dashboards.js';
 
+const route = useRoute();
+const router = useRouter();
 const auth = useAuthStore();
 const roleLabel = computed(() => (auth.role === 'admin' ? '管理员' : '普通用户'));
 const initial = computed(() => {
@@ -198,6 +201,19 @@ const pwForm = reactive({ old: '', next: '', confirm: '' });
 function openPwDlg() {
   pwForm.old = ''; pwForm.next = ''; pwForm.confirm = '';
   pwDlg.value = true;
+}
+
+// 顶栏 popover 的「修改密码」走 ?action=change-pw 直达本弹窗。
+// 监听 fullPath（而非 action 值）：已在个人中心页时重复点击也能重新打开。
+watch(
+  () => route.fullPath,
+  () => { if (route.query.action === 'change-pw') openPwDlg(); },
+  { immediate: true },
+);
+
+// 弹窗关闭后清掉 query，避免刷新页面又自动弹出
+function clearPwQuery() {
+  if (route.query.action) router.replace({ name: 'profile' });
 }
 
 async function savePw() {
