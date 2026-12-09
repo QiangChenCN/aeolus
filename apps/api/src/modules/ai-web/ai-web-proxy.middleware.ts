@@ -91,7 +91,11 @@ export function createAiWebProxyMiddleware(
           if (['content-length', 'transfer-encoding', 'connection'].includes(name.toLowerCase())) continue;
           res.setHeader(name, value);
         }
-        res.setHeader('Cache-Control', 'no-store');
+        // 上游（DSH）已为 immutable 插件包与入口资源给出正确缓存策略，必须透传；
+        // 仅当上游没有带 Cache-Control 时才兜底禁缓存，避免每次打开 WebUI 都重下 9MB+ 插件。
+        if (!res.hasHeader('Cache-Control')) {
+          res.setHeader('Cache-Control', 'no-store');
+        }
         upstreamRes.pipe(res);
       },
     );
