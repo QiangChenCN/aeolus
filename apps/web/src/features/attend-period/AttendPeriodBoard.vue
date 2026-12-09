@@ -36,8 +36,7 @@
         <el-option label="未开始" value="未开始" />
       </el-select>
     </div>
-    <el-card class="dv-period-card" shadow="never">
-      <div class="dv-table-fill">
+    <div class="dv-table-fill">
         <el-table v-loading="loading" :data="pagedTpRiderRows" stripe border class="dv-table" height="100%" empty-text="暂无时段数据">
           <el-table-column prop="time_name" label="时段" min-width="130" fixed align="center" show-overflow-tooltip />
           <el-table-column prop="rider_id" label="骑手ID" min-width="120" align="center" show-overflow-tooltip />
@@ -84,7 +83,6 @@
           @size-change="tpPage = 1"
         />
       </div>
-    </el-card>
 
     <el-dialog
       v-model="feedbackDialogVisible"

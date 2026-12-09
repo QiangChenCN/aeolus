@@ -1,14 +1,12 @@
 <template>
   <div class="dv-station-wrap" style="height: 100%; min-height: 0; overflow: auto">
     <div v-for="(t, i) in stationRateTables" :key="i" class="dv-rate-block">
-      <el-card class="dv-rate-card" shadow="never">
-        <template #header>
-          <div class="dv-rate-header" @click="rateFolded[i] = !rateFolded[i]">
-            <span class="dv-rate-title">{{ t.title }}</span>
-            <el-icon class="dv-rate-fold" :class="{ 'is-folded': rateFolded[i] }"><ArrowDown /></el-icon>
-          </div>
-        </template>
-        <div v-show="!rateFolded[i]">
+      <section class="dv-rate-panel">
+        <header class="dv-rate-header" @click="rateFolded[i] = !rateFolded[i]">
+          <span class="dv-rate-title">{{ t.title }}</span>
+          <el-icon class="dv-rate-fold" :class="{ 'is-folded': rateFolded[i] }"><ArrowDown /></el-icon>
+        </header>
+        <div v-show="!rateFolded[i]" class="dv-rate-table">
           <el-table v-loading="loading" :data="t.rows" stripe class="dv-table" :row-class-name="stationRowClass" :span-method="stationSpanMethod" empty-text="暂无站点数据">
             <el-table-column prop="team_id" label="站点ID" min-width="64" show-overflow-tooltip />
             <el-table-column prop="team_name" label="站点名称" min-width="108" show-overflow-tooltip />
@@ -24,7 +22,7 @@
                       {{ row.full.rate == null ? '—' : (row.full.rate + '%') }}
                     </span>
                     <span class="dv-cell-sub">
-                      {{ row.full.num }} / {{ row.full.den }}
+                      <span class="dv-cell-label">{{ t.numLabel }}</span> {{ row.full.num }} / <span class="dv-cell-label">{{ t.denLabel }}</span> {{ row.full.den }}
                     </span>
                   </template>
                 </div>
@@ -37,14 +35,14 @@
                     {{ rateCell(row, p.time_code).rate == null ? '—' : (rateCell(row, p.time_code).rate + '%') }}
                   </span>
                   <span class="dv-cell-sub">
-                    {{ rateCell(row, p.time_code).num }} / {{ rateCell(row, p.time_code).den }}
+                    <span class="dv-cell-label">{{ t.numLabel }}</span> {{ rateCell(row, p.time_code).num }} / <span class="dv-cell-label">{{ t.denLabel }}</span> {{ rateCell(row, p.time_code).den }}
                   </span>
                 </div>
               </template>
             </el-table-column>
           </el-table>
         </div>
-      </el-card>
+      </section>
     </div>
   </div>
 </template>

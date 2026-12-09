@@ -1,26 +1,16 @@
 <template>
   <div class="rt">
-    <div class="rt-hero">
-      <div class="rt-hero-main">
-        <h1 class="rt-hero-title">时段达成实时看板</h1>
-        <div class="rt-hero-sub">
-          {{ date }} <i /> 数据刷新时间：{{ fmtBJ(fetchedAt) }}
-          <span v-if="staleForPeriod" class="rt-stale">数据早于该时段开始，建议刷新</span>
-        </div>
-      </div>
-    </div>
-
     <div v-if="selected" class="rt-body">
       <div class="rt-left">
-      <el-segmented v-model="leftView" :options="leftViewOptions" block class="rt-left-seg" />
       <section v-if="leftView === 'online'" class="rt-panel rt-online-panel">
         <header class="rt-panel-hd">
           <div>
-            <div class="rt-panel-title">实时在线 <em>{{ stationOnlineCards.length }} 站</em></div>
+            <div class="rt-panel-title">实时在线</div>
             <div class="rt-panel-sub">
-              {{ selected.start_time }} — {{ selected.end_time }}<span v-if="selected.run === 'running'"> · 剩余 {{ remainText(selected) }}</span>
+              {{ selected.time_name }} · {{ selected.start_time }} — {{ selected.end_time }}<span v-if="selected.run === 'running'" class="rt-remain">剩余 {{ remainText(selected) }}</span>
             </div>
           </div>
+          <el-segmented v-model="leftView" :options="leftViewOptions" class="rt-left-seg" />
         </header>
 
         <div v-if="onlineStats" class="rt-donut-row">
@@ -60,8 +50,13 @@
 
       <section v-if="leftView === 'achievement'" class="rt-panel rt-station-panel">
         <header class="rt-panel-hd">
-          <div class="rt-panel-title">预估达成 <em>{{ stationCards.length }} 站</em></div>
-          <span class="rt-panel-sub">{{ selected.time_name }}</span>
+          <div>
+            <div class="rt-panel-title">预估达成</div>
+            <div class="rt-panel-sub">
+              {{ selected.time_name }} · {{ selected.start_time }} — {{ selected.end_time }}<span v-if="selected.run === 'running'" class="rt-remain">剩余 {{ remainText(selected) }}</span>
+            </div>
+          </div>
+          <el-segmented v-model="leftView" :options="leftViewOptions" class="rt-left-seg" />
         </header>
 
         <div class="rt-donut-row">
@@ -110,7 +105,7 @@
 
       <section class="rt-panel rt-riders">
         <header class="rt-panel-hd rt-riders-hd">
-          <div class="rt-panel-title">骑手达成明细 <em>{{ filteredRiders.length }} 人</em></div>
+          <div class="rt-panel-title">骑手达成明细</div>
           <div class="rt-tools">
             <el-input v-model="keyword" clearable placeholder="搜索骑手 / 站点" class="rt-search" />
             <el-select v-model="schedFilter" clearable placeholder="全部排班" class="rt-sched-sel">
@@ -141,6 +136,7 @@
             empty-text="该筛选条件下暂无骑手" :default-sort="{ prop: 'orders', order: orderSort || undefined }"
             @sort-change="onOrderSortChange"
           >
+            <el-table-column prop="rider_id" label="骑手ID" min-width="90" align="center" fixed show-overflow-tooltip />
             <el-table-column prop="rider_name" label="骑手" min-width="120" fixed>
               <template #default="{ row }">
                 <span class="rt-rider">
@@ -150,11 +146,10 @@
                       {{ row.scheduled ? '排班' : '未排班' }}
                     </span>
                   </span>
-                  <small>{{ row.rider_id }}</small>
                 </span>
               </template>
             </el-table-column>
-            <el-table-column prop="team_name" label="站点" min-width="130" show-overflow-tooltip />
+            <el-table-column prop="team_name" label="站点" min-width="150" class-name="rt-col-nowrap" />
             <el-table-column label="在线状态" min-width="110" align="center">
               <template #default="{ row }">
                 <span class="rt-ws" :class="workStatusInfo(row).cls">{{ workStatusInfo(row).text }}</span>
@@ -174,15 +169,8 @@
             </el-table-column>
             <el-table-column label="有效在线时长" min-width="280" align="center">
               <template #default="{ row }">
-                <span class="rt-prog" :title="gapText(row)">
-                  <span class="rt-prog-txt" :class="{ 'is-short': !!gapText(row) }">
-                    {{ row.doneSec == null ? '—' : fmtH(row.doneSec) }}<em> / {{ row.reqSec ? fmtH(row.reqSec) : '免考核' }}</em>
-                  </span>
-                  <span class="rt-prog-bar">
-                    <i :style="{ width: row.donePct + '%' }" />
-                    <em v-if="row.canProject && row.potentialPct > row.donePct"
-                        :style="{ left: row.donePct + '%', width: (row.potentialPct - row.donePct) + '%' }" />
-                  </span>
+                <span class="rt-prog-txt" :class="{ 'is-short': !!gapText(row) }" :title="gapText(row)">
+                  {{ row.doneSec == null ? '—' : fmtH(row.doneSec) }}<em> / {{ row.reqSec ? fmtH(row.reqSec) : '免考核' }}</em>
                 </span>
               </template>
             </el-table-column>
@@ -214,11 +202,11 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
-import { useAttendPeriodStore, fmtBJ } from './store.js';
+import { useAttendPeriodStore } from './store.js';
 
 const store = useAttendPeriodStore();
 const {
-  riderRowsFiltered: riderRows, stationRowsFiltered: stationRows, riderPeriods: periods, date, fetchedAt, needRefresh,
+  riderRowsFiltered: riderRows, stationRowsFiltered: stationRows, riderPeriods: periods, date, needRefresh,
   keyword, statusFilter, schedFilter, wsFilter, delivFilter,
   page, pageSize, orderSort,
 } = storeToRefs(store);
@@ -376,15 +364,6 @@ const periodCards = computed(() => {
 const selected = computed(() =>
   (periodCards.value || []).find(c => c.run === 'running') || null
 );
-
-/* 数据取数时间早于当前时段开始 → 提示刷新（实时看板的关键可信度信号） */
-const staleForPeriod = computed(() => {
-  if (!isToday.value || !fetchedAt.value || !selected.value) return false;
-  const m = String(fetchedAt.value).match(/T(\d{2}):(\d{2})/);
-  const s = _hm(selected.value.start_time);
-  if (!m || s == null) return false;
-  return Number(m[1]) * 60 + Number(m[2]) < s;
-});
 
 const overview = computed(() => {
   const s = selected.value;
@@ -616,18 +595,6 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 <style scoped>
 .rt { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: var(--sp-16); overflow: hidden; }
 
-/* ── 顶部品牌横幅 ── */
-.rt-hero {
-  flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-16);
-  padding: var(--sp-18) var(--sp-24); border-radius: var(--r-modal); color: #fff;
-  background: linear-gradient(115deg, var(--c-brand-dark), var(--c-brand));
-  box-shadow: 0 12px 30px color-mix(in srgb, var(--c-brand) 24%, transparent);
-}
-.rt-hero-title { margin: 2px 0 0; font-size: 22px; font-weight: var(--fw-bold); line-height: 1.4; }
-.rt-hero-sub { display: flex; align-items: center; gap: var(--sp-8); margin-top: var(--sp-6); font-size: var(--el-font-size-extra-small); opacity: .88; }
-.rt-hero-sub i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .7; }
-.rt-stale { font-size: 11px; color: #fff; background: color-mix(in srgb, #000 18%, transparent); padding: 3px var(--sp-10); border-radius: var(--r-pill); white-space: nowrap; }
-
 /* ── 主体两栏 ── */
 .rt-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: var(--sp-16); }
 .rt-left { min-height: 0; display: flex; flex-direction: column; gap: var(--sp-16); }
@@ -637,8 +604,8 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 .rt-panel { min-height: 0; display: flex; flex-direction: column; border: var(--bw) solid var(--el-border-color-lighter); border-radius: var(--r-modal); background: var(--el-bg-color); overflow: hidden; }
 .rt-panel-hd { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-16) var(--sp-18) var(--sp-12); border-bottom: var(--bw) solid var(--el-border-color-lighter); }
 .rt-panel-title { font-size: var(--el-font-size-large); font-weight: var(--fw-bold); color: var(--el-text-color-primary); }
-.rt-panel-title em { font-style: normal; font-size: var(--el-font-size-extra-small); font-weight: var(--fw-regular); color: var(--el-text-color-secondary); margin-left: var(--sp-6); }
 .rt-panel-sub { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); margin-top: var(--sp-4); font-variant-numeric: tabular-nums; }
+.rt-remain { display: block; margin-top: var(--sp-2); }
 
 /* 概览：甜甜圈 + 状态分布 */
 .rt-donut-row { display: flex; align-items: center; gap: var(--sp-20); padding: var(--sp-12) var(--sp-18) var(--sp-8); }
@@ -688,14 +655,15 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 .rt-sched-sel { width: 100px; }
 .rt-status-sel { width: 100px; }
 .rt-table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 表头统一主题色底 + 白字（与站点看板等一致） */
+/* 表头 9 阶主题色浅底 + 主题色文字 */
 .rt-el-table {
-  --el-table-header-bg-color: var(--c-brand);
-  --el-table-header-text-color: #fff;
+  --el-table-header-bg-color: var(--c-brand-soft);
+  --el-table-header-text-color: var(--c-brand);
   --el-table-row-hover-bg-color: var(--c-brand-soft);
   font-size: var(--el-font-size-extra-small);
 }
 .rt-el-table :deep(.el-table__cell) { padding: var(--sp-6) 0; }
+.rt-el-table :deep(.rt-col-nowrap .cell) { white-space: nowrap; overflow: visible; text-overflow: clip; }
 .rt-el-table :deep(.cell) { padding-left: var(--sp-12); padding-right: var(--sp-12); }
 /* 排序图标默认透明但保留占位，避免点击排序时列宽抖动；仅激活态显示箭头 */
 .rt-el-table :deep(.caret-wrapper) { visibility: hidden; }
@@ -707,7 +675,6 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 .rt-sched-tag { flex: none; padding: 1px var(--sp-6); border-radius: var(--r-pill); font-size: 11px; white-space: nowrap; }
 .rt-sched-tag.is-yes { color: var(--c-brand); background: var(--c-brand-soft); }
 .rt-sched-tag.is-no { color: var(--el-text-color-secondary); background: var(--el-fill-color-light); }
-.rt-rider small { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .rt-team { color: var(--el-text-color-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 在线状态徽标 / 配送中单量 */
 .rt-ws { display: inline-block; padding: 2px var(--sp-8); border-radius: var(--r-pill); font-size: 11px; font-weight: var(--fw-semibold); white-space: nowrap; }
@@ -720,13 +687,9 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 .rt-orders { font-variant-numeric: tabular-nums; color: var(--el-text-color-primary); white-space: nowrap; }
 /* 要求值（单量 / 时长）统一置灰弱化，与已达成实绩区分 */
 .rt-orders em, .rt-prog-txt em { font-style: normal; color: var(--el-text-color-placeholder); }
-.rt-prog { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
 .rt-prog-txt { color: var(--el-text-color-regular); font-variant-numeric: tabular-nums; }
 /* 单量 / 时长未达成 → 完成值统一正红；要求值 em 有自己的灰色规则，不受父级影响 */
 .rt-orders.is-short, .rt-prog-txt.is-short { color: #FF0000; }
-.rt-prog-bar { position: relative; height: 6px; border-radius: var(--r-pill); background: var(--el-fill-color); overflow: hidden; }
-.rt-prog-bar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: var(--r-pill); background: var(--c-brand); transition: width var(--dur-slow); }
-.rt-prog-bar em { position: absolute; top: 0; bottom: 0; border-radius: var(--r-pill); border: 1px dashed var(--c-brand); background: color-mix(in srgb, var(--c-brand) 14%, transparent); }
 .rt-status { justify-self: start; padding: 3px var(--sp-10); border-radius: var(--r-pill); font-size: 11px; font-weight: var(--fw-semibold); white-space: nowrap; }
 .rt-status.is-done { color: #fff; background: var(--c-brand); }
 .rt-status.is-project { color: var(--c-brand-dark); background: var(--c-brand-soft); border: var(--bw) dashed var(--c-brand); }

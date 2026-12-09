@@ -1,29 +1,23 @@
 <template>
   <div class="dv-rider-wrap">
-    <div v-if="riderCards.length" class="dv-cards">
-      <el-card v-for="c in riderCards" :key="c.label" class="dv-card" shadow="never">
-        <span class="dv-card-num">{{ c.value }}</span>
-        <span class="dv-card-label">{{ c.label }}</span>
-      </el-card>
-    </div>
-    <el-card class="dv-rider-card" shadow="never">
-      <div class="dv-matrix-wrap">
-        <el-table v-loading="loading" :data="riderRowsSorted" stripe border class="dv-table" empty-text="暂无骑手数据">
-          <el-table-column prop="rider_name" label="骑手" min-width="120" fixed>
+    <div class="dv-matrix-wrap">
+        <el-table v-loading="loading" :data="riderRowsSorted" stripe border class="dv-table" height="100%" empty-text="暂无骑手数据">
+          <el-table-column prop="rider_id" label="骑手ID" min-width="90" align="center" fixed show-overflow-tooltip />
+          <el-table-column prop="rider_name" label="骑手" min-width="90" fixed>
             <template #header>
               <span class="sort-h" @click="toggleSort('rider_name')">
                 骑手<i v-if="sortField === 'rider_name'" class="sort-ic">{{ sortOrder === 'asc' ? '▲' : '▼' }}</i>
               </span>
             </template>
           </el-table-column>
-          <el-table-column prop="team_name" label="站点" min-width="120" fixed>
+          <el-table-column prop="team_name" label="站点" min-width="150" fixed class-name="dv-col-nowrap">
             <template #header>
               <span class="sort-h" @click="toggleSort('team_name')">
                 站点<i v-if="sortField === 'team_name'" class="sort-ic">{{ sortOrder === 'asc' ? '▲' : '▼' }}</i>
               </span>
             </template>
           </el-table-column>
-          <el-table-column label="全天" min-width="150" align="center">
+          <el-table-column label="全天" min-width="110" align="center">
             <template #header>
               <span class="sort-h" @click="toggleSort('full')">
                 全天<i v-if="sortField === 'full'" class="sort-ic">{{ sortOrder === 'asc' ? '▲' : '▼' }}</i>
@@ -38,7 +32,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column v-for="p in riderPeriods" :key="p.time_code" :label="p.time_name" min-width="130" align="center">
+          <el-table-column v-for="p in riderPeriods" :key="p.time_code" :label="p.time_name" min-width="90" align="center">
             <template #header>
               <span class="sort-h" @click="toggleSort(String(p.time_code))">
                 {{ p.time_name }}<i v-if="sortField === String(p.time_code)" class="sort-ic">{{ sortOrder === 'asc' ? '▲' : '▼' }}</i>
@@ -57,8 +51,7 @@
             </template>
           </el-table-column>
         </el-table>
-      </div>
-    </el-card>
+    </div>
   </div>
 </template>
 
@@ -70,15 +63,6 @@ import { achClass } from './helpers.js';
 
 const store = useAttendPeriodStore();
 const { riderRowsFiltered, riderPeriods, sortField, sortOrder, loading } = storeToRefs(store);
-
-const riderCards = computed(() => {
-  const rows = riderRowsFiltered.value;
-  return [
-    { label: '骑手数', value: rows.length },
-    { label: '达标时段合计', value: rows.reduce((a, r) => a + (r.achieved_periods || 0), 0) },
-    { label: '排班时段合计', value: rows.reduce((a, r) => a + (r.scheduled_periods || 0), 0) },
-  ];
-});
 
 function riderCell(row, tc) { return (row.cells && row.cells[String(tc)]) || {}; }
 function riderCellBadge(row, tc) {
