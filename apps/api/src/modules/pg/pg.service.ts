@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, QueryResultRow } from 'pg';
+import { qualifyDdl } from './schema-map';
 
 /**
  * PostgreSQL 直连接入（方案 B：PGDG 官方源安装的 PG 17）。
@@ -65,7 +66,7 @@ export class PgService implements OnModuleInit, OnModuleDestroy {
     params?: unknown[],
   ): Promise<T[]> {
     this.assertEnabled();
-    const res = await this.pool!.query<T>(text, params);
+    const res = await this.pool!.query<T>(qualifyDdl(text), params);
     return res.rows;
   }
 

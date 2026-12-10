@@ -159,9 +159,42 @@ async function copyFromPublicIfEmpty(schema, name) {
   return true;
 }
 
+async function primaryKeyIn(schema, name) {
+  const res = await client.query(
+    `SELECT kcu.column_name
+       FROM information_schema.table_constraints tc
+       JOIN information_schema.key_column_usage kcu
+         ON tc.constraint_name = kcu.constraint_name
+        AND tc.table_schema = kcu.table_schema
+      WHERE tc.table_schema = $1 AND tc.table_name = $2
+        AND tc.constraint_type = 'PRIMARY KEY'
+      ORDER BY kcu.ordinal_position`,
+    [schema, name],
+  );
+  return res.rows.map((r) => r.column_name);
+}
+
+async function mergeBizInto(schema, name) {
+  const sourceCount = await countIn('biz', name);
+  if (sourceCount === 0) return false;
+  if (!(await existsIn(schema, name))) throw new Error(`${schema}.${name} 不存在，无法合并 biz 影子表`);
+  const targetCols = await columnsIn(schema, name);
+  const sourceCols = await columnsIn('biz', name);
+  const cols = targetCols.filter((c) => sourceCols.includes(c));
+  if (!cols.length) throw new Error(`${name}: biz 与目标表没有可比列`);
+  const quoted = cols.map((c) => `"${c}"`).join(', ');
+  const pk = (await primaryKeyIn(schema, name)).filter((c) => cols.includes(c));
+  const sql = pk.length
+    ? `INSERT INTO "${schema}"."${name}" (${quoted}) SELECT ${quoted} FROM biz."${name}" ON CONFLICT (${pk.map((c) => `"${c}"`).join(', ')}) DO NOTHING`
+    : `INSERT INTO "${schema}"."${name}" (${quoted}) SELECT ${quoted} FROM biz."${name}" EXCEPT SELECT ${quoted} FROM "${schema}"."${name}"`;
+  await client.query(sql);
+  return true;
+}
+
 let moved = 0;
 let skipped = 0;
 const copiedNames = [];
+const shadowDropped = [];
 const missingNames = [];
 const conflicts = [];
 
@@ -175,6 +208,18 @@ try {
 
   for (const [schema, names] of Object.entries(TABLES)) {
     for (const name of names) {
+      // 新后端先启动时会在 search_path 第一位的 biz 里建出同名系统/BI 表，
+      // 这些影子表会遮蔽 platform/bi 中的真实表。先把影子表数据合并回目标，再清理。
+      if (schema !== 'biz' && await existsIn('biz', name)) {
+        try {
+          const merged = await mergeBizInto(schema, name);
+          await client.query(`DROP TABLE biz."${name}" CASCADE`);
+          shadowDropped.push(`biz.${name} -> ${schema}${merged ? ' (merged)' : ''}`);
+        } catch (e) {
+          conflicts.push(`${name}: biz 影子表合并失败：${e.message}`);
+        }
+      }
+
       const targetExists = await existsIn(schema, name);
       const publicExists = await existsIn('public', name);
       if (targetExists && publicExists) {
@@ -199,7 +244,11 @@ try {
   }
 
   await client.query('COMMIT');
-  console.log(`[schema-migrate] 完成：moved=${moved} skipped=${skipped} copied=${copiedNames.length} missing=${missingNames.length} unresolved=${conflicts.length}`);
+  console.log(`[schema-migrate] 完成：moved=${moved} skipped=${skipped} copied=${copiedNames.length} shadowDropped=${shadowDropped.length} missing=${missingNames.length} unresolved=${conflicts.length}`);
+  if (shadowDropped.length) {
+    console.log('[schema-migrate] 已清理 biz 中的空影子表：');
+    for (const name of shadowDropped) console.log(`  - ${name}`);
+  }
   if (copiedNames.length) {
     console.log('[schema-migrate] 已从 public 复制到目标 Schema（public 原表保留待核对）：');
     for (const name of copiedNames) console.log(`  - ${name}`);
