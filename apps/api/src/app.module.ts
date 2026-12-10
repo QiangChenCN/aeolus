@@ -40,6 +40,7 @@ import { AiModule } from './modules/ai/ai.module';
 import { AiWebProxyModule } from './modules/ai-web/ai-web-proxy.module';
 import { WecomModule } from './modules/wecom/wecom.module';
 import { WeatherForecastModule } from './modules/weather-forecast/weather-forecast.module';
+import { BiModule } from './modules/bi/bi.module';
 
 @Module({
   imports: [
@@ -83,6 +84,7 @@ import { WeatherForecastModule } from './modules/weather-forecast/weather-foreca
     AiWebProxyModule,
     WecomModule,
     WeatherForecastModule,
+    BiModule,
   ],
   // 统一访问闸门：机器令牌闸门 + RBAC 会话鉴权（见 AccessGuard）
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }],

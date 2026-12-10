@@ -30,3 +30,6 @@ export * from './field-map.js';
 
 /** 证件照透视矫正公共算法（前端 Worker 与 NestJS 后端共用同一份实现）。 */
 export * from './photo-rectify/index.js';
+
+/** BI 前后端共享契约（查询 AST / 图表 / 仪表盘 / 数据集语义层）。 */
+export * from './bi/index.js';

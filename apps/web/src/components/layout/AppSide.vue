@@ -46,6 +46,9 @@ const navItems = computed(() => {
     { type: 'leaf', kind: 'weatherForecast', id: '', name: '天气预报', icon: 'Sunny' },
     { type: 'leaf', kind: 'assess', id: '', name: '考核设置', icon: 'Trophy' },
   ];
+  if (auth.hasPerm('bi:view')) {
+    dashSubs.push({ type: 'leaf', kind: 'biDashboard', id: '', name: 'BI 看板', icon: 'DataAnalysis' });
+  }
   items.push({ type: 'parent', key: 'dash', name: '数据看板', icon: 'DataLine', children: dashSubs });
 
   // 任务中心：单页入口（不再按分组拆分），点击进入全部任务视图

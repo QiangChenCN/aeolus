@@ -16,6 +16,7 @@ export function navTo(it) {
     case 'timeout': return '/timeout';
     case 'imContact': return '/im-contact';
     case 'unsatisfied': return '/unsatisfied';
+    case 'biDashboard': return '/bi';
     case 'cron': return '/schedules';
     case 'cron-runs': return '/cron-runs';
     case 'assessService': return '/assess/service';

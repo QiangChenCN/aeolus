@@ -14,6 +14,9 @@ export interface PermItem {
 
 export const PERM_CATALOG: PermItem[] = [
   { perm: 'view', label: '查看看板', group: '只读' },
+  { perm: 'bi:view', label: '查看 BI', group: 'BI' },
+  { perm: 'bi:edit', label: '编辑 BI 内容', group: 'BI' },
+  { perm: 'bi:admin', label: '管理 BI 数据源与权限', group: 'BI' },
   { perm: 'file:read', label: '读取文件/下载', group: '数据' },
   { perm: 'task:run', label: '执行任务', group: '操作' },
   { perm: 'data:refresh', label: '刷新数据', group: '操作' },

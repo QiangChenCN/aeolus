@@ -27,6 +27,7 @@ import DeliveryTimeoutView from '../features/delivery-timeout/DeliveryTimeoutVie
 import DeliveryView from '../features/delivery/DeliveryView.vue';
 import ImContactView from '../features/im-contact/ImContactView.vue';
 import UnsatisfiedView from '../features/unsatisfied/UnsatisfiedView.vue';
+import BiSkeletonView from '../features/bi/BiSkeletonView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
@@ -106,6 +107,7 @@ const routes = [
       { path: 'timeout', name: 'timeout', component: DeliveryTimeoutView, meta: { title: '配送超时', kind: 'timeout', id: '' } },
       { path: 'im-contact', name: 'im-contact', component: ImContactView, meta: { title: 'IM 电联', kind: 'imContact', id: '' } },
       { path: 'unsatisfied', name: 'unsatisfied', component: UnsatisfiedView, meta: { title: '违规处罚', kind: 'unsatisfied', id: '' } },
+      { path: 'bi', name: 'bi-skeleton', component: BiSkeletonView, meta: { title: 'BI 看板', kind: 'biDashboard', id: '', perm: 'bi:view' } },
       { path: 'operation-log', name: 'operation-log', component: OperationLogView, meta: { title: '操作日志', kind: 'operationLog', id: '', perm: 'admin:roles' } },
       // 常用工具：照片矫正（纯前端处理，原图不离开设备）
       { path: 'common-tools/photo-rectify', name: 'photo-rectify', component: PhotoRectifyView, meta: { title: '照片矫正', kind: 'photoRectify', id: '' } },
