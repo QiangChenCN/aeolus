@@ -4,6 +4,7 @@ import type { BiDashboardConfig, BiDashboardFilter, BiDashboardItem, BiFilterOp 
 import { BizError } from '../../../common/biz.error';
 import { PgService } from '../../pg/pg.service';
 import { BiAuditService } from '../governance/bi-audit.service';
+import { BiWebhookService } from '../openapi/bi-webhook.service';
 
 const ITEM_TYPES = new Set(['chart', 'table', 'text', 'filter', 'action']);
 const FILTER_OPS = new Set(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'like', 'is_null', 'not_null', 'between']);
@@ -27,6 +28,7 @@ export class BiDashboardService {
   constructor(
     private readonly pg: PgService,
     private readonly audit: BiAuditService,
+    private readonly webhooks: BiWebhookService,
   ) {}
 
   async list(): Promise<Record<string, unknown>[]> {
@@ -111,6 +113,9 @@ export class BiDashboardService {
       objectType: 'dashboard',
       objectId: id,
     });
+    if (published) {
+      await this.webhooks.publish('dashboard.published', { dashboardId: id, name: String(current.name), actor });
+    }
     return this.get(id);
   }
 

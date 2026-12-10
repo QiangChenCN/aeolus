@@ -67,6 +67,24 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 7：开放 API 与生态 ----------------------------------------------
+  listApiKeys: () => request('/bi/api-keys'),
+  createApiKey: (body) => json('POST', '/bi/api-keys', body),
+  revokeApiKey: (id) => request(`/bi/api-keys/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listWebhooks: () => request('/bi/webhooks'),
+  createWebhook: (body) => json('POST', '/bi/webhooks', body),
+  toggleWebhook: (id, enabled) => json('POST', `/bi/webhooks/${encodeURIComponent(id)}/toggle`, { enabled }),
+  removeWebhook: (id) => request(`/bi/webhooks/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listPlugins: () => request('/bi/plugins'),
+  createPlugin: (body) => json('POST', '/bi/plugins', body),
+  updatePlugin: (id, body) => json('PUT', `/bi/plugins/${encodeURIComponent(id)}`, body),
+  togglePlugin: (id, enabled) => json('POST', `/bi/plugins/${encodeURIComponent(id)}/toggle`, { enabled }),
+  removePlugin: (id) => request(`/bi/plugins/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  parseNl: (body) => json('POST', '/bi/nl/parse', body),
+
   // ---- Phase 6：权限与治理 --------------------------------------------------
   listPermissions: (objectType, objectId) => request(
     `/bi/permissions${objectType ? `?objectType=${encodeURIComponent(objectType)}` : ''}${objectId ? `&objectId=${encodeURIComponent(objectId)}` : ''}`,

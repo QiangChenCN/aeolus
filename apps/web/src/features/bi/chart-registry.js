@@ -14,6 +14,7 @@ import {
 } from 'echarts/components';
 import { CanvasRenderer } from 'echarts/renderers';
 import { BI_CHART_TYPE_META } from '@aeolus/shared';
+import { biApi } from './api.js';
 
 echarts.use([
   BarChart, BoxplotChart, FunnelChart, GaugeChart, HeatmapChart,
@@ -23,8 +24,52 @@ echarts.use([
 ]);
 export { echarts };
 
-export const CHART_TYPES = BI_CHART_TYPE_META;
-export const CHART_GROUPS = ['基础', '进阶', '表格与指标'];
+/** 可变副本：插件启用后由 registerPluginCharts 注入贡献类型，内置类型始终保留。 */
+const BASE_TYPES = [...BI_CHART_TYPE_META];
+const pluginBuilders = new Map();
+export const CHART_TYPES = [...BASE_TYPES];
+export const CHART_GROUPS = ['基础', '进阶', '表格与指标', '插件'];
+
+/** 声明式插件图表注册：只接受 JSON option 模板，不执行插件 JS（沙箱边界）。 */
+export function registerPluginCharts(plugins = []) {
+  pluginBuilders.clear();
+  const extra = [];
+  for (const plugin of plugins) {
+    if (plugin.enabled === false) continue;
+    for (const t of plugin.manifest?.chartTypes || []) {
+      if (!t?.type || pluginBuilders.has(t.type)) continue;
+      pluginBuilders.set(t.type, t.builder || {});
+      extra.push({
+        type: t.type,
+        label: t.label || t.type,
+        group: t.group === '基础' || t.group === '进阶' ? t.group : '插件',
+        category: 'echarts',
+        minYFields: 0,
+        hint: `由插件 ${plugin.name || plugin.id} 提供`,
+      });
+    }
+  }
+  CHART_TYPES.splice(0, CHART_TYPES.length, ...BASE_TYPES, ...extra);
+}
+
+let pluginChartsPromise = null;
+/** 工作台进入时拉一次已启用插件；失败不影响内置图表。 */
+export function ensurePluginCharts() {
+  if (!pluginChartsPromise) {
+    pluginChartsPromise = Promise.resolve()
+      .then(() => biApi.listPlugins())
+      .then((rows) => registerPluginCharts(Array.isArray(rows) ? rows : []))
+      .catch(() => {});
+  }
+  return pluginChartsPromise;
+}
+
+/** 插件配置变更后强制重新拉取。 */
+export function reloadPluginCharts() {
+  pluginChartsPromise = null;
+  return ensurePluginCharts();
+}
+
 
 const PALETTE = [
   '#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de',
@@ -104,9 +149,12 @@ export function thresholdColor(value, config, field) {
   return hit?.color;
 }
 
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 function mergeOption(base, extra) {
   if (!extra || typeof extra !== 'object' || Array.isArray(extra)) return base;
   for (const [key, value] of Object.entries(extra)) {
+    if (UNSAFE_KEYS.has(key)) continue;
     if (value && typeof value === 'object' && !Array.isArray(value) && base[key] && typeof base[key] === 'object' && !Array.isArray(base[key])) {
       base[key] = mergeOption(base[key], value);
     } else {
@@ -115,6 +163,43 @@ function mergeOption(base, extra) {
   }
   return base;
 }
+
+/** 插件 builder 声明式占位符：只做数据替换，不执行插件 JS。 */
+function resolvePluginValue(value, ctx) {
+  if (Array.isArray(value)) return value.map((item) => resolvePluginValue(item, ctx));
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      if (!UNSAFE_KEYS.has(key)) out[key] = resolvePluginValue(item, ctx);
+    }
+    return out;
+  }
+  if (typeof value !== 'string') return value;
+  const exact = /^\$([a-zA-Z]\w*)$/.exec(value);
+  if (exact) {
+    const token = PLUGIN_TOKENS[exact[1]];
+    return token ? token(ctx) : value;
+  }
+  return value.replace(/\{\{\s*([a-zA-Z]\w*)\s*\}\}/g, (raw, name) => {
+    const token = PLUGIN_TOKENS[name];
+    if (!token) return raw;
+    const resolved = token(ctx);
+    return resolved && typeof resolved === 'object' ? JSON.stringify(resolved) : String(resolved ?? '');
+  });
+}
+
+const PLUGIN_TOKENS = {
+  categories: (ctx) => categoriesOf(ctx.rows, ctx.xField),
+  values: (ctx) => ctx.rows.map((r) => n(r?.[ctx.yField])),
+  pairs: (ctx) => ctx.rows.map((r) => ({ name: String(r?.[ctx.xField] ?? ''), value: n(r?.[ctx.yField]) })),
+  rows: (ctx) => ctx.rows,
+  xField: (ctx) => ctx.xField,
+  yField: (ctx) => ctx.yField,
+  yFields: (ctx) => [...ctx.yFields],
+  label: (ctx) => labelOf(ctx.columns, ctx.yField),
+  max: (ctx) => Math.max(1, ...ctx.rows.map((r) => n(r?.[ctx.yField]))),
+  color: () => [...PALETTE],
+};
 
 function baseOption(config, trigger = 'axis') {
   return {
@@ -208,6 +293,14 @@ export function buildChartOption(config, columns = [], rows = []) {
   const yFields = config.yFields?.length ? config.yFields : [guessMetric(columns, xField)].filter(Boolean);
   const yField = yFields[0];
   const option = baseOption(config, ['pie', 'donut', 'funnel', 'treemap', 'gauge', 'progress', 'map'].includes(type) ? 'item' : 'axis');
+
+  const builder = pluginBuilders.get(type);
+  if (builder) {
+    const pluginOption = resolvePluginValue(builder, {
+      xField, yField: yFields[0] || '', yFields, columns, rows, config,
+    });
+    return mergeOption(option, pluginOption);
+  }
 
   switch (type) {
     case 'line':

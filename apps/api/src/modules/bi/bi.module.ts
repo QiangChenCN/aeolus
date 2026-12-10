@@ -20,10 +20,16 @@ import { BiJobQueueService } from './scheduler/bi-job-queue.service';
 import { BiNotifyService } from './alert/bi-notify.service';
 import { BiAlertService } from './alert/bi-alert.service';
 import { BiReportService } from './scheduler/bi-report.service';
+import { BiApiKeyService } from './openapi/bi-api-key.service';
+import { BiApiKeyGuard } from './openapi/bi-api-key.guard';
+import { BiWebhookService } from './openapi/bi-webhook.service';
+import { BiPluginService } from './openapi/bi-plugin.service';
+import { BiOpenApiController } from './openapi/bi-openapi.controller';
+import { BiNlService } from './semantic/bi-nl.service';
 
 @Module({
   imports: [AuthModule, ComputeModule, DingtalkModule],
-  controllers: [BiController],
+  controllers: [BiController, BiOpenApiController],
   providers: [
     BiSchemaService,
     BiAuditService,
@@ -42,6 +48,11 @@ import { BiReportService } from './scheduler/bi-report.service';
     BiNotifyService,
     BiAlertService,
     BiReportService,
+    BiApiKeyService,
+    BiApiKeyGuard,
+    BiWebhookService,
+    BiPluginService,
+    BiNlService,
   ],
   exports: [
     BiSchemaService,
@@ -58,6 +69,10 @@ import { BiReportService } from './scheduler/bi-report.service';
     BiNotifyService,
     BiAlertService,
     BiReportService,
+    BiApiKeyService,
+    BiWebhookService,
+    BiPluginService,
+    BiNlService,
   ],
 })
 export class BiModule {}

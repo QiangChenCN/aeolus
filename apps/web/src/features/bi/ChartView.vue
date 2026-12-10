@@ -190,7 +190,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
 import { useBiPerm } from './use-bi-perm.js';
 import {
-  CHART_GROUPS, CHART_TYPES, chartMeta, defaultChartConfig,
+  CHART_GROUPS, CHART_TYPES, chartMeta, defaultChartConfig, ensurePluginCharts,
 } from './chart-registry.js';
 import ChartRenderer from './ChartRenderer.vue';
 
@@ -426,7 +426,10 @@ async function copyEmbed() {
 }
 
 watch(() => draft.config, syncConfigText, { deep: true });
-onMounted(loadBase);
+onMounted(() => {
+  void ensurePluginCharts();
+  loadBase();
+});
 </script>
 
 <style scoped>

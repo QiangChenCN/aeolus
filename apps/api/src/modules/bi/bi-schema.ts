@@ -278,6 +278,55 @@ CREATE TABLE IF NOT EXISTS bi_chart_version (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_bi_chart_version_unique ON bi_chart_version(chart_id, version);
+
+CREATE TABLE IF NOT EXISTS bi_api_key (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  prefix TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  scopes JSONB NOT NULL,
+  owner TEXT NOT NULL,
+  expires_at TIMESTAMPTZ,
+  last_used_at TIMESTAMPTZ,
+  use_count INTEGER NOT NULL DEFAULT 0,
+  revoked BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bi_api_key_hash ON bi_api_key(key_hash);
+
+CREATE TABLE IF NOT EXISTS bi_webhook (
+  id TEXT PRIMARY KEY,
+  event TEXT NOT NULL,
+  url TEXT NOT NULL,
+  secret TEXT,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  owner TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bi_webhook_event ON bi_webhook(event, enabled);
+
+CREATE TABLE IF NOT EXISTS bi_plugin (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  version TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  manifest JSONB NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  owner TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS bi_nl_query (
+  id BIGSERIAL PRIMARY KEY,
+  username TEXT NOT NULL,
+  question TEXT NOT NULL,
+  dataset_id TEXT,
+  ast JSONB,
+  confidence NUMERIC NOT NULL DEFAULT 0,
+  needs_builder BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 `;
 
 @Injectable()

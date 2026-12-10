@@ -5,3 +5,5 @@ export * from './chart.js';
 export * from './dashboard.js';
 export * from './dataset.js';
 export * from './governance.js';
+export * from './openapi.js';
+export * from './openapi-client.js';

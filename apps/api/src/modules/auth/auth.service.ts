@@ -584,6 +584,39 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return { token, role, expiresIn: ttl };
   }
 
+  /**
+   * 为 BI 开放平台 API Key 注册一个受限会话：复用现有 RBAC 鉴权链路，
+   * 不另造一套 token 解析；role 决定该 key 的能力边界（viewer/editor/admin）。
+   */
+  issueApiKeySession(token: string, username: string, role: string, ttlSec: number): void {
+    const fp = createHash('sha256').update(token).digest('hex').slice(0, 12);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const ttl = Math.min(Math.max(Math.floor(ttlSec) || 30 * 86400, 60), 90 * 86400);
+    this.sessions.set(token, {
+      user: username, role, ip: 'bi-api-key',
+      exp: nowSec + ttl, max_exp: nowSec + ttl, ttl, fp,
+    });
+    void this.persistSessions();
+  }
+
+  revokeTokenSession(token: string): void {
+    if (!this.sessions.delete(token)) return;
+    void this.persistSessions();
+    void this.store.deleteSession(token);
+  }
+
+  /** API Key 仅存哈希，按会话指纹撤销对应 key 的会话，避免保存明文。 */
+  revokeSessionByFingerprint(fingerprint: string): void {
+    let removed = false;
+    for (const [token, session] of this.sessions) {
+      if (session.fp !== fingerprint) continue;
+      this.sessions.delete(token);
+      void this.store.deleteSession(token);
+      removed = true;
+    }
+    if (removed) void this.persistSessions();
+  }
+
   logout(token?: string): void {
     const s = token ? this.sessions.get(token) : null;
     if (s) {

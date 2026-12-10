@@ -212,6 +212,7 @@ import { useBiPerm } from './use-bi-perm.js';
 import DashboardGrid from './DashboardGrid.vue';
 import DashboardFilter from './DashboardFilter.vue';
 import ChartRenderer from './ChartRenderer.vue';
+import { ensurePluginCharts } from './chart-registry.js';
 
 const ITEM_TYPES = [
   { label: '图表', value: 'chart' }, { label: '表格', value: 'table' },
@@ -712,7 +713,10 @@ watch(
   () => runItems(),
 );
 watch(selectedItem, (item) => { if (item) itemDrawer.value = true; });
-onMounted(loadBase);
+onMounted(() => {
+  void ensurePluginCharts();
+  loadBase();
+});
 </script>
 
 <style scoped>

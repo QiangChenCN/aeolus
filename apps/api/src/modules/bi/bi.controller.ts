@@ -19,6 +19,10 @@ import { BiDashboardService } from './dashboard/bi-dashboard.service';
 import { BiAlertService } from './alert/bi-alert.service';
 import { BiReportService } from './scheduler/bi-report.service';
 import { BiJobQueueService } from './scheduler/bi-job-queue.service';
+import { BiApiKeyService } from './openapi/bi-api-key.service';
+import { BiWebhookService } from './openapi/bi-webhook.service';
+import { BiPluginService } from './openapi/bi-plugin.service';
+import { BiNlService } from './semantic/bi-nl.service';
 import { BiRlsService } from './bi-rls';
 
 /**
@@ -45,6 +49,10 @@ export class BiController {
     private readonly rls: BiRlsService,
     private readonly perms: BiPermissionService,
     private readonly governance: BiGovernanceService,
+    private readonly apiKeys: BiApiKeyService,
+    private readonly webhooks: BiWebhookService,
+    private readonly plugins: BiPluginService,
+    private readonly nl: BiNlService,
   ) {}
 
   private queryContext(req: Request): BiQueryContext {
@@ -65,7 +73,7 @@ export class BiController {
   @RequirePerm('bi:view')
   @Get()
   status(): { ok: boolean; phase: number; service: string } {
-    return { ok: true, phase: 6, service: 'bi' };
+    return { ok: true, phase: 7, service: 'bi' };
   }
 
   // ---- 数据源 A1–A8 -------------------------------------------------------
@@ -674,6 +682,102 @@ export class BiController {
   @Get('governance/security')
   securityStatus() {
     return this.governance.securityStatus();
+  }
+
+  // ---- 开放 API 与生态 I1–I7 ------------------------------------------------
+
+  @RequirePerm('bi:view')
+  @Get('api-keys')
+  listApiKeys() {
+    return this.apiKeys.list();
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('api-keys')
+  createApiKey(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.apiKeys.create(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Delete('api-keys/:id')
+  revokeApiKey(@Param('id') id: string, @Req() req: Request) {
+    return this.apiKeys.revoke(id, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('webhooks')
+  listWebhooks() {
+    return this.webhooks.list();
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('webhooks')
+  createWebhook(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.webhooks.create(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('webhooks/:id/toggle')
+  toggleWebhook(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.webhooks.toggle(id, body?.enabled !== false, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:edit')
+  @Delete('webhooks/:id')
+  removeWebhook(@Param('id') id: string, @Req() req: Request) {
+    return this.webhooks.remove(id, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('plugins')
+  listPlugins() {
+    return this.plugins.list();
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('plugins')
+  createPlugin(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.plugins.create(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Put('plugins/:id')
+  updatePlugin(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.plugins.update(id, body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('plugins/:id/toggle')
+  togglePlugin(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.plugins.toggle(id, body?.enabled !== false, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Delete('plugins/:id')
+  removePlugin(@Param('id') id: string, @Req() req: Request) {
+    return this.plugins.remove(id, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Post('nl/parse')
+  parseNl(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.nl.parse(
+      String(body?.question || ''),
+      body?.datasetId,
+      requestActor(this.auth, req),
+    );
   }
 
   // ---- 治理审计 ------------------------------------------------------------

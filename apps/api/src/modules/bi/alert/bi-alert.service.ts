@@ -8,6 +8,7 @@ import { PgService } from '../../pg/pg.service';
 import { BiAuditService } from '../governance/bi-audit.service';
 import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
 import { BiNotifyService, type BiNotifyChannels } from './bi-notify.service';
+import { BiWebhookService } from '../openapi/bi-webhook.service';
 
 const RULE_COLUMNS = `id, name, query_id, condition, channels, enabled, owner,
   last_evaluated_at, last_fired_at, silence_until, state, last_value`;
@@ -48,6 +49,7 @@ export class BiAlertService {
     private readonly dataPerm: DataPermService,
     private readonly queries: BiQueryService,
     private readonly notify: BiNotifyService,
+    private readonly webhooks: BiWebhookService,
   ) {}
 
   async list(): Promise<Record<string, unknown>[]> {
@@ -211,6 +213,9 @@ export class BiAlertService {
            WHERE id=$1`,
           [id, Number(condition.silenceMinutes ?? 30), JSON.stringify(value)],
         );
+        await this.webhooks.publish('alert.fired', {
+          ruleId: id, ruleName: rule.name, value, group, rowCount: result.rows.length, actor,
+        });
       }
     } else {
       if (rule.state === 'firing') {

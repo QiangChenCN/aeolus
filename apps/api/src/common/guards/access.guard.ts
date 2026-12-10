@@ -125,7 +125,10 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     }
 
     // 1) 机器令牌闸门
-    if (!this.machineOk(req)) {
+    // 开放 API 的调用方只持有 BI API Key（X-BI-API-Key / X-API-Key / Bearer bi_...），
+    // 不可能持有站点 AUTH_TOKEN；其鉴权由 BiApiKeyGuard 独立完成，此处跳过机器闸门，
+    // 但下面的 RBAC 仍按 @RequirePerm 裁决。
+    if (!path.startsWith('/api/v1/bi/') && !this.machineOk(req)) {
       this.decide(req, undefined, 'machine', false, 'invalid or missing machine token');
       throw new UnauthorizedException('invalid or missing token');
     }

@@ -5,6 +5,7 @@ import { BizError } from '../../../common/biz.error';
 import { PgService } from '../../pg/pg.service';
 import { BiAuditService } from '../governance/bi-audit.service';
 import { BiDatasourceService } from '../datasource/bi-datasource.service';
+import { BiWebhookService } from '../openapi/bi-webhook.service';
 import { fieldLabel } from '../datasource/bi-datasource-adapter';
 import { parseDatasetYaml, stringifyDatasetYaml } from './semantic-yaml';
 
@@ -50,6 +51,7 @@ export class BiDatasetService {
     private readonly pg: PgService,
     private readonly audit: BiAuditService,
     private readonly datasources: BiDatasourceService,
+    private readonly webhooks: BiWebhookService,
   ) {}
 
   async list(): Promise<BiDatasetMeta[]> {
@@ -222,6 +224,7 @@ export class BiDatasetService {
       objectId: id,
       detail: { name, datasourceId, sourceRef, fieldCount: fields.length },
     });
+    await this.webhooks.publish('dataset.updated', { datasetId: id, name, sourceRef, actor });
     return this.get(id);
   }
 

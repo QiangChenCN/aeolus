@@ -5,6 +5,7 @@ import { BizError } from '../../../common/biz.error';
 import { PgService } from '../../pg/pg.service';
 import { BiAuditService } from '../governance/bi-audit.service';
 import { BiQueryService } from '../query/bi-query.service';
+import { BiPluginService } from '../openapi/bi-plugin.service';
 
 const AGGS = new Set(['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median']);
 const FORMATS = new Set(['number', 'int', 'percent', 'currency', 'thousands', 'date']);
@@ -32,6 +33,7 @@ export class BiChartService {
     private readonly pg: PgService,
     private readonly audit: BiAuditService,
     private readonly queries: BiQueryService,
+    private readonly plugins: BiPluginService,
   ) {}
 
   async list(): Promise<Record<string, unknown>[]> {
@@ -75,7 +77,7 @@ export class BiChartService {
     const queryId = String(input?.queryId || '').trim();
     if (!queryId) throw new BizError('请选择图表绑定的查询');
     await this.queries.getSaved(queryId);
-    const config = this.normalizeConfig(input?.config);
+    const config = this.normalizeConfig(input?.config, await this.plugins.allowedChartTypes());
     const id = String(input?.id || '').trim() || randomUUID();
     if (await this.pg.queryOne('SELECT 1 FROM bi_chart WHERE id = $1', [id])) {
       throw new BizError('图表 ID 已存在：' + id);
@@ -105,7 +107,10 @@ export class BiChartService {
     const queryId = input?.queryId === undefined ? String(current.queryId) : String(input.queryId).trim();
     if (!queryId) throw new BizError('请选择图表绑定的查询');
     await this.queries.getSaved(queryId);
-    const config = this.normalizeConfig(input?.config === undefined ? current.config : input.config);
+    const config = this.normalizeConfig(
+      input?.config === undefined ? current.config : input.config,
+      await this.plugins.allowedChartTypes(),
+    );
     const version = Number(current.version || 1) + 1;
     await this.pg.query(
       `UPDATE bi_chart SET name=$2, query_id=$3, config=$4::jsonb, version=$5, updated_at=now() WHERE id=$1`,
@@ -186,11 +191,13 @@ export class BiChartService {
   }
 
   /** 只保留契约内字段，拒绝未知图表类型与超大配置，避免 JSONB 被当作任意存储。 */
-  private normalizeConfig(raw: unknown): BiChartConfig {
+  private normalizeConfig(raw: unknown, extraTypes: string[] = []): BiChartConfig {
     const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, any>;
     const type = String(input.type || '') as BiChartType;
-    if (!TYPES.has(type)) throw new BizError(`不支持的图表类型：${input.type || '(空)'}`);
-    const meta = BI_CHART_TYPE_META.find((m) => m.type === type)!;
+    const allowed = new Set<string>([...TYPES, ...extraTypes]);
+    if (!allowed.has(type)) throw new BizError(`不支持的图表类型：${input.type || '(空)'}`);
+    const meta = BI_CHART_TYPE_META.find((m) => m.type === type)
+      || { label: type, minYFields: 0 };
     const yFields = Array.isArray(input.yFields)
       ? input.yFields.filter((f: unknown): f is string => typeof f === 'string' && f.trim().length > 0).slice(0, 20)
       : [];
