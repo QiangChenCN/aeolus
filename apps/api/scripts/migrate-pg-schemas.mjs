@@ -4,7 +4,8 @@
 //   DATABASE_URL=postgresql://aeolus:密码@localhost:5432/aeolus node scripts/migrate-pg-schemas.mjs
 // 未传 DATABASE_URL 时自动读取仓库根 .env 或 apps/api/.env。
 //
-// 幂等：目标 Schema 已存在同名表时跳过；public 与目标同时存在时只告警，不自动删除。
+// 幂等：目标 Schema 已存在同名表时，若目标为空且 public 有数据，会按共同列把数据复制过去；
+// 目标已有数据时不覆盖，只告警。迁移完成后 public 同名表需人工核对后再删除。
 // 新增表后请把表名加入对应清单，再运行本脚本。
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -127,8 +128,40 @@ async function existsIn(schema, name) {
   return res.rowCount > 0;
 }
 
+async function countIn(schema, name) {
+  const res = await client.query(`SELECT count(*)::int AS n FROM "${schema}"."${name}"`);
+  return res.rows[0].n;
+}
+
+async function columnsIn(schema, name) {
+  const res = await client.query(
+    `SELECT column_name FROM information_schema.columns
+      WHERE table_schema = $1 AND table_name = $2 ORDER BY ordinal_position`,
+    [schema, name],
+  );
+  return res.rows.map((r) => r.column_name);
+}
+
+async function copyFromPublicIfEmpty(schema, name) {
+  if ((await countIn(schema, name)) > 0) return false;
+  const sourceCount = await countIn('public', name);
+  if (sourceCount === 0) return false;
+  const targetCols = await columnsIn(schema, name);
+  const sourceCols = await columnsIn('public', name);
+  const cols = targetCols.filter((c) => sourceCols.includes(c));
+  if (!cols.length) throw new Error(`${name}: public 与目标表没有可比列`);
+  const quoted = cols.map((c) => `"${c}"`).join(', ');
+  await client.query(`INSERT INTO "${schema}"."${name}" (${quoted}) SELECT ${quoted} FROM public."${name}"`);
+  const targetCount = await countIn(schema, name);
+  if (targetCount !== sourceCount) {
+    throw new Error(`${name}: 复制后行数不一致 target=${targetCount} source=${sourceCount}`);
+  }
+  return true;
+}
+
 let moved = 0;
 let skipped = 0;
+const copiedNames = [];
 const missingNames = [];
 const conflicts = [];
 
@@ -144,7 +177,14 @@ try {
     for (const name of names) {
       const targetExists = await existsIn(schema, name);
       const publicExists = await existsIn('public', name);
-      if (targetExists && publicExists) conflicts.push(`${name}: public + ${schema}`);
+      if (targetExists && publicExists) {
+        try {
+          if (await copyFromPublicIfEmpty(schema, name)) copiedNames.push(`${schema}.${name}`);
+          else conflicts.push(`${name}: public + ${schema}（目标非空或 public 无数据，未覆盖）`);
+        } catch (e) {
+          conflicts.push(`${name}: public + ${schema}（复制失败：${e.message}）`);
+        }
+      }
       if (targetExists) {
         skipped += 1;
         continue;
@@ -159,9 +199,13 @@ try {
   }
 
   await client.query('COMMIT');
-  console.log(`[schema-migrate] 完成：moved=${moved} skipped=${skipped} missing=${missingNames.length} conflicts=${conflicts.length}`);
+  console.log(`[schema-migrate] 完成：moved=${moved} skipped=${skipped} copied=${copiedNames.length} missing=${missingNames.length} unresolved=${conflicts.length}`);
+  if (copiedNames.length) {
+    console.log('[schema-migrate] 已从 public 复制到目标 Schema（public 原表保留待核对）：');
+    for (const name of copiedNames) console.log(`  - ${name}`);
+  }
   if (conflicts.length) {
-    console.warn('[schema-migrate] 同名表同时存在，已保留两边、未自动删除：');
+    console.warn('[schema-migrate] 未能自动处理，请人工核对：');
     for (const item of conflicts) console.warn(`  - ${item}`);
   }
   if (missingNames.length) {

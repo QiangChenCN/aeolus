@@ -156,6 +156,14 @@ jobs:
             -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
             apps/api/tasks.json \
             "$ECS_USER@$ECS_HOST:/opt/aeolus/apps/api/tasks.json"
+          # 运维脚本（如 db:migrate:schemas）不属于 dist 产物，必须显式同步，
+          # 否则服务器上 npm run db:migrate:* 会 MODULE_NOT_FOUND。
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/apps/api/scripts'
+          rsync -az --delete \
+            -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            apps/api/scripts/ \
+            "$ECS_USER@$ECS_HOST:/opt/aeolus/apps/api/scripts/"
           # 服务器侧依赖同步：本 workflow 只在 runner 上装依赖、下发 dist，
           # 服务器的 node_modules 还停留在初始化时的快照；新增运行时依赖后
           # 后端启动即 MODULE_NOT_FOUND → systemd 反复重启 → nginx 502。
