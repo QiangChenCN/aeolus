@@ -34,6 +34,7 @@ export class AuthController {
     const r = this.auth.login(b.username || '', b.password || '', '', b.remember === true);
     if (!r) return { ok: false, error: '用户名或密码错误' };
     this.setSessionCookie(res, r.token, b.remember === true, req.secure);
+    this.clearDshCookies(req, res);
     return {
       ok: true,
       token: r.token,
@@ -53,6 +54,7 @@ export class AuthController {
   logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     this.auth.logout(extractToken(req));
     this.clearSessionCookie(res, req.secure);
+    this.clearDshCookies(req, res);
     return { ok: true };
   }
 
@@ -147,6 +149,7 @@ export class AuthController {
         return { ok: false, needBind: true, bindToken, name: r.name };
       }
       this.setSessionCookie(res, r.token, false, req.secure);
+      this.clearDshCookies(req, res);
       return { ok: true, token: r.token, user: r.user, role: r.role, avatar: this.auth.getUser(r.user)?.avatar ?? null, expires_in: r.expiresIn };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
@@ -173,6 +176,7 @@ export class AuthController {
       'wb_dtstate=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
       'wb_dtview=; Path=/; SameSite=Lax; Max-Age=0',
     ]);
+    this.clearDshCookies(req, res);
     // 失败 / 未绑定回到发起端的登录页：桌面端 /login，移动端 uni-app（H5 已改 history 路由）。
     const loginUrl = (kind: string, extra = '') => {
       const q = 'dingtalk=' + encodeURIComponent(kind) + (extra ? '&' + extra : '');
@@ -279,6 +283,31 @@ export class AuthController {
   private clearSessionCookie(res: Response, secure: boolean) {
     const parts = ['wb_token=', 'Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=0'];
     if (secure) parts.push('Secure');
-    res.setHeader('Set-Cookie', parts.join('; '));
+    // append 而非 setHeader：与 clearDshCookies / setSessionCookie 共存时不能互相覆盖。
+    res.append('Set-Cookie', parts.join('; '));
+  }
+
+  /**
+   * DSH WebUI 的签名 cookie 经代理改写为 Path=/ai-official/，有效期 30 天。
+   * Aeolus 不清理它时，同一浏览器换账号会直接继承上一个账号的 DSH 会话。
+   * 登录/登出时按前缀清掉，让每个账号拿到独立的 DSH 会话（文件与插件配置仍共享）。
+   */
+  private clearDshCookies(req: Request, res: Response): void {
+    const raw = req.headers.cookie || '';
+    for (const part of raw.split(';')) {
+      const idx = part.indexOf('=');
+      if (idx < 0) continue;
+      const name = part.slice(0, idx).trim();
+      if (!/^dsh-auth-[A-Za-z0-9_-]+$/.test(name)) continue;
+      const cleared = [
+        `${name}=`,
+        'Path=/ai-official/',
+        'HttpOnly',
+        'SameSite=Strict',
+        'Max-Age=0',
+      ];
+      if (req.secure) cleared.push('Secure');
+      res.append('Set-Cookie', cleared.join('; '));
+    }
   }
 }
