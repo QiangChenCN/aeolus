@@ -230,6 +230,29 @@ export class AuthController {
   }
 
   /**
+   * 管理员发起的定向绑定：链接在钉钉内打开后用 authCode 证明当前钉钉身份，
+   * 与一次性 ticket 双重校验后绑定到 ticket 指定的本地账号。无需预先登录。
+   */
+  @RequirePerm('public')
+  @Post('dingtalk/bind-ticket')
+  @HttpCode(200)
+  async bindDingtalkWithTicket(@Body() b: { ticket?: string; authCode?: string }) {
+    if (!this.ding.isEnabled()) return { ok: false, error: '钉钉登录未启用' };
+    if (!b.ticket || !b.authCode) return { ok: false, error: '缺少绑定凭证或钉钉授权码' };
+    const ticket = this.auth.getDingtalkBindTicket(b.ticket);
+    if (!ticket) return { ok: false, error: '绑定链接无效或已过期，请联系管理员重新生成' };
+    try {
+      const id = await this.ding.exchangeJsapiCode(b.authCode);
+      const consumed = this.auth.consumeDingtalkBindTicket(b.ticket);
+      if (!consumed) return { ok: false, error: '绑定链接已被使用，请联系管理员重新生成' };
+      this.auth.bindDingtalk(consumed.username, id.unionid);
+      return { ok: true, username: consumed.username, name: id.name || '' };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  /**
    * 修改个人头像：仅允许修改「当前登录用户自己」的头像（用户名取自会话，不接受外部传入）。
    * 头像以 data URI 形式提交，由 AuthService.updateAvatar 校验格式与体积。
    */

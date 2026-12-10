@@ -43,6 +43,7 @@ const EXEMPT_MACHINE = new Set([
   '/api/auth/dingtalk/jsapi',
   '/api/auth/dingtalk/oauth-callback',
   '/api/auth/dingtalk/bind',
+  '/api/auth/dingtalk/bind-ticket',
   '/api/auth/dingtalk/config',
   '/health',
   // 前端「服务」胶囊的探测端点：必须无凭证可调（未登录 / 登录页也要能判断后端是否活着），
@@ -148,6 +149,12 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     const perm = methodPerm ?? 'admin';
     const source = methodPerm ? 'method:@RequirePerm' : 'default:fail-closed';
 
+    // public：显式豁免的认证入口（当前仅钉钉定向绑定），不要求会话，
+    // 安全性由一次性 ticket + 服务端验证的钉钉 authCode 保证。
+    if (perm === 'public') {
+      this.decide(req, session, perm, true, source);
+      return true;
+    }
     if (perm === 'self') {
       if (!session) {
         this.decide(req, undefined, perm, false, 'self: 未登录');

@@ -163,6 +163,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly sessions = new Map<string, Session>();
   /** 钉钉未绑定身份的短期凭证：只有经钉钉接口验证过的 unionid 才能进入此表。 */
   private readonly pendingBinds = new Map<string, { unionid: string; name: string; exp: number }>();
+  /** 管理员发起的定向绑定凭证：绑定某个本地账号，需配合钉钉 authCode 一次性使用。 */
+  private readonly bindTickets = new Map<string, { username: string; createdBy: string; exp: number }>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   /** 内存态：启动时全量载入，读写都走这里（同步 API 需要），写操作再异步落盘。 */
   private users: UserRecord[] = [];
@@ -212,6 +214,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
     for (const [nonce, b] of this.pendingBinds) {
       if (b.exp <= now) this.pendingBinds.delete(nonce);
+    }
+    for (const [nonce, t] of this.bindTickets) {
+      if (t.exp <= now) this.bindTickets.delete(nonce);
     }
     // 周期性快照：滑动续期只改内存里的 exp，靠这里把最新值写回持久层。
     // 不做每次请求都写 —— 那样 QPS 一高就是持续 IO。
@@ -677,6 +682,42 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     this.pendingBinds.delete(nonce);
     if (b.exp <= Date.now() / 1000) return null;
     return { unionid: b.unionid, name: b.name };
+  }
+
+  /** 管理员为指定账号生成一次性定向绑定凭证（10 分钟，重复生成会作废旧凭证）。 */
+  createDingtalkBindTicket(username: string, createdBy: string): string {
+    if (!this.getUser(username)) throw new Error('用户不存在：' + username);
+    for (const [nonce, t] of this.bindTickets) {
+      if (t.username === username) this.bindTickets.delete(nonce);
+    }
+    const nonce = randomBytes(24).toString('hex');
+    this.bindTickets.set(nonce, {
+      username,
+      createdBy: createdBy || 'machine',
+      exp: Date.now() / 1000 + 10 * 60,
+    });
+    this.audit('user:bind-dingtalk-ticket', true, createdBy || 'machine', '-', username);
+    return nonce;
+  }
+
+  /** 校验定向绑定凭证但不消费，避免后续步骤失败时浪费凭证。 */
+  getDingtalkBindTicket(nonce?: string): { username: string; createdBy: string } | null {
+    if (!nonce) return null;
+    const t = this.bindTickets.get(nonce);
+    if (!t) return null;
+    if (t.exp <= Date.now() / 1000) {
+      this.bindTickets.delete(nonce);
+      return null;
+    }
+    return { username: t.username, createdBy: t.createdBy };
+  }
+
+  /** 一次性消费定向绑定凭证。 */
+  consumeDingtalkBindTicket(nonce?: string): { username: string; createdBy: string } | null {
+    if (!nonce) return null;
+    const t = this.getDingtalkBindTicket(nonce);
+    if (t) this.bindTickets.delete(nonce);
+    return t;
   }
 
   /** 将钉钉 unionid 绑定到指定本地账号（防重复绑定）。unionid 为空表示解绑。 */

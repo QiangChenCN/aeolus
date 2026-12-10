@@ -31,32 +31,37 @@
         <template #default="{ row }">
           <el-button size="small" @click="openUser(row)">编辑</el-button>
           <el-button size="small" @click="resetPw(row)">改密</el-button>
-          <el-button size="small" @click="openBind(row)">绑定钉钉</el-button>
+          <el-button size="small" @click="openBind(row)">钉钉绑定</el-button>
           <el-button size="small" type="danger" @click="delUser(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="bindDlg" title="绑定钉钉账号" width="460px">
+    <el-dialog v-model="bindDlg" :title="`钉钉绑定 · ${bindForm.username}`" width="540px">
       <p class="bind-tip">
-        将钉钉身份（unionid）绑定到用户 <b>{{ bindForm.username }}</b>，绑定后该用户在钉钉工作台内打开本系统即可一键免登。
+        生成一次性链接并发送给用户。用户在钉钉内打开链接授权后，系统会自动把当前钉钉身份绑定到该账号，无需填写 unionid。
       </p>
-      <el-form label-width="92px">
-        <el-form-item label="当前绑定">
-          <span v-if="bindForm.current" class="dt-id">{{ bindForm.current }}</span>
-          <span v-else class="muted">未绑定</span>
-        </el-form-item>
-        <el-form-item label="钉钉 unionid">
-          <el-input
-            v-model="bindForm.unionid"
-            placeholder="粘贴用户的钉钉 unionid（可在钉钉内登录失败提示中获取）"
-          />
-        </el-form-item>
-      </el-form>
+
+      <div class="bind-status">
+        <span class="muted">当前状态</span>
+        <el-tag v-if="bindForm.current" type="success" size="small">已绑定</el-tag>
+        <el-tag v-else type="info" size="small">未绑定</el-tag>
+      </div>
+
+      <div class="bind-link">
+        <div class="bind-link-label">一次性绑定链接（10 分钟有效，仅可使用一次）</div>
+        <el-input v-model="bindLink" readonly placeholder="点击「发起绑定」生成链接" />
+        <div class="bind-actions">
+          <el-button type="primary" :loading="bindLoading" @click="generateBindLink">
+            {{ bindLink ? '重新生成' : '发起绑定' }}
+          </el-button>
+          <el-button :disabled="!bindLink" @click="copyBindLink">复制绑定链接</el-button>
+        </div>
+      </div>
+
       <template #footer>
-        <el-button :disabled="!bindForm.current" @click="unbind">解除绑定</el-button>
-        <el-button @click="bindDlg = false">取消</el-button>
-        <el-button type="primary" @click="saveBind">保存绑定</el-button>
+        <el-button :disabled="!bindForm.current" type="danger" plain @click="unbind">解除绑定</el-button>
+        <el-button @click="bindDlg = false">关闭</el-button>
       </template>
     </el-dialog>
 
@@ -90,7 +95,7 @@ import {
   fetchUsers, createUser, updateUser, resetUserPw, deleteUser,
   fetchRoles,
 } from '@shared/api/dashboards.js';
-import { dingtalkBind } from '@shared/api/auth.js';
+import { createDingtalkBindTicket, dingtalkUnbind } from '@shared/api/auth.js';
 
 const app = useAppStore();
 const users = ref([]);
@@ -98,26 +103,44 @@ const roles = ref([]);
 const userDlg = ref(false);
 const userForm = reactive({ username: '', password: '', role: '', name: '', phone: '', email: '', disabled: false, _edit: false });
 
-// 钉钉绑定
+// 钉钉绑定：管理员只生成一次性链接，unionid 由钉钉授权后服务端自行获取
 const bindDlg = ref(false);
-const bindForm = reactive({ username: '', current: '', unionid: '' });
+const bindLoading = ref(false);
+const bindForm = reactive({ username: '', current: '' });
+const bindLink = ref('');
+
 function openBind(row) {
   bindForm.username = row.username;
   bindForm.current = row.dingtalk_unionid || '';
-  bindForm.unionid = row.dingtalk_unionid || '';
+  bindLink.value = '';
   bindDlg.value = true;
+  generateBindLink();
 }
-async function saveBind() {
+
+async function generateBindLink() {
+  bindLoading.value = true;
   try {
-    await dingtalkBind(bindForm.username, bindForm.unionid);
-    ElMessage.success(bindForm.unionid ? '已绑定钉钉' : '已解除绑定');
-    bindDlg.value = false;
-    await loadUsers();
-  } catch (e) { ElMessage.error(e.message || '绑定失败'); }
+    const r = await createDingtalkBindTicket(bindForm.username);
+    if (!r || !r.ticket) throw new Error((r && r.error) || '生成绑定链接失败');
+    bindLink.value = `${window.location.origin}/login?dtBindTicket=${encodeURIComponent(r.ticket)}`;
+    ElMessage.success('绑定链接已生成，请在钉钉内打开');
+  } catch (e) { ElMessage.error(e.message || '生成绑定链接失败'); }
+  finally { bindLoading.value = false; }
 }
+
+async function copyBindLink() {
+  if (!bindLink.value) return;
+  try {
+    await navigator.clipboard.writeText(bindLink.value);
+    ElMessage.success('已复制，请发送给用户在钉钉内打开');
+  } catch {
+    ElMessage.warning('复制失败，请手动选择链接复制');
+  }
+}
+
 async function unbind() {
   try {
-    await dingtalkBind(bindForm.username, '');
+    await dingtalkUnbind(bindForm.username);
     ElMessage.success('已解除绑定');
     bindDlg.value = false;
     await loadUsers();
@@ -173,4 +196,8 @@ onMounted(() => { loadUsers(); loadRoles(); });
 .muted { color: var(--el-text-color-secondary); }
 .dt-id { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--el-text-color-primary); word-break: break-all; }
 .bind-tip { margin: 0 0 var(--sp-16); color: var(--el-text-color-secondary); line-height: 1.6; }
+.bind-status { display: flex; align-items: center; gap: 8px; margin-bottom: var(--sp-16); }
+.bind-link { padding: 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-blank); }
+.bind-link-label { margin-bottom: 8px; color: var(--el-text-color-regular); font-size: 13px; font-weight: 600; }
+.bind-actions { display: flex; gap: 8px; margin-top: 10px; }
 </style>

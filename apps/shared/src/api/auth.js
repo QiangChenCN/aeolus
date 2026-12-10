@@ -55,3 +55,30 @@ export async function dingtalkBind(username, bindToken) {
     body: JSON.stringify({ username, bindToken }),
   });
 }
+
+// 管理员为指定账号生成一次性定向绑定凭证；前端只拿 ticket，不接触 unionid。
+export async function createDingtalkBindTicket(username) {
+  return request('/admin/user/dingtalk-bind-ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username }),
+  });
+}
+
+// 钉钉内打开绑定链接后：ticket（管理员签发）+ authCode（钉钉验证）→ 服务端完成绑定。
+export async function dingtalkBindByTicket(ticket, authCode) {
+  return request('/auth/dingtalk/bind-ticket', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ticket, authCode }),
+  });
+}
+
+// 管理员解除指定账号的钉钉绑定。
+export async function dingtalkUnbind(username) {
+  return request('/admin/user/dingtalk-unbind', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username }),
+  });
+}

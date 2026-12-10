@@ -29,7 +29,23 @@
         />
 
         <el-alert
-          v-if="dt.dtStatus === 'logging'"
+          v-if="dt.dtStatus === 'binding'"
+          class="lf-alert"
+          :title="dt.dtMessage"
+          type="info"
+          :closable="false"
+          show-icon
+        />
+        <el-alert
+          v-else-if="dt.dtStatus === 'bound'"
+          class="lf-alert"
+          :title="dt.dtMessage"
+          type="success"
+          :closable="false"
+          show-icon
+        />
+        <el-alert
+          v-else-if="dt.dtStatus === 'logging'"
           class="lf-alert"
           title="正在通过钉钉自动登录…"
           type="info"
