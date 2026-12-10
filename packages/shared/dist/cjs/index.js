@@ -44,4 +44,6 @@ function greet(scope) {
 __exportStar(require("./field-map.js"), exports);
 /** 证件照透视矫正公共算法（前端 Worker 与 NestJS 后端共用同一份实现）。 */
 __exportStar(require("./photo-rectify/index.js"), exports);
+/** BI 前后端共享契约（查询 AST / 图表 / 仪表盘 / 数据集语义层）。 */
+__exportStar(require("./bi/index.js"), exports);
 //# sourceMappingURL=index.js.map

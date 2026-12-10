@@ -31,6 +31,8 @@ import BiView from '../features/bi/BiView.vue';
 import BiDatasourceView from '../features/bi/DatasourceView.vue';
 import BiDatasetView from '../features/bi/DatasetView.vue';
 import BiQueryView from '../features/bi/QueryView.vue';
+import BiChartView from '../features/bi/ChartView.vue';
+import BiChartEmbedView from '../features/bi/ChartEmbedView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
@@ -65,6 +67,8 @@ import { useAuthStore } from '@shared/stores/auth.js';
 // 登录页为顶层独立路由。避免同一组件内出现多个未命名 router-view 导致匹配错乱。
 const routes = [
   { path: '/login', name: 'login', component: LoginView, meta: { public: true, title: '登录' } },
+  // BI 图表嵌入：独立空白页，不挂 MainLayout；仍受登录与 bi:view 权限约束。
+  { path: '/bi/charts/embed', name: 'bi-chart-embed', component: BiChartEmbedView, meta: { title: 'BI 图表嵌入', perm: 'bi:view' } },
   {
     path: '/',
     component: MainLayout,
@@ -120,6 +124,7 @@ const routes = [
           { path: 'datasources', name: 'bi-datasources', component: BiDatasourceView, meta: { title: 'BI 数据源', kind: 'biDashboard', id: '' } },
           { path: 'datasets', name: 'bi-datasets', component: BiDatasetView, meta: { title: 'BI 数据集', kind: 'biDashboard', id: '' } },
           { path: 'query', name: 'bi-query', component: BiQueryView, meta: { title: 'BI 查询', kind: 'biDashboard', id: '' } },
+          { path: 'charts', name: 'bi-charts', component: BiChartView, meta: { title: 'BI 图表', kind: 'biDashboard', id: '' } },
         ],
       },
       { path: 'operation-log', name: 'operation-log', component: OperationLogView, meta: { title: '操作日志', kind: 'operationLog', id: '', perm: 'admin:roles' } },

@@ -7,6 +7,7 @@
         <div class="qv-actions">
           <el-button :loading="running" @click="rerun">重新运行</el-button>
           <el-button :disabled="!result" @click="saveCurrent">保存为查询</el-button>
+          <el-button :disabled="!lastQueryId" @click="toCharts">生成图表</el-button>
           <el-button :disabled="!result" @click="doExport('csv')">导出 CSV</el-button>
           <el-button :disabled="!result" @click="doExport('xlsx')">导出 XLSX</el-button>
         </div>
@@ -210,6 +211,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
 import QueryBuilder from './QueryBuilder.vue';
@@ -219,6 +221,7 @@ import CodeEditor from './CodeEditor.vue';
 const AGGS = ['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median'];
 const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'like', 'is_null', 'not_null', 'between'];
 
+const router = useRouter();
 const tab = ref('builder');
 const datasets = ref([]);
 const result = ref(null);
@@ -282,6 +285,10 @@ async function onRun(payload) {
 function rerun() {
   if (lastAst.value) onRun({ ast: lastAst.value, queryId: lastQueryId.value });
   else ElMessage.warning('请先运行一次查询');
+}
+
+function toCharts() {
+  if (lastQueryId.value) router.push({ path: '/bi/charts', query: { queryId: lastQueryId.value } });
 }
 
 async function runSql() {

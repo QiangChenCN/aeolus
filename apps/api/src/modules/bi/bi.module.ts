@@ -10,6 +10,7 @@ import { BiRlsService } from './bi-rls';
 import { BiQueryService } from './query/bi-query.service';
 import { BiExportService } from './query/bi-export.service';
 import { BiTableCalcService } from './query/bi-table-calc.service';
+import { BiChartService } from './chart/bi-chart.service';
 
 @Module({
   imports: [AuthModule, ComputeModule],
@@ -23,6 +24,7 @@ import { BiTableCalcService } from './query/bi-table-calc.service';
     BiQueryService,
     BiExportService,
     BiTableCalcService,
+    BiChartService,
   ],
   exports: [
     BiSchemaService,
@@ -31,6 +33,7 @@ import { BiTableCalcService } from './query/bi-table-calc.service';
     BiDatasetService,
     BiRlsService,
     BiQueryService,
+    BiChartService,
   ],
 })
 export class BiModule {}

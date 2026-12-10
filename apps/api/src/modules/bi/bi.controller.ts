@@ -11,6 +11,7 @@ import { BiDatasetService } from './dataset/bi-dataset.service';
 import { BiQueryService, type BiQueryContext } from './query/bi-query.service';
 import { BiExportService } from './query/bi-export.service';
 import { BiTableCalcService } from './query/bi-table-calc.service';
+import { BiChartService } from './chart/bi-chart.service';
 import { BiRlsService } from './bi-rls';
 
 /**
@@ -28,6 +29,7 @@ export class BiController {
     private readonly queries: BiQueryService,
     private readonly exporter: BiExportService,
     private readonly tableCalc: BiTableCalcService,
+    private readonly charts: BiChartService,
     private readonly rls: BiRlsService,
   ) {}
 
@@ -49,7 +51,7 @@ export class BiController {
   @RequirePerm('bi:view')
   @Get()
   status(): { ok: boolean; phase: number; service: string } {
-    return { ok: true, phase: 2, service: 'bi' };
+    return { ok: true, phase: 3, service: 'bi' };
   }
 
   // ---- 数据源 A1–A8 -------------------------------------------------------
@@ -314,6 +316,54 @@ export class BiController {
       'x-user': ctx.user,
       'x-token': ctx.token || '',
     });
+  }
+
+  // ---- 可视化与图表 D1–D10 -------------------------------------------------
+
+  @RequirePerm('bi:edit')
+  @Post('charts')
+  createChart(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.charts.create(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('charts')
+  listCharts() {
+    return this.charts.list();
+  }
+
+  @RequirePerm('bi:view')
+  @Get('charts/share/:token')
+  getSharedChart(@Param('token') token: string) {
+    return this.charts.getShared(token);
+  }
+
+  @RequirePerm('bi:view')
+  @Get('charts/:id')
+  getChart(@Param('id') id: string) {
+    return this.charts.get(id);
+  }
+
+  @RequirePerm('bi:edit')
+  @Put('charts/:id')
+  updateChart(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.charts.update(id, body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:edit')
+  @Delete('charts/:id')
+  removeChart(@Param('id') id: string, @Req() req: Request) {
+    return this.charts.remove(id, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('charts/:id/share')
+  shareChart(@Param('id') id: string, @Req() req: Request) {
+    return this.charts.share(id, requestActor(this.auth, req));
   }
 
   // ---- 治理审计 ------------------------------------------------------------

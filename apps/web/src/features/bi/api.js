@@ -67,6 +67,15 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 3：可视化与图表 ------------------------------------------------
+  listCharts: () => request('/bi/charts'),
+  getChart: (id) => request(`/bi/charts/${encodeURIComponent(id)}`),
+  createChart: (body) => json('POST', '/bi/charts', body),
+  updateChart: (id, body) => json('PUT', `/bi/charts/${encodeURIComponent(id)}`, body),
+  removeChart: (id) => request(`/bi/charts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  shareChart: (id) => json('POST', `/bi/charts/${encodeURIComponent(id)}/share`, {}),
+  getSharedChart: (token) => request(`/bi/charts/share/${encodeURIComponent(token)}`),
+
   listRls: (datasetId) => request(`/bi/rls${datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : ''}`),
   createRls: (body) => json('POST', '/bi/rls', body),
   removeRls: (id) => request(`/bi/rls/${encodeURIComponent(id)}`, { method: 'DELETE' }),
