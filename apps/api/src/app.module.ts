@@ -36,7 +36,6 @@ import { PersonnelModule } from './modules/personnel/personnel.module';
 import { PhotoRectifyModule } from './modules/photo-rectify/photo-rectify.module';
 import { AttendPeriodModule } from './modules/attend-period/attend-period.module';
 import { OperationLogMiddleware } from './modules/operation-log/operation-log.middleware';
-import { AiModule } from './modules/ai/ai.module';
 import { AiWebProxyModule } from './modules/ai-web/ai-web-proxy.module';
 import { WecomModule } from './modules/wecom/wecom.module';
 import { WeatherForecastModule } from './modules/weather-forecast/weather-forecast.module';
@@ -80,7 +79,6 @@ import { BiModule } from './modules/bi/bi.module';
     PersonnelModule,
     PhotoRectifyModule,
     AttendPeriodModule,
-    AiModule,
     AiWebProxyModule,
     WecomModule,
     WeatherForecastModule,

@@ -52,7 +52,7 @@ export const envValidationSchema = Joi.object({
   DATABASE_URL: Joi.string().uri().optional(),
   // PG 连接池最大连接数（默认 10）
   PG_POOL_MAX: Joi.number().optional(),
-  // DeepSeek API Key（AI 助手；也可在系统设置 → AI 设置中 UI 保存，UI 优先）
+  // DeepSeek API Key：作为环境变量传给官方 DSH WebUI，供其自带设置页或 SDK 使用。
   DEEPSEEK_API_KEY: Joi.string().optional(),
   // 天气预报（和风天气）：UI 保存的 runtime 配置优先，以下 env 仅作兜底；域名可按订阅版本覆盖。
   QWEATHER_KEY: Joi.string().optional(),

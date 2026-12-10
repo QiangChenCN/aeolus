@@ -77,11 +77,6 @@ export class AiWebProxyService implements OnModuleInit, OnModuleDestroy {
       DSH_HOME: this.home,
       // dsh-our-free-model 免费车道：未装 Bun 时走 legacy Node transport（上游可能仍以指纹/额度拒绝）。
       OUR_FREE_MODEL_FREE_TRANSPORT: process.env.OUR_FREE_MODEL_FREE_TRANSPORT || 'node',
-      // WebUI 内可再配模型；这里预填 API Key 让页面开箱可用（密钥只进子进程环境）。
-      DEEPSEEK_API_KEY:
-        process.env.DEEPSEEK_API_KEY ||
-        this.readSavedApiKey() ||
-        '',
     };
     this.logger.log(`启动 DSH WebUI：${this.dshBin} web --port ${this.port}（home=${this.home}）`);
     const child = spawn(this.dshBin, ['web', '--no-open', '--host', '127.0.0.1', '--port', String(this.port)], {
@@ -148,16 +143,6 @@ export class AiWebProxyService implements OnModuleInit, OnModuleDestroy {
       } catch {
         /* 进程已退出 */
       }
-    }
-  }
-
-  private readSavedApiKey(): string {
-    try {
-      const f = path.join(dirs.runtime(), '.ai_settings.json');
-      const s = JSON.parse(fs.readFileSync(f, 'utf-8'));
-      return typeof s.apiKey === 'string' ? s.apiKey : '';
-    } catch {
-      return '';
     }
   }
 }

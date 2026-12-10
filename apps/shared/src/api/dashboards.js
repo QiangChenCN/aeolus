@@ -319,16 +319,6 @@ export function saveQweatherConfig(payload = {}) { return request('/weather-fore
 // 用已保存配置真实调用一次城市搜索，不回传 Key
 export function testQweatherConfig() { return request('/weather-forecast/settings/test', j({})); }
 
-/* ============ AI 助手（DeepSeek Harness） ============ */
-export function fetchAiSettings() { return request('/ai/settings'); }
-// apiKey 留空 = 沿用原值；保存后热生效
-export function saveAiSettings(payload = {}) { return request('/ai/settings', j(payload)); }
-export function fetchAiStatus() { return request('/ai/status'); }
-// 单次任务最长 15 分钟：显式放宽 request 层默认 15 秒超时（run 是阻塞式 agent 调用）
-export function runAi(payload = {}) {
-  return request('/ai/run', { ...j(payload), timeout: 15 * 60 * 1000 });
-}
-
 /* ============ 站点负责人设置（任务播报按站点 @） ============ */
 export function fetchStationManagers() { return request('/notify/station-managers'); }
 // 整体覆盖保存：{ stations: [{ station_id, station_name, name, address, managers }] }

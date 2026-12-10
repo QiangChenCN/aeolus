@@ -44,8 +44,6 @@ export function navTo(it) {
     case 'photoRectify': return '/common-tools/photo-rectify';
     case 'aiAssistant': return '/ai';
     case 'aiOfficial': return '/ai-official/';
-    case 'aiFeatures': return '/settings/ai-features';
-    case 'aiSettings': return '/settings/ai';
     case 'botcfg': return '/bot/' + (it.id || 'instances');
     default: return '/';
   }

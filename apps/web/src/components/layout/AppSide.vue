@@ -89,13 +89,9 @@ const navItems = computed(() => {
   ];
   items.push({ type: 'parent', key: 'common-tools', name: '常用工具', icon: 'Tools', children: toolSubs });
 
-  // AI 助手：对话 + 功能地图（DSH 集成状态盘点）。运行端点需 task:run，无权限则不展示入口。
+  // AI 助手：仅保留官方 DSH WebUI 入口（/ai），运行端点需 task:run。
   if (auth.hasPerm('task:run')) {
-    const aiSubs = [
-      { type: 'leaf', kind: 'aiAssistant', id: '', name: 'AI 助手', icon: 'ChatDotRound' },
-      { type: 'leaf', kind: 'aiFeatures', id: '', name: '功能地图', icon: 'Grid' },
-    ];
-    items.push({ type: 'parent', key: 'ai', name: 'AI 能力', icon: 'MagicStick', children: aiSubs });
+    items.push({ type: 'leaf', kind: 'aiAssistant', id: '', name: 'AI 助手', icon: 'MagicStick' });
   }
 
   // 系统设置：个人中心对所有登录用户可见（账号信息 + 个人改密），置于分组首位便于快速找到。
@@ -108,7 +104,6 @@ const navItems = computed(() => {
     { type: 'leaf', kind: 'sys-integrations', id: '', name: '三方集成', icon: 'ChatDotRound', perm: 'admin:bot' },
     { type: 'leaf', kind: 'sys-credentials', id: '', name: '外部凭证', icon: 'Key', perms: ['admin:aeolus', 'admin:minio', 'admin:qweather'] },
     { type: 'leaf', kind: 'sys-sources', id: '', name: '取数基座', icon: 'Connection', perm: 'view' },
-    { type: 'leaf', kind: 'aiSettings', id: '', name: 'AI 设置', icon: 'Cpu', perm: 'config:write' },
     { type: 'leaf', kind: 'rbac', id: '', name: '权限管理', icon: 'Tools', perm: 'admin:users' },
     { type: 'leaf', kind: 'operationLog', id: '', key: 'operationLog', name: '操作日志', icon: 'Document', perm: 'admin:roles' },
   ];
