@@ -67,6 +67,25 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 8：AI 能力 ------------------------------------------------------
+  aiStatus: () => request('/bi/ai'),
+  aiSettings: () => request('/bi/ai/settings'),
+  saveAiSettings: (body) => json('POST', '/bi/ai/settings', body),
+  aiAsk: (body) => json('POST', '/bi/ai/ask', body),
+  aiChart: (body) => json('POST', '/bi/ai/chart', body),
+  aiDashboard: (body) => json('POST', '/bi/ai/dashboard', body),
+  aiInsights: (body) => json('POST', '/bi/ai/insights', body),
+  aiResearch: (body) => json('POST', '/bi/ai/research', body),
+
+  listAiAgents: () => request('/bi/ai/agents'),
+  createAiAgent: (body) => json('POST', '/bi/ai/agents', body),
+  updateAiAgent: (id, body) => json('PUT', `/bi/ai/agents/${encodeURIComponent(id)}`, body),
+  toggleAiAgent: (id, enabled) => json('POST', `/bi/ai/agents/${encodeURIComponent(id)}/toggle`, { enabled }),
+  removeAiAgent: (id) => request(`/bi/ai/agents/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  aiMcpTools: () => request('/bi/ai/mcp/tools'),
+  aiMcpCall: (name, args) => json('POST', '/bi/ai/mcp/call', { name, arguments: args }),
+
   // ---- Phase 7：开放 API 与生态 ----------------------------------------------
   listApiKeys: () => request('/bi/api-keys'),
   createApiKey: (body) => json('POST', '/bi/api-keys', body),

@@ -26,10 +26,13 @@ import { BiWebhookService } from './openapi/bi-webhook.service';
 import { BiPluginService } from './openapi/bi-plugin.service';
 import { BiOpenApiController } from './openapi/bi-openapi.controller';
 import { BiNlService } from './semantic/bi-nl.service';
+import { BiAiAgentService } from './ai/bi-ai-agent.service';
+import { BiAiService } from './ai/bi-ai.service';
+import { BiAiController } from './ai/bi-ai.controller';
 
 @Module({
   imports: [AuthModule, ComputeModule, DingtalkModule],
-  controllers: [BiController, BiOpenApiController],
+  controllers: [BiController, BiOpenApiController, BiAiController],
   providers: [
     BiSchemaService,
     BiAuditService,
@@ -53,6 +56,8 @@ import { BiNlService } from './semantic/bi-nl.service';
     BiWebhookService,
     BiPluginService,
     BiNlService,
+    BiAiAgentService,
+    BiAiService,
   ],
   exports: [
     BiSchemaService,
@@ -73,6 +78,8 @@ import { BiNlService } from './semantic/bi-nl.service';
     BiWebhookService,
     BiPluginService,
     BiNlService,
+    BiAiAgentService,
+    BiAiService,
   ],
 })
 export class BiModule {}

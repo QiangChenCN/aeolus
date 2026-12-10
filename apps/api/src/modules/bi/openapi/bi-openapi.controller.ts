@@ -11,6 +11,7 @@ import { BiDashboardService } from '../dashboard/bi-dashboard.service';
 import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
 import { BiPluginService } from './bi-plugin.service';
 import { BiNlService } from '../semantic/bi-nl.service';
+import { BiAiService } from '../ai/bi-ai.service';
 import { BiApiKeyGuard } from './bi-api-key.guard';
 
 interface KeyedRequest extends Request {
@@ -33,6 +34,7 @@ export class BiOpenApiController {
     private readonly queries: BiQueryService,
     private readonly plugins: BiPluginService,
     private readonly nl: BiNlService,
+    private readonly ai: BiAiService,
   ) {}
 
   @RequirePerm('view')
@@ -122,6 +124,21 @@ export class BiOpenApiController {
     return rows.filter((p: any) => !!p.enabled).map((p: any) => ({
       id: p.id, name: p.name, version: p.version, kind: p.kind, manifest: p.manifest,
     }));
+  }
+
+  @RequirePerm('view')
+  @Get('ai/mcp/tools')
+  mcpTools() {
+    return this.ai.mcpTools();
+  }
+
+  @RequirePerm('view')
+  @Post('ai/mcp/call')
+  async mcpCall(@Body() body: Record<string, any>, @Req() req: KeyedRequest) {
+    const args = (body?.arguments && typeof body.arguments === 'object' ? body.arguments : {}) as Record<string, any>;
+    return this.ai.mcpCall(
+      String(body?.name || ''), args, req.biApiKey?.owner || 'api-key', this.context(req),
+    );
   }
 
   private context(req: KeyedRequest): BiQueryContext {

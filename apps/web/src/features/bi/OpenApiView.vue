@@ -249,6 +249,8 @@ const guide = {
     { method: 'GET', path: '/api/v1/bi/dashboards/:id/data', desc: '取看板组件数据' },
     { method: 'POST', path: '/api/v1/bi/nl', desc: '自然语言解析为 AST' },
     { method: 'GET', path: '/api/v1/bi/plugins', desc: '已启用插件清单' },
+    { method: 'GET', path: '/api/v1/bi/ai/mcp/tools', desc: 'AI MCP 工具清单' },
+    { method: 'POST', path: '/api/v1/bi/ai/mcp/call', desc: '调用 AI MCP 工具' },
   ],
 };
 
