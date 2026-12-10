@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ComputeModule } from '../compute/compute.module';
+import { DingtalkModule } from '../dingtalk/dingtalk.module';
 import { BiController } from './bi.controller';
 import { BiSchemaService } from './bi-schema';
 import { BiAuditService } from './governance/bi-audit.service';
@@ -12,9 +13,13 @@ import { BiExportService } from './query/bi-export.service';
 import { BiTableCalcService } from './query/bi-table-calc.service';
 import { BiChartService } from './chart/bi-chart.service';
 import { BiDashboardService } from './dashboard/bi-dashboard.service';
+import { BiJobQueueService } from './scheduler/bi-job-queue.service';
+import { BiNotifyService } from './alert/bi-notify.service';
+import { BiAlertService } from './alert/bi-alert.service';
+import { BiReportService } from './scheduler/bi-report.service';
 
 @Module({
-  imports: [AuthModule, ComputeModule],
+  imports: [AuthModule, ComputeModule, DingtalkModule],
   controllers: [BiController],
   providers: [
     BiSchemaService,
@@ -27,6 +32,10 @@ import { BiDashboardService } from './dashboard/bi-dashboard.service';
     BiTableCalcService,
     BiChartService,
     BiDashboardService,
+    BiJobQueueService,
+    BiNotifyService,
+    BiAlertService,
+    BiReportService,
   ],
   exports: [
     BiSchemaService,
@@ -37,6 +46,10 @@ import { BiDashboardService } from './dashboard/bi-dashboard.service';
     BiQueryService,
     BiChartService,
     BiDashboardService,
+    BiJobQueueService,
+    BiNotifyService,
+    BiAlertService,
+    BiReportService,
   ],
 })
 export class BiModule {}

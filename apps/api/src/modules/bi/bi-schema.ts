@@ -125,6 +125,11 @@ CREATE TABLE IF NOT EXISTS bi_alert_rule (
   enabled BOOLEAN NOT NULL DEFAULT true,
   owner TEXT NOT NULL
 );
+ALTER TABLE bi_alert_rule ADD COLUMN IF NOT EXISTS last_evaluated_at TIMESTAMPTZ;
+ALTER TABLE bi_alert_rule ADD COLUMN IF NOT EXISTS last_fired_at TIMESTAMPTZ;
+ALTER TABLE bi_alert_rule ADD COLUMN IF NOT EXISTS silence_until TIMESTAMPTZ;
+ALTER TABLE bi_alert_rule ADD COLUMN IF NOT EXISTS state TEXT NOT NULL DEFAULT 'ok';
+ALTER TABLE bi_alert_rule ADD COLUMN IF NOT EXISTS last_value JSONB;
 
 CREATE TABLE IF NOT EXISTS bi_alert_event (
   id BIGSERIAL PRIMARY KEY,
@@ -145,6 +150,8 @@ CREATE TABLE IF NOT EXISTS bi_report (
   enabled BOOLEAN NOT NULL DEFAULT true,
   owner TEXT NOT NULL
 );
+ALTER TABLE bi_report ADD COLUMN IF NOT EXISTS last_run_at TIMESTAMPTZ;
+ALTER TABLE bi_report ADD COLUMN IF NOT EXISTS next_run_at TIMESTAMPTZ;
 
 CREATE TABLE IF NOT EXISTS bi_subscription (
   id TEXT PRIMARY KEY,
@@ -164,6 +171,13 @@ CREATE TABLE IF NOT EXISTS bi_job (
   locked_at TIMESTAMPTZ,
   attempts INTEGER NOT NULL DEFAULT 0,
   last_error TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_bi_job_pending ON bi_job(status, run_at);
+CREATE INDEX IF NOT EXISTS idx_bi_alert_event_rule ON bi_alert_event(rule_id, fired_at);
+CREATE TABLE IF NOT EXISTS bi_worker_heartbeat (
+  id TEXT PRIMARY KEY,
+  worker_id TEXT NOT NULL,
+  beat_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS bi_permission (

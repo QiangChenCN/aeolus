@@ -173,8 +173,15 @@ jobs:
           done
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "$ECS_USER@$ECS_HOST" 'cd /opt/aeolus && corepack pnpm install --frozen-lockfile --prod'
+          # Phase 5：BI 调度 worker 是独立 systemd 单元，首次部署需下发单元文件并 enable。
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "$ECS_USER@$ECS_HOST" 'systemctl restart aeolus-backend aeolus-worker'
+            "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/deploy'
+          rsync -az \
+            -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            deploy/aeolus-bi-worker.service \
+            "$ECS_USER@$ECS_HOST:/opt/aeolus/deploy/aeolus-bi-worker.service"
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "$ECS_USER@$ECS_HOST" 'cp /opt/aeolus/deploy/aeolus-bi-worker.service /etc/systemd/system/aeolus-bi-worker.service && systemctl daemon-reload && systemctl enable aeolus-bi-worker >/dev/null && systemctl restart aeolus-backend aeolus-worker aeolus-bi-worker'
 
       # ---------- Web（静态由后端托管，仅同步 dist，无需重启）----------
       - name: Build & Deploy Web

@@ -1,0 +1,21 @@
+[Unit]
+Description=Aeolus BI Worker (告警求值 / 定时报表 / 通知)
+After=network.target aeolus-backend.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/aeolus/apps/api
+# BI 专用调度进程：消费 bi_job 队列，5s 轮询告警/报表，10s 写心跳。
+# 与任务 Worker（main-worker）完全独立，避免相互阻塞。
+ExecStart=/usr/bin/node dist/src/main-bi-worker
+ExecStop=/bin/kill -TERM $MAINPID
+TimeoutStopSec=15
+Environment=NODE_ENV=production
+# DATABASE_URL / BI_WEBHOOK_URL / BI_EMAIL_WEBHOOK_URL 等见仓库根 .env
+EnvironmentFile=/opt/aeolus/.env
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

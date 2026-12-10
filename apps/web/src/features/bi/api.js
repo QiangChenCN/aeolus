@@ -67,6 +67,26 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 5：调度、告警与订阅 --------------------------------------------
+  listAlertRules: () => request('/bi/alerts/rules'),
+  getAlertRule: (id) => request(`/bi/alerts/rules/${encodeURIComponent(id)}`),
+  createAlertRule: (body) => json('POST', '/bi/alerts/rules', body),
+  updateAlertRule: (id, body) => json('PUT', `/bi/alerts/rules/${encodeURIComponent(id)}`, body),
+  removeAlertRule: (id) => request(`/bi/alerts/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  runAlertRule: (id) => json('POST', `/bi/alerts/rules/${encodeURIComponent(id)}/run`, {}),
+  listAlertEvents: (limit = 100) => request(`/bi/alerts/events?limit=${limit}`),
+  listSubscriptions: () => request('/bi/alerts/subscriptions'),
+  createSubscription: (body) => json('POST', '/bi/alerts/subscriptions', body),
+  removeSubscription: (id) => request(`/bi/alerts/subscriptions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listReports: () => request('/bi/reports'),
+  getReport: (id) => request(`/bi/reports/${encodeURIComponent(id)}`),
+  createReport: (body) => json('POST', '/bi/reports', body),
+  updateReport: (id, body) => json('PUT', `/bi/reports/${encodeURIComponent(id)}`, body),
+  removeReport: (id) => request(`/bi/reports/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  runReport: (id) => json('POST', `/bi/reports/${encodeURIComponent(id)}/run`, {}),
+  workerStatus: () => request('/bi/worker/status'),
+
   // ---- Phase 4：仪表盘与交互 ------------------------------------------------
   listDashboards: () => request('/bi/dashboards'),
   getDashboard: (id) => request(`/bi/dashboards/${encodeURIComponent(id)}`),
