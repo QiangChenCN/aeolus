@@ -12,6 +12,7 @@ import { BiQueryService, type BiQueryContext } from './query/bi-query.service';
 import { BiExportService } from './query/bi-export.service';
 import { BiTableCalcService } from './query/bi-table-calc.service';
 import { BiChartService } from './chart/bi-chart.service';
+import { BiDashboardService } from './dashboard/bi-dashboard.service';
 import { BiRlsService } from './bi-rls';
 
 /**
@@ -30,6 +31,7 @@ export class BiController {
     private readonly exporter: BiExportService,
     private readonly tableCalc: BiTableCalcService,
     private readonly charts: BiChartService,
+    private readonly dashboards: BiDashboardService,
     private readonly rls: BiRlsService,
   ) {}
 
@@ -51,7 +53,7 @@ export class BiController {
   @RequirePerm('bi:view')
   @Get()
   status(): { ok: boolean; phase: number; service: string } {
-    return { ok: true, phase: 3, service: 'bi' };
+    return { ok: true, phase: 4, service: 'bi' };
   }
 
   // ---- 数据源 A1–A8 -------------------------------------------------------
@@ -364,6 +366,64 @@ export class BiController {
   @Post('charts/:id/share')
   shareChart(@Param('id') id: string, @Req() req: Request) {
     return this.charts.share(id, requestActor(this.auth, req));
+  }
+
+  // ---- 仪表盘与交互 E1–E11 -------------------------------------------------
+
+  @RequirePerm('bi:edit')
+  @Post('dashboards')
+  createDashboard(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.dashboards.create(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('dashboards')
+  listDashboards() {
+    return this.dashboards.list();
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('dashboards/:id/version')
+  saveDashboardVersion(@Param('id') id: string, @Req() req: Request) {
+    return this.dashboards.saveVersion(id, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('dashboards/:id/versions')
+  listDashboardVersions(@Param('id') id: string) {
+    return this.dashboards.listVersions(id);
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('dashboards/:id/publish')
+  publishDashboard(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.dashboards.publish(id, requestActor(this.auth, req), body?.published);
+  }
+
+  @RequirePerm('bi:view')
+  @Get('dashboards/:id')
+  getDashboard(@Param('id') id: string) {
+    return this.dashboards.get(id);
+  }
+
+  @RequirePerm('bi:edit')
+  @Put('dashboards/:id')
+  updateDashboard(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.dashboards.update(id, body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:edit')
+  @Delete('dashboards/:id')
+  removeDashboard(@Param('id') id: string, @Req() req: Request) {
+    return this.dashboards.remove(id, requestActor(this.auth, req));
   }
 
   // ---- 治理审计 ------------------------------------------------------------

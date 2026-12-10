@@ -33,6 +33,7 @@ import BiDatasetView from '../features/bi/DatasetView.vue';
 import BiQueryView from '../features/bi/QueryView.vue';
 import BiChartView from '../features/bi/ChartView.vue';
 import BiChartEmbedView from '../features/bi/ChartEmbedView.vue';
+import BiDashboardView from '../features/bi/DashboardView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
@@ -125,6 +126,7 @@ const routes = [
           { path: 'datasets', name: 'bi-datasets', component: BiDatasetView, meta: { title: 'BI 数据集', kind: 'biDashboard', id: '' } },
           { path: 'query', name: 'bi-query', component: BiQueryView, meta: { title: 'BI 查询', kind: 'biDashboard', id: '' } },
           { path: 'charts', name: 'bi-charts', component: BiChartView, meta: { title: 'BI 图表', kind: 'biDashboard', id: '' } },
+          { path: 'dashboards', name: 'bi-dashboards', component: BiDashboardView, meta: { title: 'BI 仪表盘', kind: 'biDashboard', id: '' } },
         ],
       },
       { path: 'operation-log', name: 'operation-log', component: OperationLogView, meta: { title: '操作日志', kind: 'operationLog', id: '', perm: 'admin:roles' } },

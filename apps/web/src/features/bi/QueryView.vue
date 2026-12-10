@@ -211,7 +211,7 @@
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
 import QueryBuilder from './QueryBuilder.vue';
@@ -222,6 +222,7 @@ const AGGS = ['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median'];
 const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'like', 'is_null', 'not_null', 'between'];
 
 const router = useRouter();
+const route = useRoute();
 const tab = ref('builder');
 const datasets = ref([]);
 const result = ref(null);
@@ -333,6 +334,24 @@ async function saveCurrent() {
 
 async function loadSaved() {
   try { savedQueries.value = await biApi.listSavedQueries(); } catch (e) { ElMessage.error(e.message); }
+}
+
+function applyDrilldown() {
+  const queryId = String(route.query.queryId || '');
+  if (!queryId) return;
+  const q = savedQueries.value.find((item) => item.id === queryId);
+  if (!q) return;
+  const ast = JSON.parse(JSON.stringify(q.ast || {}));
+  const field = String(route.query.filterField || '');
+  const raw = route.query.filterValue;
+  if (field && raw !== undefined) {
+    const text = String(raw);
+    const value = /^-?\d+(\.\d+)?$/.test(text) ? Number(text) : text;
+    ast.filters = [...(ast.filters || []), { field, op: 'eq', value }];
+  }
+  initialAst.value = ast;
+  tab.value = 'builder';
+  if (field) ElMessage.info(`已从看板下钻：${field} = ${raw}`);
 }
 
 function openSaved(row) {
@@ -470,7 +489,7 @@ async function removeRlsRow(row) {
 
 onMounted(() => {
   loadBase();
-  loadSaved();
+  loadSaved().then(applyDrilldown);
   loadSnippets();
   loadHistory();
   loadRls();

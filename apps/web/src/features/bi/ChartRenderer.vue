@@ -51,7 +51,9 @@ const props = defineProps({
   rows: { type: Array, default: () => [] },
   height: { type: Number, default: 380 },
   loading: { type: Boolean, default: false },
+  interactive: { type: Boolean, default: false },
 });
+const emit = defineEmits(['chart-click']);
 
 const chartEl = ref(null);
 let chart = null;
@@ -84,6 +86,19 @@ async function render() {
     }
   }
   chart.setOption(buildChartOption(props.config, props.columns, props.rows) || {}, true);
+  chart.off('click');
+  if (props.interactive) {
+    chart.on('click', (params) => {
+      const raw = Array.isArray(params.value) ? params.value[params.value.length - 1] : params.value;
+      const field = props.config?.xField || props.config?.seriesField || props.config?.yFields?.[0] || '';
+      emit('chart-click', {
+        field,
+        name: params.name ?? String(raw ?? ''),
+        value: raw,
+        seriesName: params.seriesName || '',
+      });
+    });
+  }
 }
 
 function exportPng() {
@@ -102,7 +117,7 @@ function exportPng() {
 
 defineExpose({ exportPng, getInstance: () => chart });
 
-watch(() => [props.config, props.rows, props.columns, props.height], render, { deep: true });
+watch(() => [props.config, props.rows, props.columns, props.height, props.interactive], render, { deep: true });
 onMounted(render);
 onBeforeUnmount(() => {
   observer?.disconnect();

@@ -67,6 +67,16 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 4：仪表盘与交互 ------------------------------------------------
+  listDashboards: () => request('/bi/dashboards'),
+  getDashboard: (id) => request(`/bi/dashboards/${encodeURIComponent(id)}`),
+  createDashboard: (body) => json('POST', '/bi/dashboards', body),
+  updateDashboard: (id, body) => json('PUT', `/bi/dashboards/${encodeURIComponent(id)}`, body),
+  removeDashboard: (id) => request(`/bi/dashboards/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  publishDashboard: (id, body) => json('POST', `/bi/dashboards/${encodeURIComponent(id)}/publish`, body),
+  saveDashboardVersion: (id) => json('POST', `/bi/dashboards/${encodeURIComponent(id)}/version`, {}),
+  listDashboardVersions: (id) => request(`/bi/dashboards/${encodeURIComponent(id)}/versions`),
+
   // ---- Phase 3：可视化与图表 ------------------------------------------------
   listCharts: () => request('/bi/charts'),
   getChart: (id) => request(`/bi/charts/${encodeURIComponent(id)}`),
