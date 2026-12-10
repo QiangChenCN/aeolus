@@ -1,5 +1,6 @@
 """BI 表计算 HTTP handler（由 compute_api/handlers.py 一行转发）。"""
 from analytics.domains.bi import table_calc as TC
+from analytics.domains.bi import preagg as PA
 
 
 def get_bi_table_calc(self, data):
@@ -69,5 +70,34 @@ def get_bi_table_calc(self, data):
         if pivot_cols is not None:
             result["pivotColumns"] = pivot_cols
         self._json(result)
+    except Exception as e:  # noqa: BLE001
+        self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 400)
+
+
+def get_bi_preagg(self, data):
+    """预聚合：Nest 已完成权限与 RLS 过滤，这里只做纯计算与二次 scope 防御。"""
+    payload = data if isinstance(data, dict) else {}
+    rows = payload.get("rows") or []
+    dimensions = payload.get("dimensions") or []
+    metrics = payload.get("metrics") or []
+    if not isinstance(rows, list) or len(rows) > PA.MAX_ROWS:
+        self._json({"ok": False, "error": "rows 必须是数组且不超过 %d 行" % PA.MAX_ROWS}, 400)
+        return
+    visible = self._visible_ids()
+    if visible is not None:
+        team_field = next(
+            (f for f in ("team_id", "teamId") if any(f in r for r in rows[:10])),
+            None,
+        )
+        if not team_field:
+            self._json(
+                {"ok": False, "error": "受限范围的计算数据未包含站点字段", "code": "DATA_SCOPE_DENIED"},
+                403,
+            )
+            return
+        rows = [r for r in rows if str(r.get(team_field, "")) in visible]
+    try:
+        result = PA.aggregate(rows, dimensions, metrics)
+        self._json({"ok": True, "rows": result, "buckets": len(result)})
     except Exception as e:  # noqa: BLE001
         self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e)}, 400)

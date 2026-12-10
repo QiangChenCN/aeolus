@@ -743,6 +743,11 @@ def _post_bi_table_calc(self, data):
     return get_bi_table_calc(self, data)
 
 
+def _post_bi_preagg(self, data):
+    from analytics.domains.bi.handler import get_bi_preagg
+    return get_bi_preagg(self, data)
+
+
 GET_ROUTES = {
     "/api/standard/achievement": _get_std_achievement,
     "/api/standard/riders": _get_std_riders,
@@ -762,4 +767,5 @@ GET_ROUTES = {
 # 写端点已全部迁 Nest（配置、原始层落盘、刷新编排）；此处仅保留 BI 表计算的纯计算 POST。
 POST_ROUTES = {
     "/api/bi/table-calc": _post_bi_table_calc,
+    "/api/bi/preagg": _post_bi_preagg,
 }

@@ -4,6 +4,7 @@ import type { BiFilterOp } from '@aeolus/shared';
 import { BizError } from '../../common/biz.error';
 import { PgService } from '../pg/pg.service';
 import { BiAuditService } from './governance/bi-audit.service';
+import { BiQueryCacheService } from './query/bi-query-cache.service';
 
 export interface BiRlsRule {
   id: string;
@@ -49,6 +50,7 @@ export class BiRlsService {
   constructor(
     private readonly pg: PgService,
     private readonly audit: BiAuditService,
+    private readonly cache: BiQueryCacheService,
   ) {}
 
   async rulesFor(datasetId: string): Promise<BiRlsRule[]> {
@@ -81,6 +83,7 @@ export class BiRlsService {
       `INSERT INTO bi_rls_rule (id, dataset_id, field, op, value_expr, enabled) VALUES ($1,$2,$3,$4,$5,$6)`,
       [id, datasetId, field, op, valueExpr, input?.enabled !== false],
     );
+    await this.cache.invalidateDataset(datasetId);
     await this.audit.record({
       username: actor,
       action: 'rls.create',
@@ -101,6 +104,7 @@ export class BiRlsService {
     );
     if (!rule) throw new BizError('RLS 规则不存在');
     await this.pg.query('DELETE FROM bi_rls_rule WHERE id = $1', [id]);
+    await this.cache.invalidateDataset(rule.dataset_id);
     await this.audit.record({
       username: actor,
       action: 'rls.delete',

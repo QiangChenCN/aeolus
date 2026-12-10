@@ -67,6 +67,22 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 9：运维与性能 ----------------------------------------------------
+  opsStatus: () => request('/bi/ops/status'),
+  slowQueries: () => request('/bi/ops/slow-queries'),
+  explainSql: (sql) => json('POST', '/bi/ops/explain', { sql }),
+  cacheStats: () => request('/bi/ops/cache/stats'),
+  clearCache: () => json('POST', '/bi/ops/cache/clear', {}),
+  invalidateCache: (datasetId) => json('POST', `/bi/ops/cache/invalidate/${encodeURIComponent(datasetId)}`, {}),
+
+  listPreaggRules: () => request('/bi/ops/preagg/rules'),
+  createPreaggRule: (body) => json('POST', '/bi/ops/preagg/rules', body),
+  updatePreaggRule: (id, body) => json('PUT', `/bi/ops/preagg/rules/${encodeURIComponent(id)}`, body),
+  togglePreaggRule: (id, enabled) => json('POST', `/bi/ops/preagg/rules/${encodeURIComponent(id)}/toggle`, { enabled }),
+  removePreaggRule: (id) => request(`/bi/ops/preagg/rules/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  refreshPreaggRule: (id) => json('POST', `/bi/ops/preagg/rules/${encodeURIComponent(id)}/refresh`, {}),
+  preaggResults: (id) => request(`/bi/ops/preagg/rules/${encodeURIComponent(id)}/results`),
+
   // ---- Phase 8：AI 能力 ------------------------------------------------------
   aiStatus: () => request('/bi/ai'),
   aiSettings: () => request('/bi/ai/settings'),

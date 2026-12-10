@@ -73,7 +73,7 @@ export class BiController {
   @RequirePerm('bi:view')
   @Get()
   status(): { ok: boolean; phase: number; service: string } {
-    return { ok: true, phase: 8, service: 'bi' };
+    return { ok: true, phase: 9, service: 'bi' };
   }
 
   // ---- 数据源 A1–A8 -------------------------------------------------------

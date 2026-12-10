@@ -12,11 +12,13 @@ import { BiDatasourceService } from './datasource/bi-datasource.service';
 import { BiDatasetService } from './dataset/bi-dataset.service';
 import { BiRlsService } from './bi-rls';
 import { BiQueryService } from './query/bi-query.service';
+import { BiQueryCacheService } from './query/bi-query-cache.service';
 import { BiExportService } from './query/bi-export.service';
 import { BiTableCalcService } from './query/bi-table-calc.service';
 import { BiChartService } from './chart/bi-chart.service';
 import { BiDashboardService } from './dashboard/bi-dashboard.service';
 import { BiJobQueueService } from './scheduler/bi-job-queue.service';
+import { BiPreaggService } from './scheduler/bi-preagg.service';
 import { BiNotifyService } from './alert/bi-notify.service';
 import { BiAlertService } from './alert/bi-alert.service';
 import { BiReportService } from './scheduler/bi-report.service';
@@ -29,10 +31,12 @@ import { BiNlService } from './semantic/bi-nl.service';
 import { BiAiAgentService } from './ai/bi-ai-agent.service';
 import { BiAiService } from './ai/bi-ai.service';
 import { BiAiController } from './ai/bi-ai.controller';
+import { BiOpsService } from './ops/bi-ops.service';
+import { BiOpsController } from './ops/bi-ops.controller';
 
 @Module({
   imports: [AuthModule, ComputeModule, DingtalkModule],
-  controllers: [BiController, BiOpenApiController, BiAiController],
+  controllers: [BiController, BiOpenApiController, BiAiController, BiOpsController],
   providers: [
     BiSchemaService,
     BiAuditService,
@@ -43,11 +47,13 @@ import { BiAiController } from './ai/bi-ai.controller';
     BiDatasetService,
     BiRlsService,
     BiQueryService,
+    BiQueryCacheService,
     BiExportService,
     BiTableCalcService,
     BiChartService,
     BiDashboardService,
     BiJobQueueService,
+    BiPreaggService,
     BiNotifyService,
     BiAlertService,
     BiReportService,
@@ -58,6 +64,7 @@ import { BiAiController } from './ai/bi-ai.controller';
     BiNlService,
     BiAiAgentService,
     BiAiService,
+    BiOpsService,
   ],
   exports: [
     BiSchemaService,
@@ -68,9 +75,11 @@ import { BiAiController } from './ai/bi-ai.controller';
     BiDatasetService,
     BiRlsService,
     BiQueryService,
+    BiQueryCacheService,
     BiChartService,
     BiDashboardService,
     BiJobQueueService,
+    BiPreaggService,
     BiNotifyService,
     BiAlertService,
     BiReportService,
@@ -80,6 +89,7 @@ import { BiAiController } from './ai/bi-ai.controller';
     BiNlService,
     BiAiAgentService,
     BiAiService,
+    BiOpsService,
   ],
 })
 export class BiModule {}

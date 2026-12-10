@@ -220,9 +220,44 @@ CREATE INDEX IF NOT EXISTS idx_bi_audit_object ON bi_audit(object_type, object_i
 CREATE TABLE IF NOT EXISTS bi_cache (
   query_hash TEXT PRIMARY KEY,
   result_ref TEXT,
+  dataset_id TEXT,
   expires_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE bi_cache ADD COLUMN IF NOT EXISTS dataset_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_bi_cache_dataset ON bi_cache(dataset_id);
+CREATE INDEX IF NOT EXISTS idx_bi_cache_expires ON bi_cache(expires_at);
+
+CREATE TABLE IF NOT EXISTS bi_preagg_rule (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  dataset_id TEXT NOT NULL REFERENCES bi_dataset(id) ON DELETE CASCADE,
+  ast JSONB NOT NULL,
+  cron TEXT NOT NULL DEFAULT '0 * * * *',
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  owner TEXT NOT NULL,
+  last_run_at TIMESTAMPTZ,
+  next_run_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bi_preagg_rule_due ON bi_preagg_rule(enabled, next_run_at);
+
+CREATE TABLE IF NOT EXISTS bi_preagg_result (
+  rule_id TEXT NOT NULL REFERENCES bi_preagg_rule(id) ON DELETE CASCADE,
+  bucket TEXT NOT NULL,
+  value JSONB NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (rule_id, bucket)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bi_query_history_created ON bi_query_history(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_bi_query_history_slow ON bi_query_history(elapsed_ms DESC);
+CREATE INDEX IF NOT EXISTS idx_bi_audit_action_created ON bi_audit(action, created_at DESC);
+ALTER TABLE bi_job ADD COLUMN IF NOT EXISTS idempotency_key TEXT;
+ALTER TABLE bi_job ADD COLUMN IF NOT EXISTS locked_by TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bi_job_idem ON bi_job(idempotency_key) WHERE idempotency_key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_bi_job_lock ON bi_job(status, locked_at);
 
 CREATE TABLE IF NOT EXISTS bi_lineage (
   id BIGSERIAL PRIMARY KEY,

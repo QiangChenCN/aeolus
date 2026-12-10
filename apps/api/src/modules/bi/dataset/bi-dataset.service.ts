@@ -6,6 +6,7 @@ import { PgService } from '../../pg/pg.service';
 import { BiAuditService } from '../governance/bi-audit.service';
 import { BiDatasourceService } from '../datasource/bi-datasource.service';
 import { BiWebhookService } from '../openapi/bi-webhook.service';
+import { BiQueryCacheService } from '../query/bi-query-cache.service';
 import { fieldLabel } from '../datasource/bi-datasource-adapter';
 import { parseDatasetYaml, stringifyDatasetYaml } from './semantic-yaml';
 
@@ -52,6 +53,7 @@ export class BiDatasetService {
     private readonly audit: BiAuditService,
     private readonly datasources: BiDatasourceService,
     private readonly webhooks: BiWebhookService,
+    private readonly cache: BiQueryCacheService,
   ) {}
 
   async list(): Promise<BiDatasetMeta[]> {
@@ -224,6 +226,7 @@ export class BiDatasetService {
       objectId: id,
       detail: { name, datasourceId, sourceRef, fieldCount: fields.length },
     });
+    await this.cache.invalidateDataset(id);
     await this.webhooks.publish('dataset.updated', { datasetId: id, name, sourceRef, actor });
     return this.get(id);
   }
@@ -231,6 +234,7 @@ export class BiDatasetService {
   async remove(id: string, actor: string): Promise<{ ok: true }> {
     await this.get(id);
     await this.pg.query('DELETE FROM bi_dataset WHERE id = $1', [id]);
+    await this.cache.invalidateDataset(id);
     await this.audit.record({
       username: actor,
       action: 'dataset.delete',

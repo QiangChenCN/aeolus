@@ -1,9 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { BiQuery, BiQueryResult } from '@aeolus/shared';
 import { BizError } from '../../../common/biz.error';
 import { PgService } from '../../pg/pg.service';
@@ -12,6 +10,7 @@ import { BiDatasetService } from '../dataset/bi-dataset.service';
 import { BiRlsService } from '../bi-rls';
 import { BiPermissionService } from '../perm/bi-permission.service';
 import { compileQuery } from '../bi-query-compiler';
+import { BiQueryCacheService } from './bi-query-cache.service';
 
 export interface BiQueryContext {
   actor: string;
@@ -41,6 +40,7 @@ export class BiQueryService {
     private readonly datasets: BiDatasetService,
     private readonly rls: BiRlsService,
     private readonly perm: BiPermissionService,
+    private readonly cache: BiQueryCacheService,
   ) {}
 
   async run(ast: BiQuery, ctx: BiQueryContext, queryId?: string): Promise<BiQueryResult> {
@@ -58,6 +58,20 @@ export class BiQueryService {
     const canSeeSensitive = isAdmin
       || await this.perm.canSeeSensitive(ctx.user, ctx.role, 'dataset', dataset.id, isAdmin);
     const rules = await this.rls.rulesFor(dataset.id);
+    const cacheKey = this.cache.keyOf(ast, ctx, rules);
+    const cached = await this.cache.get(cacheKey);
+    if (cached) {
+      await this.pg.query(
+        `INSERT INTO bi_query_history (username, query_id, ast, elapsed_ms, row_count)
+         VALUES ($1,$2,$3::jsonb,$4,$5)`,
+        [ctx.actor, queryId ?? null, JSON.stringify(ast), 0, cached.rows.length],
+      );
+      await this.audit.record({
+        username: ctx.actor, action: 'query.cache_hit', objectType: 'dataset', objectId: dataset.id,
+        detail: { queryId: queryId ?? null, rows: cached.rows.length },
+      });
+      return cached;
+    }
     const compiled = compileQuery(ast, dataset, rules, {
       scope: ctx.scope,
       user: ctx.user,
@@ -77,7 +91,7 @@ export class BiQueryService {
         elapsedMs: Date.now() - started,
         cacheHit: false,
       };
-      this.persistResult(ast, ctx, result, queryId);
+      void this.cache.set(cacheKey, dataset.id, result);
       await this.pg.query(
         `INSERT INTO bi_query_history (username, query_id, ast, elapsed_ms, row_count)
          VALUES ($1,$2,$3::jsonb,$4,$5)`,
@@ -158,7 +172,6 @@ export class BiQueryService {
         elapsedMs: Date.now() - started,
         cacheHit: false,
       };
-      this.persistResult({ sql: raw } as unknown as BiQuery, ctx, result);
       await this.audit.record({
         username: ctx.actor,
         action: 'query.sql.success',
@@ -320,43 +333,4 @@ export class BiQueryService {
     return { ok: true };
   }
 
-  // ---- 结果落盘 ------------------------------------------------------------
-
-  private resultsDir(): string {
-    const root = this.config.get<string>('PROJECT_ROOT') || path.resolve(process.cwd(), '..');
-    return path.join(root, 'apps', 'api', 'runtime', 'bi-results');
-  }
-
-  private persistResult(ast: BiQuery | { sql: string }, ctx: BiQueryContext, result: BiQueryResult, queryId?: string): void {
-    try {
-      const dir = this.resultsDir();
-      fs.mkdirSync(dir, { recursive: true });
-      const ref = randomUUID();
-      const file = path.join(dir, ref + '.jsonl');
-      const meta = {
-        ref,
-        queryId: queryId ?? null,
-        actor: ctx.actor,
-        columns: result.columns,
-        total: result.total,
-        elapsedMs: result.elapsedMs,
-        createdAt: new Date().toISOString(),
-      };
-      const lines = [JSON.stringify({ meta }), ...result.rows.map((r) => JSON.stringify(r))];
-      fs.writeFileSync(file, lines.join('\n') + '\n', 'utf8');
-      const hash = createHash('sha256')
-        .update(JSON.stringify({ ast, user: ctx.user, scope: ctx.scope ? [...ctx.scope] : null }))
-        .digest('hex');
-      void this.pg
-        .query(
-          `INSERT INTO bi_cache (query_hash, result_ref, expires_at)
-           VALUES ($1,$2, now() + interval '1 hour')
-           ON CONFLICT (query_hash) DO UPDATE SET result_ref=excluded.result_ref, expires_at=excluded.expires_at`,
-          [hash, file],
-        )
-        .catch((e) => this.logger.warn('BI 结果引用写入失败（已忽略）：' + (e as Error).message));
-    } catch (e) {
-      this.logger.warn('BI 结果落盘失败（已忽略）：' + (e as Error).message);
-    }
-  }
 }

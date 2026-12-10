@@ -4,6 +4,7 @@ import { PgService } from '../../pg/pg.service';
 import { BiAlertService } from '../alert/bi-alert.service';
 import { BiJobQueueService, type BiJob } from './bi-job-queue.service';
 import { BiReportService } from './bi-report.service';
+import { BiPreaggService } from './bi-preagg.service';
 import { nextCronTime, parseCron } from './cron.util';
 
 const HEARTBEAT_ID = 'bi-worker';
@@ -24,6 +25,7 @@ export class BiSchedulerService implements OnModuleInit, OnModuleDestroy {
     private readonly jobs: BiJobQueueService,
     private readonly alerts: BiAlertService,
     private readonly reports: BiReportService,
+    private readonly preagg: BiPreaggService,
   ) {}
 
   onModuleInit(): void {
@@ -74,7 +76,8 @@ export class BiSchedulerService implements OnModuleInit, OnModuleDestroy {
       await this.jobs.recoverStale();
       await this.enqueueDueAlerts();
       await this.enqueueDueReports();
-      const batch = await this.jobs.claim(10);
+      await this.enqueueDuePreagg();
+      const batch = await this.jobs.claim(10, this.workerId);
       for (const job of batch) {
         try {
           await this.runJob(job);
@@ -98,6 +101,10 @@ export class BiSchedulerService implements OnModuleInit, OnModuleDestroy {
     }
     if (job.kind === 'report.run') {
       await this.reports.run(String(payload.reportId || ''));
+      return;
+    }
+    if (job.kind === 'preagg.refresh') {
+      await this.preagg.refresh(String(payload.ruleId || ''));
       return;
     }
     this.logger.warn(`忽略未知 BI job 类型：${job.kind}`);
@@ -141,6 +148,14 @@ export class BiSchedulerService implements OnModuleInit, OnModuleDestroy {
       if (!due) continue;
       await this.jobs.enqueue('report.run', { reportId: row.id });
       await this.pg.query('UPDATE bi_report SET next_run_at=$2 WHERE id=$1', [row.id, nextCronTime(cron, now)]);
+    }
+  }
+
+  private async enqueueDuePreagg(): Promise<void> {
+    for (const rule of await this.preagg.due()) {
+      await this.jobs.enqueue(
+        'preagg.refresh', { ruleId: rule.id }, new Date(), `preagg:${rule.id}`,
+      );
     }
   }
 }

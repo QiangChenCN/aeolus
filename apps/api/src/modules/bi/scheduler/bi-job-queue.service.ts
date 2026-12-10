@@ -10,6 +10,8 @@ export interface BiJob {
   locked_at: Date | null;
   attempts: number;
   last_error: string | null;
+  idempotency_key?: string | null;
+  locked_by?: string | null;
 }
 
 const MAX_ATTEMPTS = 5;
@@ -20,26 +22,47 @@ const LOCK_TIMEOUT_MS = 5 * 60_000;
 export class BiJobQueueService {
   constructor(private readonly pg: PgService) {}
 
-  async enqueue(kind: string, payload: Record<string, unknown>, runAt: Date = new Date()): Promise<number> {
-    const row = await this.pg.queryOne<{ id: number }>(
-      `INSERT INTO bi_job (kind, payload, run_at) VALUES ($1,$2::jsonb,$3) RETURNING id`,
-      [kind, JSON.stringify(payload ?? {}), runAt],
-    );
-    return Number(row?.id || 0);
+  async enqueue(
+    kind: string, payload: Record<string, unknown>, runAt: Date = new Date(), idempotencyKey?: string,
+  ): Promise<number> {
+    const key = idempotencyKey ? String(idempotencyKey).slice(0, 200) : '';
+    if (key) {
+      const existing = await this.pg.queryOne<{ id: number }>(
+        `SELECT id FROM bi_job WHERE idempotency_key=$1 AND status IN ('pending','running') LIMIT 1`,
+        [key],
+      );
+      if (existing) return Number(existing.id);
+    }
+    try {
+      const row = await this.pg.queryOne<{ id: number }>(
+        `INSERT INTO bi_job (kind, payload, run_at, idempotency_key)
+         VALUES ($1,$2::jsonb,$3,$4) RETURNING id`,
+        [kind, JSON.stringify(payload ?? {}), runAt, key || null],
+      );
+      return Number(row?.id || 0);
+    } catch (e) {
+      if (key && String((e as Error).message).includes('idx_bi_job_idem')) {
+        const existing = await this.pg.queryOne<{ id: number }>(
+          'SELECT id FROM bi_job WHERE idempotency_key=$1', [key],
+        );
+        return Number(existing?.id || 0);
+      }
+      throw e;
+    }
   }
 
-  /** 原子抢占：同一行只会被一个 worker 拿到。 */
-  async claim(limit = 10): Promise<BiJob[]> {
+  /** 原子抢占：同一行只会被一个 worker 拿到；locked_by 记录抢占者便于 HA 排查。 */
+  async claim(limit = 10, workerId = 'unknown'): Promise<BiJob[]> {
     return this.pg.query<BiJob>(
-      `UPDATE bi_job SET status='running', locked_at=now(), attempts=attempts+1
+      `UPDATE bi_job SET status='running', locked_at=now(), locked_by=$3, attempts=attempts+1
         WHERE id IN (
           SELECT id FROM bi_job
            WHERE status='pending' AND run_at <= now() AND attempts < $1
              AND (locked_at IS NULL OR locked_at < now() - interval '5 minutes')
            ORDER BY run_at, id LIMIT $2
            FOR UPDATE SKIP LOCKED
-        ) RETURNING id, kind, payload, status, run_at, locked_at, attempts, last_error`,
-      [MAX_ATTEMPTS, Math.min(Math.max(Number(limit) || 1, 1), 50)],
+        ) RETURNING id, kind, payload, status, run_at, locked_at, attempts, last_error, idempotency_key, locked_by`,
+      [MAX_ATTEMPTS, Math.min(Math.max(Number(limit) || 1, 1), 50), String(workerId).slice(0, 120)],
     );
   }
 
@@ -52,14 +75,14 @@ export class BiJobQueueService {
     if (!job) return;
     if (Number(job.attempts) >= MAX_ATTEMPTS) {
       await this.pg.query(
-        `UPDATE bi_job SET status='failed', locked_at=NULL, last_error=$2 WHERE id=$1`,
+        `UPDATE bi_job SET status='failed', locked_at=NULL, locked_by=NULL, last_error=$2 WHERE id=$1`,
         [id, error.slice(0, 2000)],
       );
       return;
     }
     const delaySec = Math.min(300, 15 * Number(job.attempts) ** 2);
     await this.pg.query(
-      `UPDATE bi_job SET status='pending', locked_at=NULL, last_error=$2,
+      `UPDATE bi_job SET status='pending', locked_at=NULL, locked_by=NULL, last_error=$2,
          run_at=now() + ($3::int || ' seconds')::interval
        WHERE id=$1`,
       [id, error.slice(0, 2000), delaySec],
@@ -69,7 +92,7 @@ export class BiJobQueueService {
   /** 进程崩溃后把超时锁住的任务退回队列。 */
   async recoverStale(): Promise<number> {
     const rows = await this.pg.query<{ id: number }>(
-      `UPDATE bi_job SET status='pending', locked_at=NULL
+      `UPDATE bi_job SET status='pending', locked_at=NULL, locked_by=NULL
         WHERE status='running' AND locked_at < now() - ($1::int || ' milliseconds')::interval
         RETURNING id`,
       [LOCK_TIMEOUT_MS],
@@ -96,6 +119,10 @@ export class BiJobQueueService {
       lastBeatAt: row?.beat_at || null,
       ageMs: Number.isFinite(ageMs) ? ageMs : null,
       pendingJobs: await this.pendingCount(),
+      lockedBy: (await this.pg.query<{ locked_by: string; count: number }>(
+        `SELECT locked_by, count(*)::int AS count FROM bi_job
+          WHERE status='running' AND locked_by IS NOT NULL GROUP BY locked_by`,
+      )).map((r) => ({ workerId: r.locked_by, jobs: Number(r.count) })),
     };
   }
 }
