@@ -1,6 +1,6 @@
-// BI 模块请求封装（Phase 1：数据源与语义层）。沿用主站统一 request：
+// BI 模块请求封装（Phase 1 数据源/语义层 + Phase 2 查询引擎）。沿用主站统一 request：
 // 同源会话 Cookie 自动携带，错误码与 401 处理由 @shared/api/request.js 统一负责。
-import { request } from '@shared/api/request.js';
+import { request, requestRaw } from '@shared/api/request.js';
 
 function json(method, path, body) {
   return request(path, {
@@ -8,6 +8,24 @@ function json(method, path, body) {
     headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+}
+
+async function download(path, body, filename) {
+  const res = await requestRaw(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`导出失败（HTTP ${res.status}）`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export const biApi = {
@@ -30,6 +48,29 @@ export const biApi = {
   removeDataset: (id) => request(`/bi/datasets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   importYaml: (yaml) => json('POST', '/bi/dataset/yaml/import', { yaml }),
   exportYaml: (id) => request(`/bi/dataset/yaml/export/${encodeURIComponent(id)}`),
+
+  // ---- Phase 2：查询引擎 --------------------------------------------------
+  runQuery: (body) => json('POST', '/bi/query/run', body),
+  runSql: (sql) => json('POST', '/bi/query/sql', { sql }),
+  exportQuery: (body, filename = 'bi_query.csv') => download('/bi/query/export', body, filename),
+  queryHistory: (limit = 100) => request(`/bi/query/history?limit=${limit}`),
+
+  listSavedQueries: () => request('/bi/query/saved'),
+  getSavedQuery: (id) => request(`/bi/query/saved/${encodeURIComponent(id)}`),
+  saveQuery: (body) => json('POST', '/bi/query/saved', body),
+  removeSavedQuery: (id) => request(`/bi/query/saved/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  shareQuery: (id) => json('POST', `/bi/query/saved/${encodeURIComponent(id)}/share`, {}),
+  getSharedQuery: (token) => request(`/bi/query/share/${encodeURIComponent(token)}`),
+  runSharedQuery: (token) => json('POST', `/bi/query/share/${encodeURIComponent(token)}/run`, {}),
+
+  listSnippets: () => request('/bi/query/snippets'),
+  saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
+  removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+
+  listRls: (datasetId) => request(`/bi/rls${datasetId ? `?datasetId=${encodeURIComponent(datasetId)}` : ''}`),
+  createRls: (body) => json('POST', '/bi/rls', body),
+  removeRls: (id) => request(`/bi/rls/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  tableCalc: (body) => json('POST', '/bi/table-calc', body),
 
   listAudit: (limit = 100) => request(`/bi/audit?limit=${limit}`),
 };

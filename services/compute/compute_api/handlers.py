@@ -737,6 +737,12 @@ def _get_ov_assessment(self, qs):
     self._json(payload)
 
 
+# ---------------- BI 表计算（聚合 / 透视 / 窗口）----------------
+def _post_bi_table_calc(self, data):
+    from analytics.domains.bi.handler import get_bi_table_calc
+    return get_bi_table_calc(self, data)
+
+
 GET_ROUTES = {
     "/api/standard/achievement": _get_std_achievement,
     "/api/standard/riders": _get_std_riders,
@@ -753,5 +759,7 @@ GET_ROUTES = {
     "/api/im-contact/data":       _get_im_contact,
 }
 
-# 写端点已全部迁 Nest（配置、原始层落盘、刷新编排）；计算服务只有 GET 路由。
-POST_ROUTES = {}
+# 写端点已全部迁 Nest（配置、原始层落盘、刷新编排）；此处仅保留 BI 表计算的纯计算 POST。
+POST_ROUTES = {
+    "/api/bi/table-calc": _post_bi_table_calc,
+}

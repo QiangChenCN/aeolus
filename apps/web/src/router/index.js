@@ -30,6 +30,7 @@ import UnsatisfiedView from '../features/unsatisfied/UnsatisfiedView.vue';
 import BiView from '../features/bi/BiView.vue';
 import BiDatasourceView from '../features/bi/DatasourceView.vue';
 import BiDatasetView from '../features/bi/DatasetView.vue';
+import BiQueryView from '../features/bi/QueryView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
@@ -118,6 +119,7 @@ const routes = [
         children: [
           { path: 'datasources', name: 'bi-datasources', component: BiDatasourceView, meta: { title: 'BI 数据源', kind: 'biDashboard', id: '' } },
           { path: 'datasets', name: 'bi-datasets', component: BiDatasetView, meta: { title: 'BI 数据集', kind: 'biDashboard', id: '' } },
+          { path: 'query', name: 'bi-query', component: BiQueryView, meta: { title: 'BI 查询', kind: 'biDashboard', id: '' } },
         ],
       },
       { path: 'operation-log', name: 'operation-log', component: OperationLogView, meta: { title: '操作日志', kind: 'operationLog', id: '', perm: 'admin:roles' } },
