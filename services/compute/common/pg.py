@@ -42,6 +42,9 @@ def pg_configured() -> bool:
     return bool(get_database_url())
 
 
+PG_SEARCH_PATH = "biz,platform,bi,public"
+
+
 def connect():
     """开一条同步连接；未配置 DATABASE_URL 或连接失败返回 None。"""
     url = get_database_url()
@@ -50,6 +53,10 @@ def connect():
     try:
         import psycopg
 
-        return psycopg.connect(url, connect_timeout=5)
+        return psycopg.connect(
+            url,
+            connect_timeout=5,
+            options=f"-c search_path={PG_SEARCH_PATH}",
+        )
     except Exception:
         return None

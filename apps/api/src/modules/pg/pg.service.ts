@@ -18,8 +18,12 @@ import { Pool, PoolClient, QueryResultRow } from 'pg';
  * 设计要点：
  *   · DATABASE_URL 缺失时**不崩溃**（仅告警并跳过建池），保证未接 PG 的旧部署不受影响。
  *   · 池 idle 错误被吞掉并记录，避免单个坏连接拖垮进程。
+ *   · 统一 search_path：biz, platform, bi, public。业务/系统/BI 表按 Schema 分层，
+ *     存量 SQL 仍使用裸表名即可命中正确对象；新增表请按归属补迁移脚本中的表清单。
  *   · OnModuleDestroy 时优雅 end 池。
  */
+export const PG_SEARCH_PATH = 'biz,platform,bi,public';
+
 @Injectable()
 export class PgService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PgService.name);
@@ -30,7 +34,7 @@ export class PgService implements OnModuleInit, OnModuleDestroy {
     this.databaseUrl = this.config.get<string>('DATABASE_URL');
   }
 
-  onModuleInit(): void {
+  async onModuleInit(): Promise<void> {
     if (!this.databaseUrl) {
       this.logger.warn(
         'DATABASE_URL 未配置，PgService 未启用（需要 PostgreSQL 时请在根 .env 配置）',
@@ -39,6 +43,7 @@ export class PgService implements OnModuleInit, OnModuleDestroy {
     }
     this.pool = new Pool({
       connectionString: this.databaseUrl,
+      options: `-c search_path=${PG_SEARCH_PATH}`,
       max: Number(this.config.get('PG_POOL_MAX')) || 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
@@ -46,7 +51,12 @@ export class PgService implements OnModuleInit, OnModuleDestroy {
     this.pool.on('error', (err) =>
       this.logger.error('PG 连接池 idle 错误：' + err.message),
     );
-    this.logger.log('PG 连接池已建立（来自 DATABASE_URL）');
+    await this.pool.query(`
+      CREATE SCHEMA IF NOT EXISTS biz;
+      CREATE SCHEMA IF NOT EXISTS platform;
+      CREATE SCHEMA IF NOT EXISTS bi;
+    `);
+    this.logger.log(`PG 连接池已建立（来自 DATABASE_URL，search_path=${PG_SEARCH_PATH}）`);
   }
 
   /** 执行参数化查询，返回行数组。 */

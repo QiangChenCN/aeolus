@@ -16,7 +16,8 @@
     "test": "jest",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "arch:check": "node scripts/check-arch.mjs",
-    "db:migrate": "node scripts/migrate-sqlite-to-pg.mjs"
+    "db:migrate": "node scripts/migrate-sqlite-to-pg.mjs",
+    "db:migrate:schemas": "node scripts/migrate-pg-schemas.mjs"
   },
   "dependencies": {
     "@aeolus/shared": "workspace:*",

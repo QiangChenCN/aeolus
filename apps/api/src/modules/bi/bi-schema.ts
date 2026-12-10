@@ -6,7 +6,7 @@ import { PgService } from '../pg/pg.service';
  *
  * 与项目其它 store 同范式：OnModuleInit 执行 CREATE TABLE IF NOT EXISTS，
  * 不做版本号迁移脚本。DATABASE_URL 未配置时只告警不崩，避免影响旧部署。
- * 所有表前缀 bi_，与业务表物理隔离；schema 扫描时也会排除这些表。
+ * 所有表前缀 bi_，集中落在 bi schema；业务表在 biz schema，扫描时不会混入。
  */
 const BI_DDL = `
 CREATE TABLE IF NOT EXISTS bi_datasource (
