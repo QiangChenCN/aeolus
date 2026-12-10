@@ -6,10 +6,10 @@
         <h1 class="cv-title">图表工作台</h1>
       </div>
       <div class="cv-actions">
-        <el-button @click="newChart">新建</el-button>
-        <el-button type="primary" :disabled="!canSave" :loading="saving" @click="save">保存</el-button>
-        <el-button :disabled="!draft.id" @click="remove">删除</el-button>
-        <el-button :disabled="!draft.id" @click="share">分享</el-button>
+        <el-button v-if="canEdit" @click="newChart">新建</el-button>
+        <el-button v-if="canEdit" type="primary" :disabled="!canSave" :loading="saving" @click="save">保存</el-button>
+        <el-button v-if="canEdit" :disabled="!draft.id" @click="remove">删除</el-button>
+        <el-button v-if="canEdit" :disabled="!draft.id" @click="share">分享</el-button>
         <el-button :disabled="!shareToken" @click="copyEmbed">复制嵌入链接</el-button>
         <el-button :disabled="!result?.rows?.length" @click="rendererRef?.exportPng()">导出 PNG</el-button>
       </div>
@@ -40,7 +40,7 @@
       </aside>
 
       <main class="cv-main">
-        <el-form :model="draft" label-width="96px" size="small" class="cv-form">
+        <el-form v-if="canEdit" :model="draft" label-width="96px" size="small" class="cv-form">
           <el-form-item label="图表名称">
             <el-input v-model="draft.name" placeholder="未命名图表" />
           </el-form-item>
@@ -188,6 +188,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
+import { useBiPerm } from './use-bi-perm.js';
 import {
   CHART_GROUPS, CHART_TYPES, chartMeta, defaultChartConfig,
 } from './chart-registry.js';
@@ -197,6 +198,7 @@ const AGGS = ['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median'];
 const FORMATS = ['number', 'int', 'percent', 'currency', 'thousands', 'date'];
 
 const route = useRoute();
+const { canEdit } = useBiPerm();
 const rendererRef = ref(null);
 const queries = ref([]);
 const charts = ref([]);

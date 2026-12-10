@@ -5,6 +5,9 @@ import { DingtalkModule } from '../dingtalk/dingtalk.module';
 import { BiController } from './bi.controller';
 import { BiSchemaService } from './bi-schema';
 import { BiAuditService } from './governance/bi-audit.service';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
+import { BiGovernanceService } from './governance/bi-governance.service';
+import { BiPermissionService } from './perm/bi-permission.service';
 import { BiDatasourceService } from './datasource/bi-datasource.service';
 import { BiDatasetService } from './dataset/bi-dataset.service';
 import { BiRlsService } from './bi-rls';
@@ -24,6 +27,9 @@ import { BiReportService } from './scheduler/bi-report.service';
   providers: [
     BiSchemaService,
     BiAuditService,
+    BiAuditReadInterceptor,
+    BiPermissionService,
+    BiGovernanceService,
     BiDatasourceService,
     BiDatasetService,
     BiRlsService,
@@ -40,6 +46,8 @@ import { BiReportService } from './scheduler/bi-report.service';
   exports: [
     BiSchemaService,
     BiAuditService,
+    BiPermissionService,
+    BiGovernanceService,
     BiDatasourceService,
     BiDatasetService,
     BiRlsService,

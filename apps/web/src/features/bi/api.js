@@ -67,6 +67,31 @@ export const biApi = {
   saveSnippet: (body) => json('POST', '/bi/query/snippets', body),
   removeSnippet: (id) => request(`/bi/query/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' }),
 
+  // ---- Phase 6：权限与治理 --------------------------------------------------
+  listPermissions: (objectType, objectId) => request(
+    `/bi/permissions${objectType ? `?objectType=${encodeURIComponent(objectType)}` : ''}${objectId ? `&objectId=${encodeURIComponent(objectId)}` : ''}`,
+  ),
+  grantPermission: (body) => json('POST', '/bi/permissions', body),
+  revokePermission: (id) => request(`/bi/permissions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  chartVersions: (id) => request(`/bi/charts/${encodeURIComponent(id)}/versions`),
+  governanceAudit: (filters = {}) => request(`/bi/governance/audit?${new URLSearchParams(filters)}`),
+  governanceUsage: () => request('/bi/governance/usage'),
+  governanceLineage: () => request('/bi/governance/lineage'),
+  addLineage: (body) => json('POST', '/bi/governance/lineage', body),
+  removeLineage: (id) => request(`/bi/governance/lineage/${id}`, { method: 'DELETE' }),
+  governanceCatalog: () => request('/bi/governance/catalog'),
+  governanceVerifications: () => request('/bi/governance/verifications'),
+  setVerification: (body) => json('POST', '/bi/governance/verifications', body),
+  governanceReviews: () => request('/bi/governance/reviews'),
+  createReview: (body) => json('POST', '/bi/governance/reviews', body),
+  decideReview: (id, body) => json('POST', `/bi/governance/reviews/${encodeURIComponent(id)}/decide`, body),
+  governanceComments: (objectType, objectId) => request(
+    `/bi/governance/comments?objectType=${encodeURIComponent(objectType)}&objectId=${encodeURIComponent(objectId)}`,
+  ),
+  addComment: (body) => json('POST', '/bi/governance/comments', body),
+  removeComment: (id) => request(`/bi/governance/comments/${id}`, { method: 'DELETE' }),
+  securityStatus: () => request('/bi/governance/security'),
+
   // ---- Phase 5：调度、告警与订阅 --------------------------------------------
   listAlertRules: () => request('/bi/alerts/rules'),
   getAlertRule: (id) => request(`/bi/alerts/rules/${encodeURIComponent(id)}`),

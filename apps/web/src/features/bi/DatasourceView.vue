@@ -1,7 +1,7 @@
 <template>
   <div class="bi-panel">
     <div class="bi-toolbar">
-      <el-button type="primary" @click="openCreate">新建数据源</el-button>
+      <el-button v-if="canAdmin" type="primary" @click="openCreate">新建数据源</el-button>
       <el-button :loading="loading" @click="load">刷新</el-button>
       <span class="bi-hint">Phase 1 仅支持 PostgreSQL：连接串复用后端 .env，前端不接触任何凭据。</span>
     </div>
@@ -21,10 +21,10 @@
       <el-table-column prop="updated_at" label="更新时间" min-width="170" />
       <el-table-column label="操作" width="320" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="testConn(row)">测试连接</el-button>
-          <el-button link type="primary" @click="scan(row)">扫描字段</el-button>
-          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="canAdmin" link type="primary" @click="testConn(row)">测试连接</el-button>
+          <el-button v-if="canAdmin" link type="primary" @click="scan(row)">扫描字段</el-button>
+          <el-button v-if="canAdmin" link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="canAdmin" link type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -49,7 +49,7 @@
       </el-form>
       <template #footer>
         <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button v-if="canAdmin" type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
 
@@ -105,6 +105,9 @@
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
+import { useBiPerm } from './use-bi-perm.js';
+
+const { canAdmin } = useBiPerm();
 
 const rows = ref([]);
 const loading = ref(false);

@@ -6,7 +6,7 @@
         <QueryBuilder :datasets="datasets" :initial-ast="initialAst" :loading="running" @run="onRun" />
         <div class="qv-actions">
           <el-button :loading="running" @click="rerun">重新运行</el-button>
-          <el-button :disabled="!result" @click="saveCurrent">保存为查询</el-button>
+          <el-button v-if="canEdit" :disabled="!result" @click="saveCurrent">保存为查询</el-button>
           <el-button :disabled="!lastQueryId" @click="toCharts">生成图表</el-button>
           <el-button :disabled="!result" @click="doExport('csv')">导出 CSV</el-button>
           <el-button :disabled="!result" @click="doExport('xlsx')">导出 XLSX</el-button>
@@ -15,7 +15,7 @@
       </el-tab-pane>
 
       <!-- 只读 SQL -->
-      <el-tab-pane label="SQL 编辑器" name="sql">
+      <el-tab-pane v-if="canAdmin" label="SQL 编辑器" name="sql">
         <el-alert type="info" :closable="false" show-icon class="qv-alert">
           原生 SQL 只允许 SELECT / WITH，强制只读账号、5 秒超时与 10000 行封顶，所有语句写入审计。
         </el-alert>
@@ -39,8 +39,8 @@
             <template #default="{ row }">
               <el-button link type="primary" @click="openSaved(row)">打开</el-button>
               <el-button link type="primary" @click="runSaved(row)">运行</el-button>
-              <el-button link type="primary" @click="shareSaved(row)">分享</el-button>
-              <el-button link type="danger" @click="removeSaved(row)">删除</el-button>
+              <el-button v-if="canEdit" link type="primary" @click="shareSaved(row)">分享</el-button>
+              <el-button v-if="canEdit" link type="danger" @click="removeSaved(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -51,7 +51,7 @@
       </el-tab-pane>
 
       <!-- SQL 片段 -->
-      <el-tab-pane label="SQL 片段" name="snippets">
+      <el-tab-pane v-if="canEdit" label="SQL 片段" name="snippets">
         <div class="qv-actions">
           <el-button type="primary" @click="openSnippet()">新建片段</el-button>
         </div>
@@ -160,7 +160,7 @@
       </el-tab-pane>
 
       <!-- 行级安全 -->
-      <el-tab-pane label="行级安全" name="rls">
+      <el-tab-pane v-if="canAdmin" label="行级安全" name="rls">
         <div class="qv-actions">
           <el-button @click="loadRls">刷新</el-button>
         </div>
@@ -214,6 +214,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
+import { useBiPerm } from './use-bi-perm.js';
 import QueryBuilder from './QueryBuilder.vue';
 import DataTable from './DataTable.vue';
 import CodeEditor from './CodeEditor.vue';
@@ -223,6 +224,7 @@ const OPS = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'like', 'is_n
 
 const router = useRouter();
 const route = useRoute();
+const { canEdit, canAdmin } = useBiPerm();
 const tab = ref('builder');
 const datasets = ref([]);
 const result = ref(null);
@@ -490,9 +492,9 @@ async function removeRlsRow(row) {
 onMounted(() => {
   loadBase();
   loadSaved().then(applyDrilldown);
-  loadSnippets();
+  if (canEdit.value) loadSnippets();
   loadHistory();
-  loadRls();
+  if (canAdmin.value) loadRls();
   const token = new URLSearchParams(window.location.search).get('share');
   if (token) {
     biApi.getSharedQuery(token).then((q) => { initialAst.value = q.ast; tab.value = 'builder'; }).catch((e) => ElMessage.error(e.message));

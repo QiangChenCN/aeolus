@@ -4,3 +4,4 @@ export * from './query.js';
 export * from './chart.js';
 export * from './dashboard.js';
 export * from './dataset.js';
+export * from './governance.js';

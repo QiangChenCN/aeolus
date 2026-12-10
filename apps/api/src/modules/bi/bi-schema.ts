@@ -95,6 +95,7 @@ CREATE TABLE IF NOT EXISTS bi_chart (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE bi_chart ADD COLUMN IF NOT EXISTS share_token TEXT;
+ALTER TABLE bi_chart ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 CREATE TABLE IF NOT EXISTS bi_dashboard (
   id TEXT PRIMARY KEY,
@@ -189,6 +190,10 @@ CREATE TABLE IF NOT EXISTS bi_permission (
   action TEXT NOT NULL
 );
 
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bi_permission_unique
+  ON bi_permission(subject_type, subject_id, object_type, object_id, action);
+CREATE INDEX IF NOT EXISTS idx_bi_permission_object ON bi_permission(object_type, object_id);
+
 CREATE TABLE IF NOT EXISTS bi_rls_rule (
   id TEXT PRIMARY KEY,
   dataset_id TEXT NOT NULL REFERENCES bi_dataset(id) ON DELETE CASCADE,
@@ -197,6 +202,7 @@ CREATE TABLE IF NOT EXISTS bi_rls_rule (
   value_expr TEXT NOT NULL,
   enabled BOOLEAN NOT NULL DEFAULT true
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bi_rls_dataset_field ON bi_rls_rule(dataset_id, field);
 
 CREATE TABLE IF NOT EXISTS bi_audit (
   id BIGSERIAL PRIMARY KEY,
@@ -225,6 +231,53 @@ CREATE TABLE IF NOT EXISTS bi_lineage (
   to_type TEXT NOT NULL,
   to_id TEXT NOT NULL
 );
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bi_lineage_unique
+  ON bi_lineage(from_type, from_id, to_type, to_id);
+
+-- Phase 6 治理：内容验证、审核、评论与图表版本。
+CREATE TABLE IF NOT EXISTS bi_verification (
+  object_type TEXT NOT NULL,
+  object_id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'unverified',
+  note TEXT,
+  verified_by TEXT,
+  verified_at TIMESTAMPTZ,
+  PRIMARY KEY (object_type, object_id)
+);
+
+CREATE TABLE IF NOT EXISTS bi_review (
+  id TEXT PRIMARY KEY,
+  object_type TEXT NOT NULL,
+  object_id TEXT NOT NULL,
+  version INTEGER NOT NULL DEFAULT 1,
+  status TEXT NOT NULL DEFAULT 'pending',
+  requester TEXT NOT NULL,
+  reviewer TEXT,
+  note TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  decided_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_bi_review_object ON bi_review(object_type, object_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS bi_comment (
+  id BIGSERIAL PRIMARY KEY,
+  object_type TEXT NOT NULL,
+  object_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  content TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_bi_comment_object ON bi_comment(object_type, object_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS bi_chart_version (
+  id BIGSERIAL PRIMARY KEY,
+  chart_id TEXT NOT NULL REFERENCES bi_chart(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL,
+  config JSONB NOT NULL,
+  created_by TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_bi_chart_version_unique ON bi_chart_version(chart_id, version);
 `;
 
 @Injectable()

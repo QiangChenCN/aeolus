@@ -35,6 +35,7 @@ import BiChartView from '../features/bi/ChartView.vue';
 import BiChartEmbedView from '../features/bi/ChartEmbedView.vue';
 import BiDashboardView from '../features/bi/DashboardView.vue';
 import BiAlertView from '../features/bi/AlertView.vue';
+import BiGovernanceView from '../features/bi/GovernanceView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
@@ -129,6 +130,7 @@ const routes = [
           { path: 'charts', name: 'bi-charts', component: BiChartView, meta: { title: 'BI 图表', kind: 'biDashboard', id: '' } },
           { path: 'dashboards', name: 'bi-dashboards', component: BiDashboardView, meta: { title: 'BI 仪表盘', kind: 'biDashboard', id: '' } },
           { path: 'alerts', name: 'bi-alerts', component: BiAlertView, meta: { title: 'BI 告警调度', kind: 'biDashboard', id: '' } },
+          { path: 'governance', name: 'bi-governance', component: BiGovernanceView, meta: { title: 'BI 权限治理', kind: 'biDashboard', id: '' } },
         ],
       },
       { path: 'operation-log', name: 'operation-log', component: OperationLogView, meta: { title: '操作日志', kind: 'operationLog', id: '', perm: 'admin:roles' } },

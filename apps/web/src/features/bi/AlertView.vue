@@ -22,7 +22,7 @@
           <div class="av-panel">
             <div class="av-panel-head">
               <span>规则列表</span>
-              <el-button size="small" @click="newRule">新建</el-button>
+              <el-button v-if="canEdit" size="small" @click="newRule">新建</el-button>
             </div>
             <el-table :data="rules" border size="small" height="520" @row-click="loadRule">
               <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
@@ -43,9 +43,9 @@
           <div class="av-panel">
             <div class="av-panel-head">
               <span>{{ ruleDraft.id ? '编辑规则' : '新建规则' }}</span>
-              <el-button size="small" type="primary" :loading="saving" @click="saveRule">保存</el-button>
-              <el-button size="small" :disabled="!ruleDraft.id" @click="testRule">立即检查</el-button>
-              <el-button size="small" type="danger" :disabled="!ruleDraft.id" @click="removeRule">删除</el-button>
+              <el-button v-if="canEdit" size="small" type="primary" :loading="saving" @click="saveRule">保存</el-button>
+              <el-button v-if="canEdit" size="small" :disabled="!ruleDraft.id" @click="testRule">立即检查</el-button>
+              <el-button v-if="canEdit" size="small" type="danger" :disabled="!ruleDraft.id" @click="removeRule">删除</el-button>
             </div>
             <el-form :model="ruleDraft" label-width="110px" size="small">
               <el-form-item label="名称"><el-input v-model="ruleDraft.name" /></el-form-item>
@@ -117,7 +117,7 @@
           <div class="av-panel">
             <div class="av-panel-head">
               <span>报表列表</span>
-              <el-button size="small" @click="newReport">新建</el-button>
+              <el-button v-if="canEdit" size="small" @click="newReport">新建</el-button>
             </div>
             <el-table :data="reports" border size="small" height="520" @row-click="loadReport">
               <el-table-column prop="name" label="名称" min-width="140" show-overflow-tooltip />
@@ -134,9 +134,9 @@
           <div class="av-panel">
             <div class="av-panel-head">
               <span>{{ reportDraft.id ? '编辑报表' : '新建报表' }}</span>
-              <el-button size="small" type="primary" :loading="saving" @click="saveReport">保存</el-button>
-              <el-button size="small" :disabled="!reportDraft.id" @click="sendReport">立即发送</el-button>
-              <el-button size="small" type="danger" :disabled="!reportDraft.id" @click="removeReport">删除</el-button>
+              <el-button v-if="canEdit" size="small" type="primary" :loading="saving" @click="saveReport">保存</el-button>
+              <el-button v-if="canEdit" size="small" :disabled="!reportDraft.id" @click="sendReport">立即发送</el-button>
+              <el-button v-if="canEdit" size="small" type="danger" :disabled="!reportDraft.id" @click="removeReport">删除</el-button>
             </div>
             <el-form :model="reportDraft" label-width="110px" size="small">
               <el-form-item label="名称"><el-input v-model="reportDraft.name" /></el-form-item>
@@ -183,7 +183,7 @@
               <el-table-column prop="channel" label="渠道" width="120" />
               <el-table-column label="操作" width="100">
                 <template #default="{ row }">
-                  <el-button link type="danger" @click="removeSub(row)">删除</el-button>
+                  <el-button v-if="canEdit" link type="danger" @click="removeSub(row)">删除</el-button>
                 </template>
               </el-table-column>
             </el-table>
@@ -207,7 +207,7 @@
                   <el-option label="Webhook" value="webhook" />
                 </el-select>
               </el-form-item>
-              <el-form-item><el-button type="primary" @click="saveSub">添加订阅</el-button></el-form-item>
+              <el-form-item v-if="canEdit"><el-button type="primary" @click="saveSub">添加订阅</el-button></el-form-item>
             </el-form>
           </div>
         </div>
@@ -220,6 +220,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
+import { useBiPerm } from './use-bi-perm.js';
 
 const AGGS = ['last', 'max', 'min', 'avg', 'sum'];
 const OPS = [
@@ -228,6 +229,7 @@ const OPS = [
   { label: '=', value: 'eq' }, { label: '!=', value: 'ne' },
 ];
 
+const { canEdit } = useBiPerm();
 const tab = ref('rules');
 const saving = ref(false);
 const rules = ref([]);

@@ -1,8 +1,8 @@
 <template>
   <div class="bi-panel">
     <div class="bi-toolbar">
-      <el-button type="primary" @click="openCreate">新建数据集</el-button>
-      <el-button @click="openYamlImport">YAML 导入</el-button>
+      <el-button v-if="canEdit" type="primary" @click="openCreate">新建数据集</el-button>
+      <el-button v-if="canEdit" @click="openYamlImport">YAML 导入</el-button>
       <el-button :loading="loading" @click="load">刷新</el-button>
       <span class="bi-hint">语义层字段标签优先取全项目公共字段字典；可扫描物理表后直接生成字段定义。</span>
     </div>
@@ -19,9 +19,9 @@
       <el-table-column prop="owner" label="创建人" width="120" />
       <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
-          <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button v-if="canEdit" link type="primary" @click="openEdit(row)">编辑</el-button>
           <el-button link type="primary" @click="exportYaml(row)">导出 YAML</el-button>
-          <el-button link type="danger" @click="remove(row)">删除</el-button>
+          <el-button v-if="canEdit" link type="danger" @click="remove(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -41,7 +41,7 @@
           <datalist id="bi-source-tables">
             <option v-for="t in sourceOptions" :key="t" :value="t" />
           </datalist>
-          <el-button class="bi-inline-btn" :loading="scanning" :disabled="!form.datasourceId || !form.sourceRef" @click="scanFields">
+          <el-button v-if="canEdit" class="bi-inline-btn" :loading="scanning" :disabled="!form.datasourceId || !form.sourceRef" @click="scanFields">
             从表扫描字段
           </el-button>
         </el-form-item>
@@ -82,11 +82,11 @@
         </el-table-column>
         <el-table-column label="操作" width="70" align="center">
           <template #default="{ $index }">
-            <el-button link type="danger" size="small" @click="form.fields.splice($index, 1)">删</el-button>
+            <el-button v-if="canEdit" link type="danger" size="small" @click="form.fields.splice($index, 1)">删</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <el-button class="bi-add" size="small" @click="addField">+ 添加字段</el-button>
+      <el-button v-if="canEdit" class="bi-add" size="small" @click="addField">+ 添加字段</el-button>
 
       <div class="bi-subtitle">关联关系（{{ form.relations.length }}）</div>
       <el-table :data="form.relations" border size="small">
@@ -108,15 +108,15 @@
         </el-table-column>
         <el-table-column label="操作" width="70" align="center">
           <template #default="{ $index }">
-            <el-button link type="danger" size="small" @click="form.relations.splice($index, 1)">删</el-button>
+            <el-button v-if="canEdit" link type="danger" size="small" @click="form.relations.splice($index, 1)">删</el-button>
           </template>
         </el-table-column>
       </el-table>
-      <el-button class="bi-add" size="small" @click="addRelation">+ 添加关系</el-button>
+      <el-button v-if="canEdit" class="bi-add" size="small" @click="addRelation">+ 添加关系</el-button>
 
       <template #footer>
         <el-button @click="formVisible = false">取消</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button v-if="canEdit" type="primary" :loading="saving" @click="save">保存</el-button>
       </template>
     </el-dialog>
 
@@ -131,7 +131,7 @@
       <template #footer>
         <el-button @click="yamlVisible = false">关闭</el-button>
         <el-button v-if="yamlMode === 'export'" @click="copyYaml">复制</el-button>
-        <el-button v-else type="primary" :loading="saving" @click="doImport">导入并保存</el-button>
+        <el-button v-else-if="canEdit" type="primary" :loading="saving" @click="doImport">导入并保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -141,6 +141,9 @@
 import { onMounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
+import { useBiPerm } from './use-bi-perm.js';
+
+const { canEdit } = useBiPerm();
 
 const AGGS = ['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median'];
 const REL_TYPES = ['1:1', '1:N', 'N:N'];

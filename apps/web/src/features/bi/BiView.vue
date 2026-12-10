@@ -3,10 +3,10 @@
     <div class="bi-view">
       <div class="bi-bar">
         <div>
-          <p class="bi-eyebrow">AEOLUS BI · PHASE 5</p>
+          <p class="bi-eyebrow">AEOLUS BI · PHASE 6</p>
           <h1 class="bi-title">BI 工作台</h1>
         </div>
-        <span class="bi-note">数据源 / 语义层 / 查询引擎 / 图表体系 / 仪表盘 / 告警调度</span>
+        <span class="bi-note">数据源 / 语义层 / 查询引擎 / 图表体系 / 仪表盘 / 告警调度 / 权限治理</span>
       </div>
 
       <el-tabs v-model="activePath" class="bi-tabs">
@@ -16,6 +16,7 @@
         <el-tab-pane label="图表" name="/bi/charts" />
         <el-tab-pane label="仪表盘" name="/bi/dashboards" />
         <el-tab-pane label="告警" name="/bi/alerts" />
+        <el-tab-pane label="治理" name="/bi/governance" />
       </el-tabs>
       <div class="bi-content"><router-view /></div>
     </div>
@@ -28,7 +29,7 @@ import { useRoute, useRouter } from 'vue-router';
 
 const route = useRoute();
 const router = useRouter();
-const TABS = ['/bi/datasources', '/bi/datasets', '/bi/query', '/bi/charts', '/bi/dashboards', '/bi/alerts'];
+const TABS = ['/bi/datasources', '/bi/datasets', '/bi/query', '/bi/charts', '/bi/dashboards', '/bi/alerts', '/bi/governance'];
 
 const activePath = computed({
   get() {

@@ -9,7 +9,7 @@ import { BiQueryService } from '../query/bi-query.service';
 const AGGS = new Set(['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median']);
 const FORMATS = new Set(['number', 'int', 'percent', 'currency', 'thousands', 'date']);
 const TYPES = new Set<string>(BI_CHART_TYPE_META.map((m) => m.type));
-const CHART_COLUMNS = `c.id, c.name, c.query_id, q.name AS query_name, c.config,
+const CHART_COLUMNS = `c.id, c.name, c.query_id, q.name AS query_name, c.config, c.version,
   c.share_token, c.owner, c.created_at::text, c.updated_at::text`;
 
 interface ChartRow {
@@ -18,6 +18,7 @@ interface ChartRow {
   query_id: string;
   query_name: string | null;
   config: string | Record<string, unknown>;
+  version: number;
   share_token: string | null;
   owner: string;
   created_at: string;
@@ -80,8 +81,12 @@ export class BiChartService {
       throw new BizError('图表 ID 已存在：' + id);
     }
     await this.pg.query(
-      `INSERT INTO bi_chart (id, name, query_id, config, owner) VALUES ($1,$2,$3,$4::jsonb,$5)`,
+      `INSERT INTO bi_chart (id, name, query_id, config, owner, version) VALUES ($1,$2,$3,$4::jsonb,$5,1)`,
       [id, name, queryId, JSON.stringify(config), actor],
+    );
+    await this.pg.query(
+      `INSERT INTO bi_chart_version (chart_id, version, config, created_by) VALUES ($1,1,$2::jsonb,$3)`,
+      [id, JSON.stringify(config), actor],
     );
     await this.audit.record({
       username: actor,
@@ -101,9 +106,16 @@ export class BiChartService {
     if (!queryId) throw new BizError('请选择图表绑定的查询');
     await this.queries.getSaved(queryId);
     const config = this.normalizeConfig(input?.config === undefined ? current.config : input.config);
+    const version = Number(current.version || 1) + 1;
     await this.pg.query(
-      `UPDATE bi_chart SET name=$2, query_id=$3, config=$4::jsonb, updated_at=now() WHERE id=$1`,
-      [id, name, queryId, JSON.stringify(config)],
+      `UPDATE bi_chart SET name=$2, query_id=$3, config=$4::jsonb, version=$5, updated_at=now() WHERE id=$1`,
+      [id, name, queryId, JSON.stringify(config), version],
+    );
+    await this.pg.query(
+      `INSERT INTO bi_chart_version (chart_id, version, config, created_by) VALUES ($1,$2,$3::jsonb,$4)
+       ON CONFLICT (chart_id, version) DO UPDATE SET config=excluded.config, created_by=excluded.created_by,
+         created_at=now()`,
+      [id, version, JSON.stringify(config), actor],
     );
     await this.audit.record({
       username: actor,
@@ -136,6 +148,19 @@ export class BiChartService {
     return { token };
   }
 
+  async listVersions(id: string): Promise<Record<string, unknown>[]> {
+    await this.get(id);
+    const rows = await this.pg.query<any>(
+      `SELECT id, version, config, created_by, created_at::text FROM bi_chart_version
+        WHERE chart_id=$1 ORDER BY version DESC`,
+      [id],
+    );
+    return rows.map((r) => ({
+      id: r.id, version: r.version, config: this.configOf(r.config),
+      createdBy: r.created_by, createdAt: r.created_at,
+    }));
+  }
+
   private configOf(raw: string | Record<string, unknown>): BiChartConfig {
     if (raw && typeof raw === 'object') return raw as unknown as BiChartConfig;
     try {
@@ -152,6 +177,7 @@ export class BiChartService {
       queryId: row.query_id,
       queryName: row.query_name,
       config: this.configOf(row.config),
+      version: Number(row.version || 1),
       shareToken: row.share_token,
       owner: row.owner,
       createdAt: row.created_at,

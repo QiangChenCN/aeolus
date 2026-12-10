@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, Res } from '@nestjs/common';
+import { Controller, Get, Post, Put, Delete, Body, Param, Query, Req, Res, UseInterceptors } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util';
@@ -6,6 +6,9 @@ import { extractToken } from '../../common/token.util';
 import { AuthService } from '../auth/auth.service';
 import { DataPermService } from '../auth/data-perm.service';
 import { BiAuditService } from './governance/bi-audit.service';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
+import { BiPermissionService } from './perm/bi-permission.service';
+import { BiGovernanceService } from './governance/bi-governance.service';
 import { BiDatasourceService } from './datasource/bi-datasource.service';
 import { BiDatasetService } from './dataset/bi-dataset.service';
 import { BiQueryService, type BiQueryContext } from './query/bi-query.service';
@@ -23,6 +26,7 @@ import { BiRlsService } from './bi-rls';
  * 所有路由显式声明 @RequirePerm，AccessGuard 启动自检会强制检查，缺一个都拒绝启动。
  */
 @Controller('api/bi')
+@UseInterceptors(BiAuditReadInterceptor)
 export class BiController {
   constructor(
     private readonly auth: AuthService,
@@ -39,6 +43,8 @@ export class BiController {
     private readonly reports: BiReportService,
     private readonly jobs: BiJobQueueService,
     private readonly rls: BiRlsService,
+    private readonly perms: BiPermissionService,
+    private readonly governance: BiGovernanceService,
   ) {}
 
   private queryContext(req: Request): BiQueryContext {
@@ -59,7 +65,7 @@ export class BiController {
   @RequirePerm('bi:view')
   @Get()
   status(): { ok: boolean; phase: number; service: string } {
-    return { ok: true, phase: 5, service: 'bi' };
+    return { ok: true, phase: 6, service: 'bi' };
   }
 
   // ---- 数据源 A1–A8 -------------------------------------------------------
@@ -542,6 +548,132 @@ export class BiController {
   @Get('worker/status')
   workerStatus() {
     return this.jobs.status();
+  }
+
+  // ---- 权限、SSO 与治理 G5–G11 / H1–H8 ------------------------------------
+
+  @RequirePerm('bi:view')
+  @Get('charts/:id/versions')
+  chartVersions(@Param('id') id: string) {
+    return this.charts.listVersions(id);
+  }
+
+  @RequirePerm('bi:admin')
+  @Get('permissions')
+  listPermissions(@Query('objectType') objectType: string | undefined, @Query('objectId') objectId: string | undefined) {
+    return this.perms.list(objectType, objectId);
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('permissions')
+  grantPermission(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.perms.grant(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Delete('permissions/:id')
+  revokePermission(@Param('id') id: string, @Req() req: Request) {
+    return this.perms.revoke(id, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Get('governance/audit')
+  governanceAudit(@Query() query: Record<string, string | undefined>) {
+    return this.governance.listAudit(query);
+  }
+
+  @RequirePerm('bi:admin')
+  @Get('governance/usage')
+  usageAnalytics() {
+    return this.governance.usageAnalytics();
+  }
+
+  @RequirePerm('bi:admin')
+  @Get('governance/lineage')
+  listLineage() {
+    return this.governance.listLineage();
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('governance/lineage')
+  addLineage(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.governance.addLineage(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Delete('governance/lineage/:id')
+  removeLineage(@Param('id') id: string, @Req() req: Request) {
+    return this.governance.removeLineage(Number(id), requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('governance/catalog')
+  catalog() {
+    return this.governance.catalog();
+  }
+
+  @RequirePerm('bi:admin')
+  @Get('governance/verifications')
+  listVerifications() {
+    return this.governance.listVerifications();
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('governance/verifications')
+  setVerification(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.governance.setVerification(
+      String(body?.objectType || ''),
+      String(body?.objectId || ''),
+      body?.status,
+      body?.note ?? null,
+      requestActor(this.auth, req),
+    );
+  }
+
+  @RequirePerm('bi:admin')
+  @Get('governance/reviews')
+  listReviews(@Query('objectType') objectType: string | undefined, @Query('objectId') objectId: string | undefined) {
+    return this.governance.listReviews(objectType, objectId);
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('governance/reviews')
+  createReview(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.governance.createReview(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:admin')
+  @Post('governance/reviews/:id/decide')
+  decideReview(
+    @Param('id') id: string,
+    @Body() body: Record<string, any>,
+    @Req() req: Request,
+  ) {
+    return this.governance.decideReview(id, body?.status, body?.note ?? null, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('governance/comments')
+  listComments(@Query('objectType') objectType: string, @Query('objectId') objectId: string) {
+    return this.governance.listComments(String(objectType || ''), String(objectId || ''));
+  }
+
+  @RequirePerm('bi:edit')
+  @Post('governance/comments')
+  addComment(@Body() body: Record<string, any>, @Req() req: Request) {
+    return this.governance.addComment(body, requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:edit')
+  @Delete('governance/comments/:id')
+  removeComment(@Param('id') id: string, @Req() req: Request) {
+    return this.governance.removeComment(Number(id), requestActor(this.auth, req));
+  }
+
+  @RequirePerm('bi:view')
+  @Get('governance/security')
+  securityStatus() {
+    return this.governance.securityStatus();
   }
 
   // ---- 治理审计 ------------------------------------------------------------

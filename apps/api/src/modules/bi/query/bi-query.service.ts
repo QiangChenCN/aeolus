@@ -10,6 +10,7 @@ import { PgService } from '../../pg/pg.service';
 import { BiAuditService } from '../governance/bi-audit.service';
 import { BiDatasetService } from '../dataset/bi-dataset.service';
 import { BiRlsService } from '../bi-rls';
+import { BiPermissionService } from '../perm/bi-permission.service';
 import { compileQuery } from '../bi-query-compiler';
 
 export interface BiQueryContext {
@@ -39,17 +40,29 @@ export class BiQueryService {
     private readonly audit: BiAuditService,
     private readonly datasets: BiDatasetService,
     private readonly rls: BiRlsService,
+    private readonly perm: BiPermissionService,
   ) {}
 
   async run(ast: BiQuery, ctx: BiQueryContext, queryId?: string): Promise<BiQueryResult> {
     const started = Date.now();
     const dataset = await this.datasets.get(String(ast?.datasetId || ''));
+    const isAdmin = ctx.canSeeSensitive === true || ctx.role === 'admin';
+    const allowed = await this.perm.has(ctx.user, ctx.role, 'dataset', dataset.id, 'view', isAdmin);
+    if (!allowed) {
+      await this.audit.record({
+        username: ctx.actor, action: 'query.run.denied', objectType: 'dataset', objectId: dataset.id,
+        detail: { reason: 'object_permission', role: ctx.role },
+      });
+      throw new BizError('无权访问该数据集');
+    }
+    const canSeeSensitive = isAdmin
+      || await this.perm.canSeeSensitive(ctx.user, ctx.role, 'dataset', dataset.id, isAdmin);
     const rules = await this.rls.rulesFor(dataset.id);
     const compiled = compileQuery(ast, dataset, rules, {
       scope: ctx.scope,
       user: ctx.user,
       role: ctx.role,
-      canSeeSensitive: ctx.canSeeSensitive,
+      canSeeSensitive,
     });
 
     try {

@@ -6,15 +6,15 @@
         <h1 class="dv-title">仪表盘工作台</h1>
       </div>
       <div class="dv-actions">
-        <el-button @click="newDashboard">新建</el-button>
-        <el-button @click="applyTemplate('overview')">从模板新建</el-button>
-        <el-button type="primary" :loading="saving" @click="save">保存</el-button>
-        <el-button :disabled="!draft.id" @click="publish">{{ draft.published ? '取消发布' : '发布' }}</el-button>
-        <el-button :disabled="!draft.id" @click="saveVersion">保存版本</el-button>
+        <el-button v-if="canEdit" @click="newDashboard">新建</el-button>
+        <el-button v-if="canEdit" @click="applyTemplate('overview')">从模板新建</el-button>
+        <el-button v-if="canEdit" type="primary" :loading="saving" @click="save">保存</el-button>
+        <el-button v-if="canEdit" :disabled="!draft.id" @click="publish">{{ draft.published ? '取消发布' : '发布' }}</el-button>
+        <el-button v-if="canEdit" :disabled="!draft.id" @click="saveVersion">保存版本</el-button>
         <el-button :disabled="!draft.id" @click="openVersions">版本历史</el-button>
-        <el-button @click="openJson">导入 / 导出 JSON</el-button>
-        <el-button :disabled="!draft.id" @click="removeDashboard">删除</el-button>
-        <el-button @click="editable = !editable">{{ editable ? '预览模式' : '编辑模式' }}</el-button>
+        <el-button :disabled="!draft.id" @click="openJson">导入 / 导出 JSON</el-button>
+        <el-button v-if="canEdit" :disabled="!draft.id" @click="removeDashboard">删除</el-button>
+        <el-button v-if="canEdit" @click="editable = !editable">{{ editable ? '预览模式' : '编辑模式' }}</el-button>
       </div>
     </div>
 
@@ -32,11 +32,11 @@
 
         <div class="dv-side-title">添加组件</div>
         <div class="dv-add">
-          <el-button size="small" @click="addItem('chart')">图表</el-button>
-          <el-button size="small" @click="addItem('table')">表格</el-button>
-          <el-button size="small" @click="addItem('text')">文本</el-button>
-          <el-button size="small" @click="addItem('filter')">筛选器</el-button>
-          <el-button size="small" @click="addItem('action')">动作</el-button>
+          <el-button v-if="canEdit" size="small" @click="addItem('chart')">图表</el-button>
+          <el-button v-if="canEdit" size="small" @click="addItem('table')">表格</el-button>
+          <el-button v-if="canEdit" size="small" @click="addItem('text')">文本</el-button>
+          <el-button v-if="canEdit" size="small" @click="addItem('filter')">筛选器</el-button>
+          <el-button v-if="canEdit" size="small" @click="addItem('action')">动作</el-button>
         </div>
 
         <div class="dv-side-title">可用图表</div>
@@ -89,7 +89,7 @@
 
         <DashboardGrid
           :items="draft.items"
-          :editable="editable"
+          :editable="editable && canEdit"
           :selected-id="selectedItem?.id || ''"
           @update:items="onItemsUpdate"
           @select="selectedItem = $event"
@@ -171,7 +171,7 @@
         <el-form-item label="宽度"><el-input-number v-model="selectedItem.layout.w" :min="1" :max="12" /></el-form-item>
         <el-form-item label="高度"><el-input-number v-model="selectedItem.layout.h" :min="1" :max="40" /></el-form-item>
         <el-form-item>
-          <el-button type="danger" @click="removeItem(selectedItem); itemDrawer = false">删除组件</el-button>
+          <el-button v-if="canEdit" type="danger" @click="removeItem(selectedItem); itemDrawer = false">删除组件</el-button>
         </el-form-item>
       </el-form>
     </el-drawer>
@@ -183,7 +183,7 @@
         <el-table-column prop="createdAt" label="时间" min-width="180" />
         <el-table-column label="操作" width="120">
           <template #default="{ row }">
-            <el-button link type="primary" @click="restoreVersion(row)">恢复</el-button>
+            <el-button v-if="canEdit" link type="primary" @click="restoreVersion(row)">恢复</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -197,7 +197,7 @@
       <el-input v-model="jsonText" type="textarea" :rows="16" class="dv-json" />
       <template #footer>
         <el-button @click="exportJson">导出为 JSON</el-button>
-        <el-button type="primary" @click="applyJson">应用导入</el-button>
+        <el-button v-if="canEdit" type="primary" @click="applyJson">应用导入</el-button>
       </template>
     </el-dialog>
   </div>
@@ -208,6 +208,7 @@ import { onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { biApi } from './api.js';
+import { useBiPerm } from './use-bi-perm.js';
 import DashboardGrid from './DashboardGrid.vue';
 import DashboardFilter from './DashboardFilter.vue';
 import ChartRenderer from './ChartRenderer.vue';
@@ -220,6 +221,7 @@ const ITEM_TYPES = [
 
 const route = useRoute();
 const router = useRouter();
+const { canEdit } = useBiPerm();
 const dashboards = ref([]);
 const charts = ref([]);
 const queries = ref([]);
