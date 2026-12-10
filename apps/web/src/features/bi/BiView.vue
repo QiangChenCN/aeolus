@@ -1,0 +1,78 @@
+<template>
+  <el-config-provider size="small">
+    <div class="bi-view">
+      <div class="bi-bar">
+        <div>
+          <p class="bi-eyebrow">AEOLUS BI · PHASE 1</p>
+          <h1 class="bi-title">BI 工作台</h1>
+        </div>
+        <span class="bi-note">数据源与语义层 · 查询/图表/仪表盘将在后续阶段开放</span>
+      </div>
+
+      <el-tabs v-model="activePath" class="bi-tabs">
+        <el-tab-pane label="数据源" name="/bi/datasources" />
+        <el-tab-pane label="数据集" name="/bi/datasets" />
+      </el-tabs>
+      <div class="bi-content"><router-view /></div>
+    </div>
+  </el-config-provider>
+</template>
+
+<script setup>
+import { computed } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+
+const route = useRoute();
+const router = useRouter();
+const TABS = ['/bi/datasources', '/bi/datasets'];
+
+const activePath = computed({
+  get() {
+    return TABS.find((p) => route.path.startsWith(p)) || TABS[0];
+  },
+  set(path) {
+    if (path !== route.path) router.push(path);
+  },
+});
+</script>
+
+<style scoped>
+.bi-view {
+  padding: 20px 24px 32px;
+}
+
+.bi-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.bi-eyebrow {
+  margin: 0 0 4px;
+  color: var(--el-color-primary);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.bi-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.bi-note {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.bi-tabs {
+  margin-top: 4px;
+}
+
+.bi-content {
+  padding-top: 12px;
+}
+</style>

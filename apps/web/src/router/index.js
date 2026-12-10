@@ -27,7 +27,9 @@ import DeliveryTimeoutView from '../features/delivery-timeout/DeliveryTimeoutVie
 import DeliveryView from '../features/delivery/DeliveryView.vue';
 import ImContactView from '../features/im-contact/ImContactView.vue';
 import UnsatisfiedView from '../features/unsatisfied/UnsatisfiedView.vue';
-import BiSkeletonView from '../features/bi/BiSkeletonView.vue';
+import BiView from '../features/bi/BiView.vue';
+import BiDatasourceView from '../features/bi/DatasourceView.vue';
+import BiDatasetView from '../features/bi/DatasetView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
@@ -107,7 +109,17 @@ const routes = [
       { path: 'timeout', name: 'timeout', component: DeliveryTimeoutView, meta: { title: '配送超时', kind: 'timeout', id: '' } },
       { path: 'im-contact', name: 'im-contact', component: ImContactView, meta: { title: 'IM 电联', kind: 'imContact', id: '' } },
       { path: 'unsatisfied', name: 'unsatisfied', component: UnsatisfiedView, meta: { title: '违规处罚', kind: 'unsatisfied', id: '' } },
-      { path: 'bi', name: 'bi-skeleton', component: BiSkeletonView, meta: { title: 'BI 看板', kind: 'biDashboard', id: '', perm: 'bi:view' } },
+      {
+        path: 'bi',
+        name: 'bi-workbench',
+        component: BiView,
+        redirect: { name: 'bi-datasources' },
+        meta: { title: 'BI 看板', kind: 'biDashboard', id: '', perm: 'bi:view' },
+        children: [
+          { path: 'datasources', name: 'bi-datasources', component: BiDatasourceView, meta: { title: 'BI 数据源', kind: 'biDashboard', id: '' } },
+          { path: 'datasets', name: 'bi-datasets', component: BiDatasetView, meta: { title: 'BI 数据集', kind: 'biDashboard', id: '' } },
+        ],
+      },
       { path: 'operation-log', name: 'operation-log', component: OperationLogView, meta: { title: '操作日志', kind: 'operationLog', id: '', perm: 'admin:roles' } },
       // 常用工具：照片矫正（纯前端处理，原图不离开设备）
       { path: 'common-tools/photo-rectify', name: 'photo-rectify', component: PhotoRectifyView, meta: { title: '照片矫正', kind: 'photoRectify', id: '' } },
