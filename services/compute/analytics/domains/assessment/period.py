@@ -42,9 +42,11 @@ DEFAULT_EXTRA_WEIGHT = 5  # 三项各 5 分，合计 15，与实时 +15 假设�
 # 历史库读取（Nest 写 / Python 读，PostgreSQL only，不再保留 SQLite）
 # ----------------------------------------------------------------------------
 def _read_history_rows(table: str, team_id: str, date: str):
-    """读某队某日的历史明细（payload 已解析为 dict 列表）。未配置/无记录返回 None。
+    """读某队某日的历史明细（raw_json 已解析为 dict 列表）。未配置/无记录返回 None。
 
-    表名来自固定白名单（delivery），非用户输入，可安全内插。
+    表名来自固定白名单（delivery_history），非用户输入，可安全内插。
+    2026-12-12：考核看板历史运单统一读 `delivery_history`（与运单明细看板共用，
+    由 DeliveryHistoryService 单一写入者维护），原 `delivery` 表已下线。
     """
     con = connect()
     if con is None:
@@ -52,7 +54,7 @@ def _read_history_rows(table: str, team_id: str, date: str):
     try:
         with con.cursor() as cur:
             cur.execute(
-                f"SELECT payload FROM {table} WHERE team_id = %s AND date = %s",
+                f"SELECT raw_json FROM {table} WHERE team_id = %s AND stat_date = %s",
                 (team_id, date),
             )
             rows = [json.loads(r[0]) for r in cur.fetchall()]
@@ -295,7 +297,7 @@ def build_period(team_id: str, start: str, end: str) -> dict:
     for d in _date_iter(start, end):
         if d in missing_set:
             continue  # 未回补日期不参与聚合（见上方水位闸门）
-        delivery_rows = _read_history_rows("delivery", team_id, d)
+        delivery_rows = _read_history_rows("delivery_history", team_id, d)
         if delivery_rows is None:
             delivery_rows = DS.load_delivery_orders(team_id) if d == today else []
         if not delivery_rows:

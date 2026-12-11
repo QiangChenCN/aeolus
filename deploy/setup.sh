@@ -84,7 +84,7 @@ if [ ! -f /opt/aeolus/.env ]; then
 fi
 
 # 7.5) PostgreSQL 17：安装 + 建角色/库 + 把 DATABASE_URL 写进 .env（幂等，可重复跑）
-#      所有持久化数据（RBAC 账号/会话/审计、violation/delivery/visit 历史、任务队列）都在 PG，
+#      所有持久化数据（RBAC 账号/会话/审计、violation/delivery_history/visit 历史、任务队列）都在 PG，
 #      缺了它后端虽能起（部分功能降级）但业务不可用 —— 因此并入本脚本，避免漏装。
 #      从旧服务器迁移的，装好后再用 pg_restore 恢复 pg_dump（见输出提示）。
 if ! command -v psql >/dev/null 2>&1 || ! psql --version | grep -q " 17"; then

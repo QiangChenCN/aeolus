@@ -27,6 +27,6 @@ import { DeliveryController } from './delivery.controller';
     DeliveryRefreshService,
     DeliveryHistoryService,
   ],
-  exports: [DeliveryStoreService],
+  exports: [DeliveryStoreService, DeliveryHistoryService, DeliveryHistoryStoreService],
 })
 export class DeliveryModule {}

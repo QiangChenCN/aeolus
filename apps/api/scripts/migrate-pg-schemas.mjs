@@ -25,7 +25,6 @@ const TABLES = {
     'delivery_realtime',
     'delivery_history',
     'delivery_history_meta',
-    'delivery',
     'visit_history',
     'violation',
     'violation_realtime',

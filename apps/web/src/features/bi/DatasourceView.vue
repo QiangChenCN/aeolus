@@ -139,7 +139,7 @@
             <span>表 / 视图</span>
             <span class="ds-count">{{ schemaTables.length }}</span>
           </div>
-          <el-input v-model="tableFilter" placeholder="过滤表名，如 delivery" clearable class="ds-filter" />
+          <el-input v-model="tableFilter" placeholder="过滤表名 / 中文名" clearable class="ds-filter" />
           <div class="ds-table-list">
             <div
               v-for="t in filteredTables"
@@ -148,8 +148,8 @@
               :class="{ active: t.name === currentTable }"
               @click="pickTable(t.name)"
             >
-              <span class="ds-table-name">{{ t.name }}</span>
-              <span class="ds-table-meta">{{ t.columns.length }} 列 · {{ t.kind === 'view' ? '视图' : '表' }}</span>
+              <span class="ds-table-name">{{ t.label || t.name }}</span>
+              <span v-if="t.label && t.label !== t.name" class="ds-table-meta">{{ t.name }}</span>
             </div>
             <el-empty v-if="!filteredTables.length" description="没有匹配的表" :image-size="60" />
           </div>
@@ -158,8 +158,8 @@
           <template v-if="currentTable">
             <div class="ds-detail-head">
               <div>
-                <div class="ds-detail-title">{{ currentTable }}</div>
-                <div class="ds-detail-meta">{{ currentKindLabel }} · {{ columns.length }} 个字段</div>
+                <div class="ds-detail-title">{{ currentTableLabel }}</div>
+                <div class="ds-detail-meta">{{ currentTable }} · {{ currentKindLabel }} · {{ columns.length }} 个字段</div>
               </div>
               <el-button size="small" :loading="previewing" @click="preview">
                 <el-icon><View /></el-icon><span>预览 10 行</span>
@@ -255,8 +255,12 @@ const filteredRows = computed(() => {
 });
 const activeCount = computed(() => rows.value.filter((r) => r.status === 'active').length);
 const disabledCount = computed(() => rows.value.length - activeCount.value);
-const filteredTables = computed(() =>
-  schemaTables.value.filter((t) => t.name.toLowerCase().includes(String(tableFilter.value || '').toLowerCase())),
+const filteredTables = computed(() => {
+  const kw = String(tableFilter.value || '').toLowerCase();
+  return schemaTables.value.filter((t) => t.name.toLowerCase().includes(kw) || (t.label || '').toLowerCase().includes(kw));
+});
+const currentTableLabel = computed(
+  () => schemaTables.value.find((t) => t.name === currentTable.value)?.label || currentTable.value,
 );
 const sampleColumns = computed(() => (sampleRows.value.length ? Object.keys(sampleRows.value[0]) : []));
 const currentKindLabel = computed(() =>
@@ -576,7 +580,7 @@ onMounted(load);
 
 .ds-schema {
   display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 320px minmax(0, 1fr);
   gap: 14px;
   min-height: 420px;
 }
@@ -628,9 +632,9 @@ onMounted(load);
 
 .ds-table-item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
   padding: 8px 10px;
   cursor: pointer;
   border-bottom: 1px solid var(--el-border-color-lighter);
@@ -647,14 +651,17 @@ onMounted(load);
 }
 
 .ds-table-name {
-  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .ds-table-meta {
-  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--el-text-color-secondary);
   font-size: 11px;
 }

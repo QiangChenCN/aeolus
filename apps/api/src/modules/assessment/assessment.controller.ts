@@ -11,6 +11,8 @@ import { backfillDates, beijingDate } from './assessment-date.util';
 import { AssessmentEventBus } from './assessment-events.service';
 import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service';
 import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
+import { DeliveryHistoryService } from '../delivery/delivery-history.service';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service';
 
 /**
  * 考核看板自有取数端点。
@@ -35,6 +37,8 @@ export class AssessmentController {
     private readonly events: AssessmentEventBus,
     private readonly auto: AssessmentAutoRefreshService,
     private readonly refresher: AssessmentRefreshCoordinatorService,
+    private readonly deliveryHistorySvc: DeliveryHistoryService,
+    private readonly detailStore: AssessmentDetailStoreService,
   ) {}
 
   /** 手动刷新冷却状态查询（页面加载恢复读秒用）。 */
@@ -164,8 +168,10 @@ export class AssessmentController {
   }
 
   /**
-   * 手动回补历史表（运单 delivery / 违规 violation）：与每日 04:00 定时回补同源
-   * （historyOnly=true 只写历史表、不碰实时表，UPSERT 幂等可重复执行）。
+   * 手动回补历史表（运单 delivery_history / 违规 violation）：与每日 04:00 定时回补同源。
+   *   · 运单：调 DeliveryHistoryService.rollup（唯一写入者，整日覆盖写 delivery_history），
+   *     成功后打回补水位（2026-12-12 起考核侧不再自写 delivery 表）；
+   *   · 违规：violationSvc.fetchAndLand(historyOnly=true) 幂等 UPSERT 写 violation。
    * 用于定时任务未执行的场景：本地开发机 / 服务器停机跨 04:00、单日回补失败等。
    * 入参：dates（显式日期列表，YYYY-MM-DD）或 days（回补前 N 天 T-1~T-N，1~31，缺省 7）；
    *       两者都缺省时按 days=7 回补。
@@ -185,10 +191,27 @@ export class AssessmentController {
       violation: { ok: boolean; msg?: string; error?: string };
     }> = [];
     for (const ds of list) {
-      // 逐日串行取数，避免并发触发风神限流（与定时任务一致）。
-      const delivery = await this.deliverySvc
-        .fetchAndLand(ds, { historyOnly: true })
-        .catch((e: unknown) => ({ ok: false, error: (e as Error).message }));
+      // 运单：走运单明细看板的 rollup（唯一写入者），再按实际入库行数打水位。
+      let delivery: { ok: boolean; msg?: string; error?: string };
+      try {
+        const r = await this.deliveryHistorySvc.rollup([ds], {
+          source: 'assessment.backfill-history',
+          operator: 'api',
+        });
+        const day = r.days.find((d) => d.date === ds);
+        if (day?.status === 'ok' && day.saved > 0) {
+          await this.detailStore.markBackfill('delivery', ds, day.saved);
+          delivery = { ok: true, msg: `delivery_history 入库 ${day.saved} 条` };
+        } else {
+          delivery = {
+            ok: false,
+            error: day?.error || 'delivery_history 未写入（取数为空或失败）',
+          };
+        }
+      } catch (e) {
+        delivery = { ok: false, error: (e as Error).message };
+      }
+      // 违规：串行取数，幂等 UPSERT 写历史表。
       const violation = await this.violationSvc
         .fetchAndLand([], ds, { historyOnly: true })
         .catch((e: unknown) => ({ ok: false, error: (e as Error).message }));

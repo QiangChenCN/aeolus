@@ -33,6 +33,8 @@ export interface BiColumnMeta {
 
 export interface BiTableMeta {
   name: string;
+  /** 表备注（COMMENT ON TABLE），无备注时回退表名。 */
+  label: string;
   kind: 'table' | 'view';
   columns: BiColumnMeta[];
 }

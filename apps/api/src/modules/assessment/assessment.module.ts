@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { FetchModule } from '../../infra/fetch/fetch.module';
+import { DeliveryModule } from '../delivery/delivery.module';
 import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
 import { AssessmentViolationHistorySchedulerService } from './assessment-violation-history-scheduler.service';
 import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
@@ -26,7 +27,7 @@ import { AssessmentInternalController } from './assessment-internal.controller';
  * 等同数据层 cache 的角色）—— 解析 / 分组 / 落盘命名空间均为本模块独立实现。
  */
 @Module({
-  imports: [FetchModule],
+  imports: [FetchModule, DeliveryModule],
   controllers: [AssessmentInternalController, AssessmentController],
   providers: [
     AssessmentViolationFetchService,

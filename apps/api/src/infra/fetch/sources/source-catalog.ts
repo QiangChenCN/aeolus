@@ -62,7 +62,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
       'start_ms / end_ms：毫秒时间窗（orders-raw 端点）；不传时按 date 取全天',
       'teams：站点列表（refresh-orders 端点，导出时按这些站点过滤并落盘）',
     ],
-    notes: '取数由 DeliveryExportService 承担：三段式异步导出（触发 → 轮询 → 取签名 URL → 下载 xlsx）并解析成中英双键行，失败或残缺直接报错（无分页兜底）。字段映射（中文表头 ↔ 英文键）收敛在 @aeolus/shared 公共字典，导出与 API 共用。\n服务本身不落盘，只返回行数据。\n下游调用方：\n标准达成阶段 0 → runtime/raw/orders_*（按站点分组落 JSON 文件）\n运单明细看板 → PG delivery_realtime（整日覆盖写）\n配送超时看板 → PG delivery_realtime（整日覆盖写）\n考核看板 → PG delivery_realtime（实时整日覆盖）/ PG delivery（每日历史回补 UPSERT）',
+    notes: '取数由 DeliveryExportService 承担：三段式异步导出（触发 → 轮询 → 取签名 URL → 下载 xlsx）并解析成中英双键行，失败或残缺直接报错（无分页兜底）。字段映射（中文表头 ↔ 英文键）收敛在 @aeolus/shared 公共字典，导出与 API 共用。\n服务本身不落盘，只返回行数据。\n下游调用方：\n标准达成阶段 0 → runtime/raw/orders_*（按站点分组落 JSON 文件）\n运单明细看板 → PG delivery_realtime（整日覆盖写）\n配送超时看板 → PG delivery_realtime（整日覆盖写）\n考核看板 → PG delivery_realtime（实时整日覆盖）/ PG delivery_history（与运单明细看板共用，每日 04:00 滚动回补）',
   },
   {
     id: 'delivery-query',
@@ -226,9 +226,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     trigger: '自动',
     endpoints: ['POST /api/assessment-fetch/delivery', 'POST /api/assessment-fetch/backfill-history'],
     dependsOn: 'aeolus',
-    storage: ['PG delivery_realtime', 'PG delivery', 'PG assessment_backfill_state'],
+    storage: ['PG delivery_realtime', 'PG assessment_backfill_state'],
     linked: ['考核看板'],
-    notes: '手动刷新只写实时表；历史表仅由每日回补任务写入。',
+    notes: '手动刷新只写实时表；历史读 delivery_history（运单明细看板每日滚动回补），考核侧只检查水位。',
   },
   {
     id: 'assessment-violation',

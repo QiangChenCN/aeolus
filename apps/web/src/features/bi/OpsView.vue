@@ -71,7 +71,7 @@
         <div class="ov-cols">
           <div class="ov-panel">
             <div class="ov-panel-head">EXPLAIN（仅 SELECT）</div>
-            <CodeEditor v-model="sqlText" placeholder="SELECT * FROM delivery WHERE ..." />
+            <CodeEditor v-model="sqlText" placeholder="SELECT * FROM delivery_history WHERE ..." />
             <div class="ov-stack"><el-button type="primary" :loading="explaining" @click="runExplain">分析</el-button></div>
             <el-alert type="warning" :closable="false" class="ov-gap">
               只生成建议，不自动创建索引；请结合实际数据量与写入成本人工决策。
@@ -189,7 +189,7 @@ const cache = ref(null);
 const datasets = ref([]);
 const rules = ref([]);
 const ruleResults = ref([]);
-const sqlText = ref('SELECT * FROM delivery LIMIT 10');
+const sqlText = ref('SELECT * FROM delivery_history LIMIT 10');
 const explainResult = ref(null);
 const explaining = ref(false);
 const invalidateDatasetId = ref('');

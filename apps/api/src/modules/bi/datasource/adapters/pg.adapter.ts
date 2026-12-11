@@ -12,6 +12,29 @@ import {
 } from '../bi-datasource-adapter';
 
 /**
+ * BI 数据源可见的业务表白名单。
+ *
+ * 只列可供分析的业务数据表；运维状态表（回补水位、滚动任务 meta）不暴露，
+ * 避免数据源页被与业务无关的台账干扰。新增业务表时按需加入本清单。
+ * scan 仍受 config.schema 约束（缺省 current_schema()=biz），白名单按表名匹配。
+ */
+const ANALYZABLE_TABLES = [
+  'attend_period_feedback',
+  'delivery_history',
+  'delivery_realtime',
+  'im_contact_records',
+  'personnel_changes',
+  'position_dict',
+  'rider_employment_event',
+  'rider_roster',
+  'rider_upstream_snapshot',
+  'staff_roster',
+  'violation',
+  'violation_realtime',
+  'visit_history',
+];
+
+/**
  * PostgreSQL 数据源适配器：复用 PgService 连接池，连接串只从后端 .env 读取。
  * 前端拿到的只有表/字段元数据，永远看不到连接串或密码。
  */
@@ -38,19 +61,21 @@ export class PgAdapter implements BiDatasourceAdapter {
   }
 
   async listSchemas(): Promise<BiTableMeta[]> {
-    const rows = await this.pg.query<{ table_name: string; table_type: string }>(
-      `SELECT table_name, table_type
+    const rows = await this.pg.query<{ table_name: string; table_type: string; table_comment: string | null }>(
+      `SELECT table_name, table_type,
+              obj_description(to_regclass(format('%I.%I', table_schema, table_name))) AS table_comment
          FROM information_schema.tables
         WHERE table_schema = COALESCE($1, current_schema())
-          AND table_name NOT LIKE $2
+          AND table_name = ANY($2::text[])
           AND table_type IN ('BASE TABLE', 'VIEW')
         ORDER BY table_name`,
-      [this.config.schema ?? null, 'bi\\_%'],
+      [this.config.schema ?? null, ANALYZABLE_TABLES],
     );
     const tables: BiTableMeta[] = [];
     for (const r of rows) {
       tables.push({
         name: r.table_name,
+        label: r.table_comment?.trim() || r.table_name,
         kind: r.table_type === 'VIEW' ? 'view' : 'table',
         columns: await this.listFields(r.table_name),
       });
@@ -65,8 +90,10 @@ export class PgAdapter implements BiDatasourceAdapter {
       data_type: string;
       is_nullable: string;
       column_default: string | null;
+      column_comment: string | null;
     }>(
-      `SELECT column_name, data_type, is_nullable, column_default
+      `SELECT column_name, data_type, is_nullable, column_default,
+              col_description(to_regclass(format('%I.%I', table_schema, table_name)), ordinal_position) AS column_comment
          FROM information_schema.columns
         WHERE table_schema = COALESCE($1, current_schema()) AND table_name = $2
         ORDER BY ordinal_position`,
@@ -76,7 +103,7 @@ export class PgAdapter implements BiDatasourceAdapter {
       const suggestion = suggestFieldKind(r.column_name, r.data_type);
       return {
         name: r.column_name,
-        label: fieldLabel(r.column_name),
+        label: r.column_comment?.trim() || fieldLabel(r.column_name),
         dataType: r.data_type,
         nullable: r.is_nullable === 'YES',
         defaultValue: r.column_default,
