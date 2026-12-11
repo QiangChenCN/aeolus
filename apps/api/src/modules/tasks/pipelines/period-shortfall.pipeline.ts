@@ -49,9 +49,27 @@ const TIME_SLOTS: Slot[] = [
   { startMin: 1320, endMin: 1440, code: 151, name: '夜宵2', range: '22:00-24:00' },
 ];
 
+/** 数字归一化：对齐 Python _norm_int，null/''/非数字一律记 0，杜绝 NaN 进入判定与图片。 */
+function toCount(v: unknown): number {
+  if (v == null || v === '') return 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+/** 'HH:MM' → 分钟；非法返回 null。 */
+function hmToMin(s: unknown): number | null {
+  if (typeof s !== 'string') return null;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 47 || min > 59) return null;
+  return h * 60 + min;
+}
+
 /** 与实时在线播报同口径的有效在线时长展示（输入为秒）。 */
 function fmtDuration(sec: unknown): string {
-  const n = Number(sec ?? 0);
+  const n = toCount(sec);
   if (!n) return '0';
   const h = Math.floor(n / 3600);
   const m = Math.floor((n % 3600) / 60);
@@ -65,7 +83,7 @@ function extractPredictNum(days: any[], dateStr: string, timeCode: number): numb
   const p = (day?.timeList || []).find(
     (x: any) => String(x?.timeCode ?? x?.time_code) === String(timeCode),
   );
-  return Number(p?.predictNum ?? p?.predict_num ?? 0);
+  return toCount(p?.predictNum ?? p?.predict_num ?? 0);
 }
 
 /**
@@ -89,8 +107,8 @@ function teamStats(
   let predicted = 0;
   let noCatchUp = 0;
   for (const r of sched) {
-    const finish = Number(r.timeFinishOrder || 0);
-    const validSec = Number(r.timeValidOnlineTime || 0);
+    const finish = toCount(r.timeFinishOrder);
+    const validSec = toCount(r.timeValidOnlineTime);
     if (finish >= req.orders_full && validSec >= secFull) achieved++;
     // 预估只看时长能否补上，与单量无关
     if (validSec + remainSec >= secFull) predicted++;
@@ -133,18 +151,18 @@ function filterShortfall(
   const remainSec = Math.max(0, (req.total_min - req.elapsed_min) * 60);
   for (const r of riders) {
     if (!(r.timeCode || []).includes(queryCode)) continue;
-    const finish = Number(r.timeFinishOrder || 0);
-    const validSec = Number(r.timeValidOnlineTime || 0);
+    const finish = toCount(r.timeFinishOrder);
+    const validSec = toCount(r.timeValidOnlineTime);
     if (finish >= req.req_orders && validSec >= req.req_sec) continue;
     rows.push({
       knightName: r.knightName,
       site: siteName,
       state: STATE_LABEL[r.workStatus] ?? String(r.workStatus),
       achievement: validSec + remainSec >= secFull ? '可达标' : '不可达标',
-      delivering: r.deliveryOrder || 0,
+      delivering: toCount(r.deliveryOrder),
       slotFinish: finish,
       slotValid: fmtDuration(validSec),
-      fullFinish: r.fullDayFinishOrder || 0,
+      fullFinish: toCount(r.fullDayFinishOrder),
       fullValid: fmtDuration(r.fullDayValidOnlineTime),
     });
   }
@@ -160,6 +178,8 @@ interface Requirement {
   elapsed_min: number;
   total_min: number;
   source: string;
+  /** 本接口时段汇总了哪些考核配置段（凌晨会合并 3 段）。 */
+  merged_periods?: string[];
 }
 
 interface Summary {
@@ -169,6 +189,8 @@ interface Summary {
   slot_range: string;
   requirement: Requirement;
   teams: Record<string, any>[];
+  /** 本轮取数失败的站点（未纳入统计），用于图片/消息显式提示。 */
+  failed_teams?: { team_id: string; name: string; reason: string }[];
   total: Record<string, any>;
 }
 
@@ -244,21 +266,34 @@ export class PeriodShortfallPipeline implements TaskHandler {
       throw new Error(`时段配置解析失败（${cfgPath}）：${(e as Error).message}`);
     }
     const periods: any[] = Array.isArray(cfg.periods) ? cfg.periods : [];
-    const rangeParts = slot.range.split('-');
-    const period =
-      periods.find((p) => String(p.name) === slot.name) ||
-      periods.find((p) => `${p.start}-${p.end}` === slot.range) ||
-      periods.find((p) => p.start === rangeParts[0] && p.end === rangeParts[1]);
-    if (!period) {
-      throw new Error(`时段「${slot.name}」在 ${month} 的时段配置中未找到，请到「考核设置 → 时段设置」维护`);
+    // 一个接口时段可能覆盖多个考核配置段（接口 code 100 覆盖 00:00-06:00，
+    // 考核设置拆成凌晨1/2/3）。以考核设置为准：汇总该接口时段内所有配置段的要求，
+    // 拿「整段累计单量」比「整段合计要求」，避免整段单量错配单个 2 小时段要求。
+    const matched = periods.filter((p) => {
+      const s = hmToMin(p.start);
+      let e = hmToMin(p.end);
+      if (s == null || e == null || s === e) return false; // 跳过「全天」等汇总行
+      if (e < s) e += 1440; // 夜宵2 的 00:00 视为次日 24:00
+      return s >= slot.startMin && e <= slot.endMin;
+    });
+    let picked = matched;
+    if (!picked.length) {
+      // 配置格式与时段表无法按范围对齐时，退回名称匹配（兼容旧配置）
+      const byName = periods.find((p) => String(p.name) === slot.name);
+      if (!byName) {
+        throw new Error(`时段「${slot.name}」在 ${month} 的时段配置中未找到，请到「考核设置 → 时段设置」维护`);
+      }
+      picked = [byName];
     }
+    const ordersFull = picked.reduce((sum, p) => sum + toCount(p.orders), 0);
+    const hoursFull =
+      Math.round(picked.reduce((sum, p) => sum + toCount(p.effective_online_req_h), 0) * 100) / 100;
     const totalMin = slot.endMin - slot.startMin;
     const ratio = totalMin > 0 ? Math.max(0, Math.min(1, elapsedMin / totalMin)) : 1;
-    const ordersFull = Number(period.orders || 0);
-    const hoursFull = Number(period.effective_online_req_h || 0);
     const reqOrders = Math.ceil(ordersFull * ratio);
     const reqSec = Math.round(hoursFull * 3600 * ratio);
-    log(`[fetch] 达标要求来源：考核设置 → 时段设置（${month} / ${slot.name}）`);
+    const names = picked.map((p) => String(p.name)).join('+');
+    log(`[fetch] 达标要求来源：考核设置 → 时段设置（${month} / ${slot.name}${picked.length > 1 ? ` ← 合并 ${names}` : ''}）`);
     log(
       `  整段要求：${ordersFull} 单 / ${hoursFull}h；当前时段已过 ${elapsedMin}/${totalMin} 分钟（${(ratio * 100).toFixed(1)}%）`,
     );
@@ -272,6 +307,7 @@ export class PeriodShortfallPipeline implements TaskHandler {
       elapsed_min: elapsedMin,
       total_min: totalMin,
       source: cfgPath,
+      merged_periods: picked.map((p) => String(p.name)),
     };
   }
 
@@ -328,18 +364,40 @@ export class PeriodShortfallPipeline implements TaskHandler {
     return out;
   }
 
+  /**
+   * 严格校验考勤信封：只认 result.code=200 且 result.success 非 false 且 result.data 为数组。
+   * 风神偶发「HTTP 200 / 顶层 code=200，但 result 内是降级错误」——过去被当作正常空数据，
+   * 直接渲染出「全员达标」的空图；这里显式报错，触发上层重登或直接失败。
+   */
   private assertAttendanceData(data: Record<string, any>, name: string): void {
     const code = data?.code;
+    const result = data?.result;
+    const rcode = result?.code;
+    const rmsg = String(result?.msg ?? result?.message ?? '');
+    const emsg = String(data?.error?.message ?? '');
     if (
       code === 401 ||
       String(code) === '401' ||
+      rcode === 401 ||
+      String(rcode) === '401' ||
+      String(rcode).toUpperCase() === 'UNAUTHORIZED' ||
       data?.error?.name === 'UNAUTHORIZED' ||
-      (data?.error?.message || '').includes('未登录')
+      emsg.includes('未登录') ||
+      /未登录|会话失效|登录失败|token失效/i.test(rmsg)
     ) {
-      throw new Error(`风神未登录/会话失效（${name}）`);
+      throw new Error(`风神未登录/会话失效（${name}）：${rmsg || emsg || `code=${code ?? rcode}`}`);
     }
-    if (!data || data.result == null) {
+    if (!data || result == null) {
       throw new Error(`风神返回异常（${name}）：缺少 result`);
+    }
+    if (rcode != null && String(rcode) !== '200' && String(rcode) !== '0') {
+      throw new Error(`风神返回异常（${name}）：result.code=${rcode} ${rmsg}`.trim());
+    }
+    if (result.success === false) {
+      throw new Error(`风神返回异常（${name}）：result.success=false ${rmsg}`.trim());
+    }
+    if (!Array.isArray(result.data)) {
+      throw new Error(`风神返回异常（${name}）：result.data 不是数组（实际 ${typeof result.data}）`);
     }
   }
 
@@ -386,11 +444,23 @@ export class PeriodShortfallPipeline implements TaskHandler {
       }
       this.saveLastTeams(teamItems, (s) => ctx.log(s));
       fs.mkdirSync(this.rawDir, { recursive: true });
+      // 清理本时段旧 raw：否则某站点本轮取数失败时，rebuild 会拿上一轮的同 slot 文件充数
+      for (const f of fs.readdirSync(this.rawDir)) {
+        if (f.startsWith('team_') && f.endsWith(`_${slot.code}.json`)) {
+          try {
+            fs.unlinkSync(path.join(this.rawDir, f));
+          } catch {
+            /* ignore */
+          }
+        }
+      }
       ctx.log(`[fetch] 时段：${slot.name}（${slot.code}，${slot.range}），站点 ${teamItems.length} 个：`);
       for (const [tid, nm] of teamItems) ctx.log(`    - ${nm} (${tid})`);
 
       const stats: Record<string, ShortfallStat> = {};
       const allRows: DetailRow[] = [];
+      const failedTeams: { team_id: string; name: string; reason: string }[] = [];
+      let totalRiders = 0;
       const nowBj = new Date(Date.now() + 8 * 3600 * 1000);
       const p2 = (n: number) => String(n).padStart(2, '0');
       const dateStr = `${nowBj.getUTCFullYear()}-${p2(nowBj.getUTCMonth() + 1)}-${p2(nowBj.getUTCDate())}`;
@@ -425,9 +495,14 @@ export class PeriodShortfallPipeline implements TaskHandler {
       );
       for (const { teamId, name, data, target, err } of results) {
         if (err || !data) {
-          ctx.log(`  ✗ [${name}] 查询失败：${err}`);
+          const reason = err || '无考勤数据';
+          failedTeams.push({ team_id: teamId, name, reason });
+          ctx.log(`  ✗ [${name}] 查询失败：${reason}（本轮不纳入统计）`);
           continue;
         }
+        const riders: Record<string, any>[] = data.result?.data ?? [];
+        totalRiders += riders.length;
+        if (!riders.length) ctx.log(`  ⚠ [${name}] 考勤返回 0 名骑手（本时段无数据）`);
         const st = teamStats(data, slot.code, req, target);
         stats[teamId] = st;
         const rows = filterShortfall(data, slot.code, name, req);
@@ -446,9 +521,17 @@ export class PeriodShortfallPipeline implements TaskHandler {
           'utf-8',
         );
       }
-      ctx.log(`[fetch] 汇总：未达标明细 ${allRows.length} 人`);
+      ctx.log(
+        `[fetch] 汇总：未达标明细 ${allRows.length} 人 | 成功站点 ${Object.keys(stats).length}/${teamItems.length} | 骑手总数 ${totalRiders}`,
+      );
       if (Object.keys(stats).length === 0) {
-        throw new Error('所有站点考勤查询均失败（风神登录态可能已失效，请重登后重试）');
+        const detail = failedTeams.length
+          ? `：${failedTeams.map((t) => `${t.name}(${t.reason})`).join('；')}`
+          : '';
+        throw new Error(`所有站点考勤查询均失败（风神登录态可能已失效，请重登后重试）${detail}`);
+      }
+      if (totalRiders === 0) {
+        throw new Error('所有站点考勤均返回 0 名骑手（接口可能降级），为避免误发「全员达标」空图，本轮中止');
       }
 
       let tTarget = 0;
@@ -485,6 +568,7 @@ export class PeriodShortfallPipeline implements TaskHandler {
         slot_range: slot.range,
         requirement: req,
         teams: teamsSummary,
+        failed_teams: failedTeams,
         total: {
           target: tTarget,
           sched: tSched,
@@ -518,6 +602,8 @@ export class PeriodShortfallPipeline implements TaskHandler {
         '时段未达标提醒',
         '✓ 当前时段所有有排班骑手均已达标',
         'shortfall',
+        true,
+        this.failedTeamsNote(summary),
       );
       ctx.log(`[render] PNG 已生成：${out}`);
 
@@ -611,6 +697,12 @@ export class PeriodShortfallPipeline implements TaskHandler {
           unmappedSites.map((s) => `- ${s}`).join('\n') +
           `\n\n⚠ 以上站点未匹配到负责人，未 @ 到人（请在「系统设置 → 站点负责人设置」维护）`;
       }
+      if (summary.failed_teams?.length) {
+        const detail = summary.failed_teams
+          .map((t) => `${t.name}（${t.reason}）`)
+          .join('、');
+        tail += `\n\n⚠ 以下站点本次取数失败，未纳入统计：${detail}`;
+      }
       if (noAt) ids = [];
       const text = `![时段未达标提醒](${imgUrl})\n\n${tail}`;
       const out = await this.dingtalk.sendMessage({ group: groupId, text, atOpenDingTalkIds: ids });
@@ -662,6 +754,12 @@ export class PeriodShortfallPipeline implements TaskHandler {
     });
 
     await p.run();
+  }
+
+  /** 取数失败站点的简短提示（图片页头用；完整原因写日志与群消息）。 */
+  private failedTeamsNote(summary: Summary): string {
+    const failed = summary.failed_teams || [];
+    return failed.length ? `${failed.length} 个站点取数失败未纳入（详见任务日志）` : '';
   }
 
   private loadSummary(): Summary {
@@ -722,6 +820,7 @@ export class PeriodShortfallPipeline implements TaskHandler {
         '✓ 当前时段所有有排班骑手均已达标',
         'shortfall',
         false,
+        this.failedTeamsNote(summary),
       );
       out.set(oid, { name: t.name, teamItems: myTeamItems, rows: myRows, stats: myStats, path: dmPath });
     }

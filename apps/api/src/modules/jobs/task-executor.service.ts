@@ -126,8 +126,10 @@ export class TaskExecutorService {
         return;
       }
       const timeoutHit = (err as Error).message.includes('秒未完成');
+      const msg = timeoutHit ? `执行超时（${timeout}s）` : (err as Error).message || String(err);
+      // 真实错误必须进入 diagnose 的输入，否则 `fetch failed` 之类会被误判成「未知错误」
+      append(`[错误] ${msg}`);
       const d = diagnose(lines.join('\n'), 1);
-      const msg = timeoutHit ? `执行超时（${timeout}s）` : (err as Error).message;
       await this.finish(runId, 'failed', 1, d.kind, d.advice, lines, append, startedAt,
         msg, timeoutHit);
     } finally {

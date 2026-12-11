@@ -168,6 +168,7 @@ export class ReportRenderService {
     emptyText = '✓ 当前时段所有有排班骑手均已在线配送',
     variant: 'attendance' | 'shortfall' = 'attendance',
     showSiteCards = true,
+    warningText = '',
   ): string {
     const out = outPath || this.out('apps/api/runtime/jobs/attendance/out/attendance_absent.png');
     const rawTime = queryTime || fmtNow();
@@ -231,7 +232,7 @@ export class ReportRenderService {
     fillRect(ctx, 0, 0, W, headerH, C.BRAND);
     drawLeft(ctx, 48, 44, `${queryName}${title}`, 46, C.WHITE, true);
     drawLeft(ctx, 48, 116, `时段：${rangeLabel}`, 28, C.WHITE);
-    drawLeft(ctx, 48, 166, `查询时间：${fetchTime}`, 28, C.WHITE);
+    drawLeft(ctx, 48, 166, `查询时间：${fetchTime}${warningText ? `  ·  ⚠ ${warningText}` : ''}`, 28, C.WHITE);
 
     // 2. 统计卡：实时在线播报 6 项一行 / 时段未达标提醒 9 项两行
     roundRect(ctx, PAD, statsY, CONTENT, statsH, 20, { fill: C.WHITE });
