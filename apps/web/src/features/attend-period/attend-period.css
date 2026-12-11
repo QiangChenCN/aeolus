@@ -14,10 +14,12 @@
 .dv-pre-wrap { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .dv-pre-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-12); }
 .dv-pre-bar .sp { flex: 1; }
-.dv-pre-note { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
-.dv-pre-days { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-16); }
-.dv-pre-day-card { flex: none; }
-.dv-pre-day-title { font-size: var(--el-font-size-medium); font-weight: var(--fw-semibold); color: var(--el-text-color-primary); }
+.dv-pre-days { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-16); }
+.dv-pre-day { flex: none; width: 100%; min-width: 0; }
+.dv-pre-day-title { margin-bottom: var(--sp-8); font-size: var(--el-font-size-medium); font-weight: var(--fw-semibold); color: var(--el-text-color-primary); }
+.dv-pre-table { width: 100%; }
+.dv-pre-table :deep(.el-table__cell) { padding: var(--sp-6) 0; }
+.dv-pre-table :deep(.cell) { padding-left: var(--sp-8); padding-right: var(--sp-8); }
 .dv-rider-wrap { height: 100%; min-height: 0; display: flex; flex-direction: column; }
 .dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
 .dv-refresh-text { display: inline-block; }

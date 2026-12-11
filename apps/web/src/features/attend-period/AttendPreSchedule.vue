@@ -1,7 +1,6 @@
 <template>
   <div class="dv-pre-wrap">
     <div class="dv-pre-bar">
-      <span class="dv-pre-note">数据来自风神「排班统计」导出；满足率 = 排班人数 / 应排人数。</span>
       <div class="range-picker">
         <el-date-picker
           v-model="preDates" type="daterange" value-format="YYYY-MM-DD"
@@ -16,11 +15,11 @@
     </div>
     <el-alert v-if="preError" type="error" :closable="false" show-icon class="dv-hint">{{ preError }}</el-alert>
     <div v-loading="preLoading" class="dv-pre-days">
-      <el-card v-for="day in preDayTables" :key="day.date" class="dv-pre-day-card" shadow="never">
-        <template #header><span class="dv-pre-day-title">{{ day.date }}</span></template>
-        <el-table :data="day.rows" stripe border class="dv-table" :row-class-name="stationRowClass">
-          <el-table-column prop="team_name" label="站点" min-width="220" show-overflow-tooltip />
-          <el-table-column label="全天" min-width="150" align="center">
+      <div v-for="day in preDayTables" :key="day.date" class="dv-pre-day">
+        <div class="dv-pre-day-title">{{ day.date }}</div>
+        <el-table :data="day.rows" stripe border class="dv-table dv-pre-table" :row-class-name="stationRowClass">
+          <el-table-column prop="team_name" label="站点" min-width="140" fixed show-overflow-tooltip />
+          <el-table-column label="全天" min-width="108" align="center">
             <template #default="{ row }">
               <div class="dv-cell">
                 <span class="dv-cell-rate" :class="rateClass(preCell(row, '全天').rate)">
@@ -30,7 +29,7 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column v-for="p in prePeriods" :key="p" :label="p" min-width="150" align="center">
+          <el-table-column v-for="p in prePeriods" :key="p" :label="p" min-width="108" align="center">
             <template #default="{ row }">
               <div class="dv-cell">
                 <span class="dv-cell-rate" :class="rateClass(preCell(row, p).rate)">
@@ -41,7 +40,7 @@
             </template>
           </el-table-column>
         </el-table>
-      </el-card>
+      </div>
       <el-empty v-if="!preDayTables.length && !preLoading" description="暂无预排班数据，点「加载预排班」拉取" />
     </div>
   </div>
