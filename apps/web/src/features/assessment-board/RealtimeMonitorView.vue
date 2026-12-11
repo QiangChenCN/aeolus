@@ -1064,12 +1064,18 @@ async function load(silent = false, fetch = false, manual = false) {
       } else {
         refreshNote.value = '';
       }
-      if (violationRes && violationRes.cooldown) {
-        cooldownRemaining.value = violationRes.remaining_sec || 0;
-        startCooldownTick();
-      } else if (violationRes && violationRes.remaining_sec != null) {
-        cooldownRemaining.value = violationRes.remaining_sec;
-        startCooldownTick();
+      // 剩余冷却由服务端放在统一刷新响应的【顶层】（manual=true 必定下发）；
+      // violation/delivery 子结果只有 {ok,msg,error}，不含 remaining_sec。
+      // 旧实现只读 violationRes.remaining_sec，手动刷新成功时它恒为 undefined，
+      // 于是按钮不进冷却、仍显示「可用」；要等下一次点击被后端冷却拦下才出倒计时。
+      // 以顶层为准，本次刷新成功即可立刻进入读秒。
+      const topRemaining = combined && combined.remaining_sec != null
+        && Number.isFinite(Number(combined.remaining_sec))
+        ? Number(combined.remaining_sec)
+        : null;
+      if (topRemaining != null) {
+        cooldownRemaining.value = topRemaining;
+        if (topRemaining > 0) startCooldownTick();
       }
       didRefresh = (violationRes && violationRes.ok) || (deliveryRes && deliveryRes.ok);
     }
