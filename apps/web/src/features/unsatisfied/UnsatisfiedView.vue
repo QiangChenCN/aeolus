@@ -1,10 +1,9 @@
 <template>
+  <el-config-provider size="small">
   <div class="dv">
     <div class="dv-topbar">
-      <h1 class="dv-title">违规处罚</h1>
-      <!-- 分段式标签页（全局统一样式）：只用头部做切换，
-           内容区仍由 .dv-pane + v-show 承载。 -->
-      <el-tabs v-model="tab" type="card" class="dv-tabs">
+      <!-- 默认样式标签页：只用头部做切换，内容区仍由 .dv-pane + v-show 承载。 -->
+      <el-tabs v-model="tab" class="dv-tabs">
         <el-tab-pane label="实时" name="realtime" />
         <el-tab-pane label="月累计" name="monthly" />
       </el-tabs>
@@ -107,12 +106,13 @@
         </el-select>
         <span v-if="monthDays" class="dv-date" style="margin-left:auto">已入库 {{ monthDays }} 天</span>
       </div>
-      <el-card class="dv-table-wrap" shadow="never">
+      <div class="dv-table-wrap">
         <el-table
           ref="monthlyTableRef"
           :data="monthlyPagedRows"
           v-loading="loadingMonthly"
           border
+          size="small"
           height="100%"
           empty-text="暂无数据，每日 03:00 自动同步至 T-1"
         >
@@ -127,7 +127,7 @@
             show-overflow-tooltip
           />
         </el-table>
-      </el-card>
+      </div>
       <div class="dv-foot">
         <el-pagination
           v-model:current-page="monthlyPage"
@@ -146,9 +146,6 @@
       <div class="dv-controls">
         <span class="dv-ctl-label">取数时间</span>
         <span class="dv-date">{{ fetchedAt || '—' }}</span>
-        <el-button type="primary" :loading="loadingRealtime" v-perm="'data:refresh'" @click="refreshRealtime">
-          刷新
-        </el-button>
         <el-button v-if="!isToday" @click="backToToday">回到今天</el-button>
         <span class="dv-ctl-label">违规分类</span>
         <el-select
@@ -230,13 +227,23 @@
             :value="o.value"
           />
         </el-select>
+        <el-button
+          type="primary"
+          :loading="loadingRealtime"
+          v-perm="'data:refresh'"
+          style="margin-left: auto"
+          @click="refreshRealtime"
+        >
+          刷新
+        </el-button>
       </div>
-      <el-card class="dv-table-wrap" shadow="never">
+      <div class="dv-table-wrap">
         <el-table
           ref="realtimeTableRef"
           :data="realtimePagedRows"
           v-loading="loadingRealtime"
           border
+          size="small"
           height="100%"
           empty-text="暂无数据，点「刷新」获取最新并落盘"
         >
@@ -251,7 +258,7 @@
             show-overflow-tooltip
           />
         </el-table>
-      </el-card>
+      </div>
       <div class="dv-foot">
         <el-pagination
           v-model:current-page="realtimePage"
@@ -265,6 +272,7 @@
       </div>
     </div>
   </div>
+  </el-config-provider>
 </template>
 
 <script setup>
@@ -594,7 +602,7 @@ function buildColumns(rows, extraHidden = []) {
     agencyName: '商名称',
   };
   const ORDER = [
-    'violationTime', 'violationOrderId', 'trackingId', 'knightId', 'knightName', 'teamId', 'teamName',
+    'violationOrderId', 'violationTime', 'trackingId', 'knightId', 'knightName', 'teamId', 'teamName',
     'violationCategory', 'violationType', 'violationStatus', 'bonus',
     'violationReason', 'appealStatus', 'appealExpireTime', 'eventSource',
   ];
@@ -888,7 +896,7 @@ onMounted(() => {
   justify-content: space-between;
   margin-bottom: 8px;
 }
-/* 顶栏：标题 + 标签栏竖排，由容器统一承担节奏；不再画 border-bottom，
+/* 顶栏：只放标签栏，由容器统一承担节奏；不再画 border-bottom，
    避免与 Edge 标签 header 自身的 1px 底边叠成双线 */
 .dv-topbar {
   display: flex;
@@ -897,12 +905,6 @@ onMounted(() => {
   gap: 8px;
   margin-bottom: 12px;
   flex: none;
-}
-.dv-title {
-  margin: 0;
-  font-size: var(--el-font-size-extra-large);
-  font-weight: 600;
-  white-space: nowrap;
 }
 /* 分段式标签页：只取头部（内容区在 tabs 外） */
 .dv-tabs {
@@ -924,30 +926,26 @@ onMounted(() => {
   margin-bottom: 12px;
   flex-wrap: wrap;
 }
-/* 表格外层卡片：纯容器（无 header/footer），body 沿用 EP 默认 20px padding。
-   flex 高度链需逐层传递到 el-card__body，否则 el-table 的 height:100% 解析不出确定高度。 */
+/* 表格外层容器：保持 flex 高度链，供 el-table 的 height:100% 解析 */
 .dv-table-wrap {
   flex: 1 1 auto;
   min-height: 0;
   display: flex;
   overflow: hidden;
 }
-.dv-table-wrap :deep(.el-card__body) {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-}
+/* 表头 9 阶主题色浅底 + 主题色文字：变量必须落在 el-table 根元素上，
+   EP 自身在该元素定义了同名变量，设置在外层容器会被覆盖 */
 .dv-table-wrap :deep(.el-table) {
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
   flex: 1;
   min-height: 0;
-}
-/* 放宽行高，避免行过于紧凑 */
-.dv-table-wrap :deep(.el-table th.el-table__cell),
-.dv-table-wrap :deep(.el-table td.el-table__cell) {
-  padding: 12px 0;
 }
 .dv-table-wrap :deep(.el-table .cell) {
-  line-height: 20px;
+  line-height: 22px;
+}
+.dv-table-wrap :deep(.el-table__header th.el-table__cell) {
+  text-align: center;
 }
 .dv-ctl-label {
   color: #6e6e6e;
