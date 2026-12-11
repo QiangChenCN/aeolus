@@ -5,7 +5,9 @@
 // 未传 DATABASE_URL 时自动读取仓库根 .env 或 apps/api/.env。
 //
 // 幂等：目标 Schema 已存在同名表时，若目标为空且 public 有数据，会按共同列把数据复制过去；
-// 目标已有数据时不覆盖，只告警。迁移完成后 public 同名表需人工核对后再删除。
+// 目标已有数据时不覆盖，只告警。每次执行都会把各表的自增序列同步到 MAX(id)，
+// 因此重复运行本脚本可修复「历史迁移复制了 id 列但没推进序列」导致的主键冲突。
+// 迁移完成后 public 同名表需人工核对后再删除。
 // 新增表后请把表名加入对应清单，再运行本脚本。
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -159,6 +161,43 @@ async function copyFromPublicIfEmpty(schema, name) {
   return true;
 }
 
+/**
+ * 把带自增列（SERIAL / IDENTITY）的序列推进到表内最大值。
+ *
+ * 为什么需要：copyFromPublicIfEmpty / mergeBizInto 显式 INSERT 了 id 列，
+ * 但显式赋值不会推进 SERIAL 序列。新表序列仍停在 1，后续业务 INSERT
+ * 就会撞上已复制进来的主键（典型报错 duplicate key ... violation_realtime_pkey）。
+ *
+ * 幂等：仅当序列落后于 MAX(id) 时才 setval，避免序列回退；空表设为 1 且 is_called=false。
+ */
+async function syncSequences(schema, name) {
+  const colRes = await client.query(
+    `SELECT column_name FROM information_schema.columns
+      WHERE table_schema=$1 AND table_name=$2
+        AND (column_default LIKE 'nextval(%' OR is_identity='YES')`,
+    [schema, name],
+  );
+  for (const { column_name: column } of colRes.rows) {
+    const seqRes = await client.query(
+      'SELECT pg_get_serial_sequence($1,$2) AS seq',
+      [`${schema}.${name}`, column],
+    );
+    const seq = seqRes.rows[0]?.seq;
+    if (!seq) continue;
+    const qcol = `"${String(column).replace(/"/g, '""')}"`;
+    await client.query(
+      `WITH m AS (
+         SELECT COALESCE(MAX(${qcol}),0)::bigint AS n FROM "${schema}"."${name}"
+       )
+       SELECT setval($1::regclass, GREATEST(m.n,1), m.n > 0)
+         FROM m
+        WHERE pg_sequence_last_value($1::regclass) IS NULL
+           OR pg_sequence_last_value($1::regclass) < m.n`,
+      [seq],
+    );
+  }
+}
+
 async function primaryKeyIn(schema, name) {
   const res = await client.query(
     `SELECT kcu.column_name
@@ -231,6 +270,13 @@ try {
         }
       }
       if (targetExists) {
+        // 目标表已存在（含本次刚从 public 复制 / 合并 biz 影子表）：同步自增序列，
+        // 修复「显式 INSERT id 后序列未推进」导致的后续写入主键冲突。幂等，可重复执行。
+        try {
+          await syncSequences(schema, name);
+        } catch (e) {
+          conflicts.push(`${schema}.${name}：自增序列同步失败：${e.message}`);
+        }
         skipped += 1;
         continue;
       }
@@ -239,6 +285,12 @@ try {
         continue;
       }
       await client.query(`ALTER TABLE public."${name}" SET SCHEMA ${schema}`);
+      // SET SCHEMA 会把序列一起搬到目标 schema，id 值连续，但保险起见仍同步一次。
+      try {
+        await syncSequences(schema, name);
+      } catch (e) {
+        conflicts.push(`${schema}.${name}：自增序列同步失败：${e.message}`);
+      }
       moved += 1;
     }
   }
