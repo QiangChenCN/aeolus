@@ -138,7 +138,7 @@
         :empty-text="isHistory ? '该区间暂无历史数据（历史明细自启用日起按日落库累积）' : '暂无实时数据'"
       >
         <el-table-column prop="team_name" label="站点" :min-width="teamNameMinWidth" fixed sortable className="dv-col-team" />
-        <el-table-column v-if="metricView === 'order'" prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
+        <el-table-column prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
           <template #default="{ row }">
             <el-text :class="{ 'dv-zero': num(row.pushed_order_volume) === 0 }">{{ row.pushed_order_volume }}</el-text>
           </template>
