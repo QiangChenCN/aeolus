@@ -84,7 +84,7 @@ export function useDelivery() {
   const teamStats = ref([]);
   const total = ref(0);
   const page = ref(1);
-  const pageSize = ref(50);
+  const pageSize = ref(25);
   const fetchedAt = ref('');
 
   /* 历史滚动（T-1 ~ T-7）：每天 04:00 由后端定时任务回补到历史运单明细表 */

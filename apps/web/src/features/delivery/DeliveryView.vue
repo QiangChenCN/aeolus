@@ -1,4 +1,5 @@
 <template>
+  <el-config-provider size="small">
   <div class="od">
     <div class="od-bar">
       <h1 class="v-title">运单明细</h1>
@@ -67,7 +68,7 @@
         <el-icon><Refresh /></el-icon>
         <span v-if="refreshing">刷新中…</span>
         <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
-        <span v-else>刷新数据</span>
+        <span v-else>刷新</span>
       </el-button>
     </div>
 
@@ -75,7 +76,7 @@
       {{ loadErrMsg }}
     </el-alert>
     <el-alert v-else-if="needRefresh" type="info" :closable="false" show-icon class="od-hint">
-      该区间暂无运单明细入库，点「刷新数据」拉取后即可查看（明细按运单完成时间统计当天全站运单）。
+      该区间暂无运单明细入库，点「刷新」拉取后即可查看（明细按运单完成时间统计当天全站运单）。
     </el-alert>
     <el-alert v-else-if="isHistoryView" type="success" :closable="false" show-icon class="od-hint">
       历史数据（T-1~T-7 滚动留档） · 历史数据最新：{{ historyLatestDate || '—' }} · 共 {{ historyTotal }} 条 · 最近回补：{{ lastRun?.finished_at || '—' }}
@@ -143,6 +144,7 @@
       />
     </div>
   </div>
+  </el-config-provider>
 </template>
 
 <script setup>
@@ -356,7 +358,12 @@ onUnmounted(dispose);
 .od-body { flex: 1; min-height: 0; }
 .od-pg { flex: none; padding-top: var(--sp-12); display: flex; justify-content: flex-end; }
 
-.od-table { border-radius: var(--el-border-radius-base); }
+/* 表头 9 阶主题色浅底 + 主题色文字：变量须落在 el-table 根元素，设在外层容器会被 EP 自身变量覆盖 */
+.od-table {
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
+  border-radius: var(--el-border-radius-base);
+}
 .od-table :deep(.el-table th.el-table__cell),
 .od-table :deep(.el-table td.el-table__cell) { padding: 8px 0; }
 .od-table :deep(.el-table .cell) { line-height: 22px; white-space: nowrap; }
