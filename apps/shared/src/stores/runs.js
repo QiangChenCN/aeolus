@@ -109,8 +109,12 @@ export const useRunsStore = defineStore('runs', {
         const cur = this.runs[runId] || {
           run_id: runId, task_id: null, name: '运行日志', status: 'running', lines: [], cmd: '', startedAt: Date.now(),
         };
-        // 仅当服务端行数不少于本地才覆盖，避免极端情况下较短快照覆盖已收到的 SSE 行。
-        cur.lines = (res.lines && res.lines.length >= cur.lines.length) ? res.lines : cur.lines;
+        // 以服务端磁盘日志为准整体覆盖（append-only，权威全量）。
+        // 后端 SSE 镜像对新任务从 byte0 重放历史，与 openLog 的 syncLog 预填叠加时，
+        // 本地 lines 会出现重复开头；旧的「server 行数 >= 本地才覆盖」保护会让重复
+        // 一直残留（本地更多时反而不覆盖）。磁盘是 SSE 的上游，不会比 SSE 更旧，
+        // 故无条件覆盖即可自愈；偶发竞态丢一行也会在下一轮 700ms 轮询补回。
+        cur.lines = Array.isArray(res.lines) ? res.lines : cur.lines;
         cur.status = res.status || cur.status;
         cur.error_kind = res.error_kind || cur.error_kind;
         cur.error_advice = res.error_advice || cur.error_advice;

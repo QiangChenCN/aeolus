@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { OrdersFetchService, OrderRow } from '../sources/orders-fetch.service';
 import { FetchPaceService } from './fetch-pace.service';
 import { RawCacheService } from '../storage/raw-cache.service';
+import { StandardRawStoreService } from '../storage/standard-raw-store.service';
 import { ScheduleFetchService } from '../sources/schedule-fetch.service';
 import { AttendanceFetchService } from '../sources/attendance-fetch.service';
 
@@ -85,6 +86,7 @@ export class RefreshAllService {
     private readonly orders: OrdersFetchService,
     private readonly pace: FetchPaceService,
     private readonly raw: RawCacheService,
+    private readonly stdStore: StandardRawStoreService,
     private readonly sched: ScheduleFetchService,
     private readonly att: AttendanceFetchService,
   ) {}
@@ -121,11 +123,16 @@ export class RefreshAllService {
     for (const t of teams) {
       const list = grouped.get(String(t)) || [];
       hit += list.length;
-      perTeam.push({
-        team: String(t),
-        rows: list.length,
-        saved: this.raw.saveRaw('orders', String(t), list, date),
-      });
+      const saved = this.raw.saveRaw('orders', String(t), list, date);
+      // 同一份运单写入 PG（复用现有 cron_kv 表），供播报任务从库读回；PG 失败不影响看板原流程。
+      if (saved) {
+        try {
+          await this.stdStore.saveRaw('orders', String(t), date, list);
+        } catch (e) {
+          this.logger.warn(`运单落库失败（不影响看板）站点 ${t}：${(e as Error).message}`);
+        }
+      }
+      perTeam.push({ team: String(t), rows: list.length, saved });
     }
     const unknown = grouped.get('_unknown')?.length || 0;
     if (unknown) this.logger.warn(`${unknown} 行缺少 teamId，归入 _unknown 不落盘`);
@@ -153,6 +160,13 @@ export class RefreshAllService {
       const data = await this.sched.query(team, date, date);
       const rows = flattenSchedule(data || []);
       const saved = this.raw.saveRaw('sched', team, rows, date);
+      if (saved) {
+        try {
+          await this.stdStore.saveRaw('sched', team, date, rows);
+        } catch (e) {
+          this.logger.warn(`排班落库失败（不影响看板）站点 ${team}：${(e as Error).message}`);
+        }
+      }
       this.logger.log(`排班目标 站点 ${team} 展平 ${rows.length} 行`);
       return { ok: saved, rows: rows.length };
     } catch (e) {
@@ -173,12 +187,15 @@ export class RefreshAllService {
       const fetchedAt = new Date(Date.now() + 8 * 3600 * 1000)
         .toISOString()
         .slice(0, 19);
-      const saved = this.raw.saveRaw(
-        'att',
-        team,
-        { tc, rows: riders, fetched_at: fetchedAt },
-        date,
-      );
+      const attPayload = { tc, rows: riders, fetched_at: fetchedAt };
+      const saved = this.raw.saveRaw('att', team, attPayload, date);
+      if (saved) {
+        try {
+          await this.stdStore.saveRaw('att', team, date, attPayload);
+        } catch (e) {
+          this.logger.warn(`考勤落库失败（不影响看板）站点 ${team}：${(e as Error).message}`);
+        }
+      }
       this.logger.log(`实时考勤 站点 ${team} 时段 ${tc} 共 ${riders.length} 人`);
       return { ok: saved, tc, rows: riders.length };
     } catch (e) {

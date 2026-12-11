@@ -714,6 +714,98 @@ export class ReportRenderService {
     drawLeft(ctx, padX, y + 12, '请相关站点负责人尽快登录风神完成申诉，逾期处罚将生效', noteF, C.TEXT_TERTIARY);
     return savePng(canvas, out);
   }
+
+  // ───────────── 7. 通用表格（标准达成播报等自定义报表） ─────────────
+  /**
+   * 通用「标题 + 副标题 + 表头 + 多行 + 页脚」表格渲染。
+   * 供标准达成播报等无专属渲染器的任务复用；着色由 highlight 回调按单元格决定。
+   */
+  renderTable(opts: {
+    /** 字符串为单一标题；数组为分段标题（可给站点名小字号，按底部对齐）。 */
+    title: string | { text: string; size?: number }[];
+    subtitles?: string[];
+    columns: [string, number][];
+    rows: (string | number)[][];
+    footer?: string;
+    outPath: string;
+    highlight?: (
+      rowIndex: number,
+      colIndex: number,
+      value: string,
+    ) => string | { tone?: string; bold?: boolean } | undefined;
+    totalRowIndex?: number;
+    /** 数据行高，默认 46；行多时可调小压缩图片高度。 */
+    rowH?: number;
+  }): string {
+    const { title, subtitles = [], columns, rows, footer, outPath, highlight, totalRowIndex } = opts;
+    const padX = 26;
+    const padY = 18;
+    // 标题区高度：主标题 28px 绘制于 y=16（底约 42），副标题从 y=52 起留约 10px 间距；
+    // 多行副标题每行 +20，底部再留 8px 余量。
+    const titleH = 80 + Math.max(0, subtitles.length - 1) * 20;
+    const headerH = 44;
+    const rowH = opts.rowH ?? 46;
+    const footH = footer ? 42 : 18;
+    const tableW = columns.reduce((s, [, w]) => s + w, 0);
+    const imgW = tableW + padX * 2;
+    const nRows = Math.max(rows.length, 1);
+    const imgH = padY * 2 + titleH + headerH + nRows * rowH + footH;
+    const { canvas, ctx } = newCanvas(imgW, imgH, C.WHITE);
+
+    fillRect(ctx, 0, 0, imgW, titleH, C.BRAND);
+    if (typeof title === 'string') {
+      drawLeft(ctx, padX, 16, title, 28, C.WHITE);
+    } else {
+      // 分段标题：主标题 28px；其余段用各自字号（默认小 2 号=26），按文字下边缘对齐。
+      // drawLeft 是 top 基线，字号不同要让底部齐平，需按 (主字号 - 段字号) 下移段。
+      const BASE = 28;
+      let tx = padX;
+      for (const seg of title) {
+        const sz = seg.size ?? BASE - 2;
+        drawLeft(ctx, tx, 16 + (BASE - sz), seg.text, sz, C.WHITE);
+        tx += textW(ctx, seg.text, sz);
+      }
+    }
+    subtitles.forEach((s, i) => drawLeft(ctx, padX, 52 + i * 20, s, 14, C.WHITE));
+
+    let y = padY * 2 + titleH;
+    fillRect(ctx, padX, y, tableW, headerH, C.BRAND_TINT);
+    let hx = padX;
+    for (const [name, w] of columns) {
+      drawLeft(ctx, hx + 9, y + (headerH - 16) / 2, name, 14, C.TEXT_PRIMARY, true);
+      hx += w;
+    }
+    hLine(ctx, padX, y + headerH, imgW - padX, C.BRAND, 2);
+    y += headerH;
+
+    if (rows.length) {
+      rows.forEach((cells, ri) => {
+        const isTotal = totalRowIndex === ri;
+        fillRect(ctx, padX, y, tableW, rowH, isTotal ? C.BRAND_TINT : ri % 2 === 0 ? C.WHITE : C.SURFACE);
+        hLine(ctx, padX, y + rowH, imgW - padX, C.DIVIDER, 1);
+        let cx = padX;
+        cells.forEach((cell, ci) => {
+          const w = columns[ci]?.[1] ?? 90;
+          const text = String(cell ?? '');
+          const sz = fitFontSize(ctx, text, w - 18, 14);
+          const hl = highlight?.(ri, ci, text);
+          const tone = typeof hl === 'string' ? hl : hl?.tone;
+          const color =
+            tone === 'good' ? C.SUCCESS : tone === 'bad' ? C.DANGER : tone === 'warn' ? C.WARNING : tone === 'muted' ? C.TEXT_TERTIARY : C.TEXT_REGULAR;
+          const bold = isTotal || (typeof hl === 'object' && hl !== null && hl.bold === true);
+          drawLeft(ctx, cx + 9, y + (rowH - sz) / 2, text, sz, color, bold);
+          cx += w;
+        });
+        y += rowH;
+      });
+    } else {
+      drawLeft(ctx, padX + 9, y + 14, '✓ 暂无数据', 16, C.SUCCESS);
+      y += rowH;
+    }
+
+    if (footer) drawLeft(ctx, padX, y + 12, footer, 12, C.TEXT_TERTIARY);
+    return savePng(canvas, outPath);
+  }
 }
 
 /**

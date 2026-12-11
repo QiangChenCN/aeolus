@@ -35,6 +35,11 @@
       "id": "orange",
       "name": "橙色风暴",
       "color": "#D97706"
+    },
+    {
+      "id": "standard",
+      "name": "标准达成",
+      "color": "#165DFF"
     }
   ],
   "tasks": [
@@ -695,6 +700,34 @@
           "desc": "解析目标群 + @ 对应站长 + 发 markdown"
         }
       ]
+    },
+    {
+      "id": "standard_broadcast",
+      "name": "标准达成播报",
+      "group": "standard",
+      "desc": "取数 → 计算 → 生成图片 → 上传 → 发群：拉三源落库并从库读回 → 独立计算站点达成与未达标明细 → 出站点汇总图与各站明细图 → 上传MinIO → 发指定群",
+      "nodes": [
+        { "id": "fetch", "name": "取数", "desc": "调 RefreshAllService 拉当日运单/排班/考勤并落库(cron_kv)，再从 PG 读回三源" },
+        { "id": "compute", "name": "计算", "desc": "从读回的三源独立计算各站点达成情况与未达标准5骑手明细（按状态排序）" },
+        { "id": "render", "name": "生成图片", "desc": "出 standard_broadcast/station.png（站点达成汇总）与每个站点各一张 unachieved_riders_<站点id>.png（该站未达成标准5骑手明细）" },
+        { "id": "upload", "name": "上传", "desc": "站点汇总图与各站点明细图上传 MinIO 拿公网直链" },
+        { "id": "send", "name": "发群", "desc": "组装 markdown 发指定群" }
+      ],
+      "params": [
+        { "flag": "--teams", "label": "选择站点", "type": "multi-team", "default": "", "placeholder": "不选则用该月标准达成设置中配置的全部站点" },
+        { "flag": "--group", "label": "目标群", "type": "group", "default": "", "placeholder": "留空用默认群（站点日常管理通知群）" },
+        { "flag": "--no-at", "label": "不@站长", "type": "switch", "default": false },
+        { "flag": "--begin", "label": "开始节点", "type": "select", "default": "fetch", "options_source": "nodes", "options": [] },
+        { "flag": "--end", "label": "结束节点", "type": "select", "default": "send", "options_source": "nodes", "options": [] }
+      ],
+      "risk": "external",
+      "timeout": 300,
+      "outputs": [
+        "apps/api/runtime/jobs/standard_broadcast/out/station.png",
+        "apps/api/runtime/jobs/standard_broadcast/out/unachieved_riders_*.png"
+      ],
+      "artifact_keep": 3,
+      "confirm": "将向钉钉群发送标准达成播报（站点达成情况 + 未达成骑手明细），这是真实的群消息。确认继续？"
     }
   ],
   "presets": [
@@ -780,6 +813,14 @@
             "--end": "raw"
           }
         }
+      ]
+    },
+    {
+      "id": "p_std_broadcast_prod",
+      "name": "标准达成播报（正式群）",
+      "desc": "读当日三源 → 站点达成 + 未达成骑手明细两张图 → 发默认正式群",
+      "steps": [
+        { "id": "standard_broadcast" }
       ]
     }
   ]

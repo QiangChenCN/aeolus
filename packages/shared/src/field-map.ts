@@ -354,6 +354,18 @@ export const KNIGHT_ENUM_DICT: Record<string, Record<string, string>> = {
   workStatus: { '1': '在职', '2': '离职' },
 };
 
+/**
+ * 实时考勤「在线状态」workStatus 上游代码 → 中文值（与实时看板 AttendRealtimeBoard 同口径）。
+ * 注意：与 KNIGHT_ENUM_DICT.workStatus（骑手档案的在职/离职）不是同一语义，故单列。
+ */
+export const ATTENDANCE_WORK_STATUS_DICT: Record<string, string> = {
+  '1': '上班',
+  '2': '小休',
+  '3': '下班',
+  '4': '申请小休',
+  '5': '申请下班',
+};
+
 /** 骑手明细列定义（API columns 与前端共用，唯一事实源）。 */
 export const KNIGHT_COLUMNS: Array<{ key: string; label: string }> = Object.entries(
   KNIGHT_FIELD_LABELS,

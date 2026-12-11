@@ -32,6 +32,7 @@ import { CookieStatusService } from './runners/cookie-status.service';
 import { ScheduleFetchService } from './sources/schedule-fetch.service';
 import { ScheduleExportFetchService } from './sources/schedule-export.service';
 import { RawCacheService } from './storage/raw-cache.service';
+import { StandardRawStoreService } from './storage/standard-raw-store.service';
 import { CacheGenerationService } from './storage/cache-generation.service';
 import { SourceConfigController } from './source-config/source-config.controller';
 import { SourceConfigStoreService } from './source-config/source-config-store.service';
@@ -101,6 +102,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     SourceConfigService,
     ConfiguredSourceRunnerService,
     SourceConfigRuntimeService,
+    StandardRawStoreService,
   ],
   exports: [
     FetchCoordinatorService,
@@ -137,6 +139,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     SourceConfigService,
     ConfiguredSourceRunnerService,
     SourceConfigRuntimeService,
+    StandardRawStoreService,
   ],
 })
 export class FetchModule {}

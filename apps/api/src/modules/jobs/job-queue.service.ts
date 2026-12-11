@@ -318,7 +318,7 @@ export class JobQueueService implements OnModuleInit {
     }
   }
 
-  /** 从指定字节偏移增量读取日志（供 SSE 镜像器逐行转发实时日志）。 */
+  /** 从指定字节偏移增量读取日志。 */
   async tailLog(
     id: string,
     fromByte: number,

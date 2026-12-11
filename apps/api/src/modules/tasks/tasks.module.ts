@@ -19,6 +19,7 @@ import { AttendancePipeline } from './pipelines/attendance.pipeline';
 import { PeriodShortfallPipeline } from './pipelines/period-shortfall.pipeline';
 import { TaskEquipmentPipeline } from './pipelines/task-equipment.pipeline';
 import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipeline';
+import { StandardBroadcastPipeline } from './pipelines/standard-broadcast.pipeline';
 
 @Module({
   imports: [
@@ -44,6 +45,7 @@ import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipel
     PeriodShortfallPipeline,
     TaskEquipmentPipeline,
     OrangeStormAppealPipeline,
+    StandardBroadcastPipeline,
   ],
   exports: [TaskRunnerService, TaskRegistryService, TaskHandlersService],
 })

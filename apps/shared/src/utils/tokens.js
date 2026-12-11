@@ -9,7 +9,7 @@ export const STATUS_CLS = {
 // 业务分组 → Element Plus 图标名；未命中降级 grid
 export const GROUP_ICONS = {
   attendance: 'UserFilled', task: 'Shop', equip: 'Lightning', delivery: 'Van',
-  unsat: 'Warning', tool: 'Wrench',
+  unsat: 'Warning', tool: 'Wrench', standard: 'DataAnalysis',
 };
 
 export const NAV_ICONS = {

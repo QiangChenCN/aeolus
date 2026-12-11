@@ -9,8 +9,9 @@ const TERMINAL: JobStatus[] = ['success', 'failed', 'stopped', 'cancelled'];
  * 本服务周期性轮询 PG 的 task_job，把「运行态变化」重发为前端期望的 SSE 事件
  * （run_start / run_end / queue / history），使前端零改动地继续工作。
  *
- * 注意：实时日志行不在此重发 —— 前端 LogDialog 本就每 700ms 轮询 /api/log（读盘），
- * 而 worker 增量写盘，故日志实时性已由轮询保证。
+ * 注意：实时日志行不在此重发 —— 前端 LogDialog 每 700ms 轮询 /api/log（读盘），
+ * worker 增量写盘，磁盘日志是权威且唯一的日志来源。此前这里曾转发 SSE log 事件，
+ * 与新任务首次从 byte0 重放叠加前端预填，导致日志开头重复出现两份；已统一移除。
  */
 @Injectable()
 export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
@@ -22,7 +23,6 @@ export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
   private lastRunningId: string | null = null;
   private lastQueueSig = '';
   private lastHistorySig = '';
-  private logByte = new Map<string, number>();
 
   constructor(
     private readonly jobQueue: JobQueueService,
@@ -45,9 +45,6 @@ export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
 
       // 当前运行：新出现的 running 任务 → run_start
       const runningId = current ? String(current['id']) : null;
-      if (this.lastRunningId && this.lastRunningId !== runningId) {
-        this.logByte.delete(this.lastRunningId); // 上一任务已结束，清增量游标
-      }
       if (runningId && runningId !== this.lastRunningId) {
         this.streaming.emit({
           type: 'run_start',
@@ -62,24 +59,8 @@ export class TaskEventMirrorService implements OnModuleInit, OnModuleDestroy {
       }
       this.lastRunningId = runningId;
 
-      // 实时日志：对当前 running 任务增量转发 log 事件（与旧系统 SSE 行为一致；
-      // 前端 LogDialog 另有 700ms 轮询 /api/log 兜底，二者不冲突）。
-      if (runningId) {
-        const { lines, nextByte } = await this.jobQueue.tailLog(
-          runningId,
-          this.logByte.get(runningId) || 0,
-        );
-        this.logByte.set(runningId, nextByte);
-        const logOwner = current?.['user_id'] == null ? undefined : String(current['user_id']);
-        for (const line of lines) {
-          this.streaming.emit({
-            type: 'log',
-            run_id: runningId,
-            line,
-            ts: new Date().toISOString(),
-          }, logOwner);
-        }
-      }
+      // 实时日志行由前端每 700ms 轮询 /api/log（读盘）获取，此处不再转发 SSE log，
+      // 避免与前端预填/轮询叠加导致日志重复；磁盘日志是权威唯一来源。
 
       // 排队集合变化 → queue
       const sig = queue.map((q) => String(q['id'])).join(',');
