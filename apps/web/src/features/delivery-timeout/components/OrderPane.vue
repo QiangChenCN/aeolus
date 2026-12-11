@@ -1,7 +1,6 @@
 <template>
   <!-- ③ 运单明细：跨所选站点聚合所有超时订单（考核看板高比单T8超时下钻时经 tt=gaobi 过滤，无可见筛选控件） -->
   <div class="dv-pane">
-    <el-card class="dv-table-card" shadow="never">
     <el-table
       v-loading="loading"
       :data="pagedOrderRows"
@@ -16,7 +15,7 @@
       <el-table-column prop="order_id" label="运单ID" min-width="170" fixed sortable="custom" show-overflow-tooltip />
       <el-table-column prop="rider_id" label="骑手ID" min-width="120" fixed sortable="custom" show-overflow-tooltip />
       <el-table-column prop="rider_name" label="骑手姓名" min-width="110" fixed sortable="custom" show-overflow-tooltip />
-      <el-table-column prop="team_id" label="站点ID" min-width="130" fixed sortable="custom" show-overflow-tooltip />
+      <el-table-column prop="team_id" label="站点ID" min-width="130" sortable="custom" show-overflow-tooltip />
       <el-table-column prop="team_name" label="站点姓名" min-width="170" sortable="custom" show-overflow-tooltip />
       <el-table-column prop="merchant_id" label="商家ID" min-width="120" sortable="custom" show-overflow-tooltip />
       <el-table-column prop="merchant_name" label="商家名称" min-width="150" sortable="custom" show-overflow-tooltip />
@@ -42,7 +41,6 @@
       <el-table-column prop="deliver_time" label="骑手送达时间" min-width="170" align="center" sortable="custom" />
       <el-table-column prop="expect_time" label="平台期望时间" min-width="170" align="center" sortable="custom" />
     </el-table>
-    </el-card>
     <div class="dv-pg">
       <el-pagination
         v-model:current-page="orderPage"
@@ -108,8 +106,8 @@ const orderRows = computed(() => {
 const orderPage = ref(1);
 const orderPageSize = ref(25);
 const orderSort = ref({ prop: 'deliver_dur_sec', order: 'descending' });
-/* 表格外套 el-card 后，body 默认上下各 20px padding，扣掉 40px 避免撑出内容区 */
-const orderH = computed(() => Math.max(200, props.bodyH - 96));
+/* 扣掉分页条空间，表格撑满内容区（原卡片 body 的 40px padding 已随卡片移除） */
+const orderH = computed(() => Math.max(200, props.bodyH - 56));
 const ORDER_NUMERIC = new Set([
   'over_min', 'compound_overtime_sec', 'arrive_dur_sec', 'wait_dur_sec', 'deliver_dur_sec',
 ]);
@@ -148,14 +146,18 @@ watch(() => sortedOrderRows.value.length, () => { orderPage.value = 1; });
 
 <style scoped>
 .dv-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 表格卡片：纯容器（无 header/footer），body 沿用 EP 默认 20px padding */
-.dv-table-card { flex: none; }
 .dv-pg { flex: none; padding-top: var(--sp-12); display: flex; justify-content: flex-end; }
 
 .rt { font-weight: var(--fw-bold); }
 .rt--bad { color: var(--danger, #d32f2f); }
 
-.dv-table { border-radius: var(--el-border-radius-base); }
+.dv-table {
+  /* 表头 9 阶主题色浅底 + 主题色文字：变量须落在 el-table 根元素，设在外层容器会被覆盖 */
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
+  flex: none;
+  border-radius: var(--el-border-radius-base);
+}
 .dv-table :deep(.el-table th.el-table__cell),
 .dv-table :deep(.el-table td.el-table__cell) { padding: 8px 0; }
 .dv-table :deep(.el-table .cell) { line-height: 22px; white-space: nowrap; }
@@ -164,4 +166,5 @@ watch(() => sortedOrderRows.value.length, () => { orderPage.value = 1; });
 .dv-table :deep(.descending .caret-wrapper) { display: inline-flex !important; }
 .dv-table :deep(.is-sortable:hover .caret-wrapper) { display: inline-flex !important; opacity: 0.4; cursor: pointer; }
 .dv-table :deep(.el-table__header .cell) { white-space: nowrap; }
+.dv-table :deep(.el-table__header th.el-table__cell) { text-align: center; }
 </style>

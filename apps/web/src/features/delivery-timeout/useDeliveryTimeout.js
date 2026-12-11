@@ -101,6 +101,8 @@ export function useDeliveryTimeout() {
         }
         if (!res.rows || !res.rows.length) continue; // need_refresh 等无数据行，不计入错误
         const row = res.rows[0];
+        // 没有单量的站点不展示：推配送单量 null（明细未入库）或 0 均跳过
+        if (!(Number(row.pushed_order_volume) > 0)) continue;
         const nm = teamsNameMap.value.get(String(row.team_id ?? res.team));
         if (nm) row.team_name = nm;
         good.push(row);

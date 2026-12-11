@@ -5,7 +5,7 @@ export function num(x) {
 }
 
 export function fmtRate(v) {
-  return v == null ? '—' : v + '%';
+  return v == null ? '—' : `${Number(v).toFixed(2)}%`;
 }
 
 export function fmtMin(v) {

@@ -1,4 +1,5 @@
 <template>
+  <el-config-provider size="small">
   <div class="dv">
     <TimeoutToolbar
       v-model="teamSel"
@@ -17,9 +18,9 @@
     </el-alert>
     <el-alert v-else-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
 
-    <!-- 分段式标签页（全局统一样式）：只用其头部做切换，
+    <!-- 默认标签页：只用其头部做切换，
          内容区仍由 .dv-body + v-show 承载，保持 bodyRef 高度测量链不变 -->
-    <el-tabs v-model="activeTab" type="card" class="dv-tabs">
+    <el-tabs v-model="activeTab" class="dv-tabs">
       <el-tab-pane label="站点数据" name="station" />
       <el-tab-pane label="骑手数据" name="rider" />
       <el-tab-pane label="运单明细" name="order" />
@@ -40,6 +41,7 @@
     <TimeoutDrillDrawer v-model="drawerOpen" :station="drawerStation" />
     <TimeoutTeamsDialog v-model="cfgVisible" :teams="teams" :teams-cfg="teamsCfg" @saved="onTeamsSaved" />
   </div>
+  </el-config-provider>
 </template>
 
 <script setup>
@@ -110,9 +112,7 @@ defineExpose({ reload: load });
 <style scoped>
 .dv { padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
 .dv-hint { margin-bottom: var(--sp-12); }
-/* 卡片式标签页：与标准达成看板共用 element-overrides.css 里的 Edge 风格
-   （type="card" 自动生效）。这里只取头部做切换，故固定高度、隐藏空 content，
-   间距沿用原菜单的节奏。 */
+/* 默认标签页：这里只取头部做切换，故隐藏空 content，间距沿用原节奏。 */
 .dv-tabs { margin-top: var(--sp-4); flex: none; }
 .dv-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-12); }
 .dv-tabs :deep(.el-tabs__content) { display: none; }

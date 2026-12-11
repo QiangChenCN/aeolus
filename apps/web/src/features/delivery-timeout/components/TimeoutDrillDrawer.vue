@@ -94,6 +94,7 @@ function backToRiders() {
 .dv-drill-hd { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); margin: var(--sp-4) 0 var(--sp-12); }
 .dv-drill-table { width: 100%; }
 .dv-drill-table :deep(.el-table .cell) { line-height: 22px; white-space: nowrap; }
+.dv-drill-table :deep(.el-table__header th.el-table__cell) { text-align: center; }
 .dv-link { padding: 0; }
 .dv-back { margin-bottom: var(--sp-12); }
 

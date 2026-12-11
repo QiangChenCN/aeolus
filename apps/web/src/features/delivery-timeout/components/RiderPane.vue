@@ -1,7 +1,6 @@
 <template>
   <!-- ② 骑手数据：跨所选站点聚合所有骑手（准时率未达100%），分页 + 全量排序后再分页 -->
   <div class="dv-pane">
-    <el-card class="dv-table-card" shadow="never">
     <el-table
       v-loading="loading"
       :data="pagedRiderRows"
@@ -26,7 +25,6 @@
         <template #default="{ row }"><span class="rt rt--bad">{{ fmtMin(row.overtime_sec) }}</span></template>
       </el-table-column>
     </el-table>
-    </el-card>
     <div class="dv-pg">
       <el-pagination
         v-model:current-page="riderPage"
@@ -78,8 +76,8 @@ const riderRows = computed(() => {
 const riderPage = ref(1);
 const riderPageSize = ref(25);
 const riderSort = ref({ prop: 'overtime_sec', order: 'descending' });
-/* 表格外套 el-card 后，body 默认上下各 20px padding，扣掉 40px 避免撑出内容区 */
-const riderH = computed(() => Math.max(200, props.bodyH - 96));
+/* 扣掉分页条空间，表格撑满内容区（原卡片 body 的 40px padding 已随卡片移除） */
+const riderH = computed(() => Math.max(200, props.bodyH - 56));
 
 function onRiderSort({ prop, order }) {
   riderSort.value = { prop, order };
@@ -115,8 +113,6 @@ watch(() => riderRows.value.length, () => { riderPage.value = 1; });
 
 <style scoped>
 .dv-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 表格卡片：纯容器（无 header/footer），body 沿用 EP 默认 20px padding */
-.dv-table-card { flex: none; }
 .dv-pg { flex: none; padding-top: var(--sp-12); display: flex; justify-content: flex-end; }
 
 .rt { font-weight: var(--fw-bold); }
@@ -126,7 +122,13 @@ watch(() => riderRows.value.length, () => { riderPage.value = 1; });
 .rt.is-none { color: var(--el-text-color-secondary); font-weight: var(--fw-normal); }
 .rt--bad { color: var(--danger, #d32f2f); }
 
-.dv-table { border-radius: var(--el-border-radius-base); }
+.dv-table {
+  /* 表头 9 阶主题色浅底 + 主题色文字：变量须落在 el-table 根元素，设在外层容器会被覆盖 */
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
+  flex: none;
+  border-radius: var(--el-border-radius-base);
+}
 .dv-table :deep(.el-table th.el-table__cell),
 .dv-table :deep(.el-table td.el-table__cell) { padding: 8px 0; }
 .dv-table :deep(.el-table .cell) { line-height: 22px; white-space: nowrap; }
@@ -135,4 +137,5 @@ watch(() => riderRows.value.length, () => { riderPage.value = 1; });
 .dv-table :deep(.descending .caret-wrapper) { display: inline-flex !important; }
 .dv-table :deep(.is-sortable:hover .caret-wrapper) { display: inline-flex !important; opacity: 0.4; cursor: pointer; }
 .dv-table :deep(.el-table__header .cell) { white-space: nowrap; }
+.dv-table :deep(.el-table__header th.el-table__cell) { text-align: center; }
 </style>

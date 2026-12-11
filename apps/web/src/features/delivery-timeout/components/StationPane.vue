@@ -7,7 +7,6 @@
         <span class="dv-card-label">{{ c.label }}</span>
       </el-card>
     </div>
-    <el-card class="dv-table-card" shadow="never">
     <el-table
       v-loading="loading"
       :data="rows"
@@ -26,9 +25,9 @@
           </el-button>
         </template>
       </el-table-column>
-      <el-table-column prop="pushed_order_volume" label="推配送单量" min-width="120" sortable />
-      <el-table-column prop="delivery_completed" label="配送成功单量" min-width="130" sortable />
-      <el-table-column prop="timeout_total" label="超时单量" min-width="110" sortable />
+      <el-table-column prop="pushed_order_volume" label="推配送单量" min-width="120" align="center" sortable />
+      <el-table-column prop="delivery_completed" label="配送成功单量" min-width="130" align="center" sortable />
+      <el-table-column prop="timeout_total" label="超时单量" min-width="110" align="center" sortable />
       <el-table-column label="准时率" min-width="110" align="center" sortable :sort-method="numSort('ontime_rate')">
         <template #default="{ row }">
           <span class="rt" :class="rateClsUp(row.ontime_rate)">{{ fmtRate(row.ontime_rate) }}</span>
@@ -41,7 +40,6 @@
         </template>
       </el-table-column>
     </el-table>
-    </el-card>
   </div>
 </template>
 
@@ -99,9 +97,6 @@ const cards = computed(() => [
 
 <style scoped>
 .dv-pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 表格卡片：纯容器（无 header/footer），body 沿用 EP 默认 20px padding；
-   flex:none 避免固定高度表格被 flex 压缩后裁切 */
-.dv-table-card { flex: none; }
 
 /* ── KPI 汇总卡片 ── */
 .dv-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--sp-12); margin-bottom: var(--sp-16); }
@@ -122,7 +117,13 @@ const cards = computed(() => [
 .rt--bad { color: var(--danger, #d32f2f); }
 .dv-link { padding: 0; }
 
-.dv-table { border-radius: var(--el-border-radius-base); }
+.dv-table {
+  /* 表头 9 阶主题色浅底 + 主题色文字：变量须落在 el-table 根元素，设在外层容器会被覆盖 */
+  --el-table-header-bg-color: var(--el-color-primary-light-9);
+  --el-table-header-text-color: var(--el-color-primary);
+  flex: none;
+  border-radius: var(--el-border-radius-base);
+}
 .dv-table :deep(.el-table th.el-table__cell),
 .dv-table :deep(.el-table td.el-table__cell) { padding: 8px 0; }
 .dv-table :deep(.el-table .cell) { line-height: 22px; white-space: nowrap; }
@@ -131,4 +132,5 @@ const cards = computed(() => [
 .dv-table :deep(.descending .caret-wrapper) { display: inline-flex !important; }
 .dv-table :deep(.is-sortable:hover .caret-wrapper) { display: inline-flex !important; opacity: 0.4; cursor: pointer; }
 .dv-table :deep(.el-table__header .cell) { white-space: nowrap; }
+.dv-table :deep(.el-table__header th.el-table__cell) { text-align: center; }
 </style>
