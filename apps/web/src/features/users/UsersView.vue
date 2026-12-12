@@ -68,7 +68,10 @@
     <el-dialog v-model="userDlg" :title="userForm.username ? '编辑用户' : '新增用户'" width="420px">
       <el-form label-width="80px">
         <el-form-item label="用户名"><el-input v-model="userForm.username" :disabled="!!userForm._edit" /></el-form-item>
-        <el-form-item v-if="!userForm._edit" label="密码"><el-input v-model="userForm.password" type="password" show-password /></el-form-item>
+        <el-form-item v-if="!userForm._edit" label="密码">
+          <el-input v-model="userForm.password" type="password" show-password />
+          <div class="pw-hint">{{ pwHint }}</div>
+        </el-form-item>
         <el-form-item label="角色">
           <el-select v-model="userForm.role">
             <el-option v-for="r in roles" :key="r.name" :label="r.name" :value="r.name" />
@@ -88,18 +91,36 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { Plus } from '@element-plus/icons-vue';
 import { useAppStore } from '@shared/stores/app.js';
 import {
   fetchUsers, createUser, updateUser, resetUserPw, deleteUser,
-  fetchRoles,
+  fetchRoles, fetchPolicy,
 } from '@shared/api/dashboards.js';
 import { createDingtalkBindTicket, dingtalkUnbind } from '@shared/api/auth.js';
+
+// 后端校验失败返回 HTTP 200 + { ok:false, error }，request() 只判 HTTP 状态，
+// 这里统一拆包，避免「提示已保存但用户没加上」这类静默失败。
+function unwrap(r) {
+  if (r && r.ok === false) throw new Error(r.error || '操作失败');
+  return r;
+}
 
 const app = useAppStore();
 const users = ref([]);
 const roles = ref([]);
+const policy = ref(null);
+const pwHint = computed(() => {
+  const p = policy.value || {};
+  const parts = [`${p.min_length ?? 8}–${p.max_length ?? 64} 位`];
+  if (p.require_upper) parts.push('大写字母');
+  if (p.require_lower) parts.push('小写字母');
+  if (p.require_digit) parts.push('数字');
+  if (p.require_symbol) parts.push('符号');
+  if (p.breach_check) parts.push('非常见弱口令');
+  return '密码要求：' + parts.join('、');
+});
 const userDlg = ref(false);
 const userForm = reactive({ username: '', password: '', role: '', name: '', phone: '', email: '', disabled: false, _edit: false });
 
@@ -140,7 +161,7 @@ async function copyBindLink() {
 
 async function unbind() {
   try {
-    await dingtalkUnbind(bindForm.username);
+    unwrap(await dingtalkUnbind(bindForm.username));
     ElMessage.success('已解除绑定');
     bindDlg.value = false;
     await loadUsers();
@@ -148,13 +169,16 @@ async function unbind() {
 }
 
 async function loadUsers() {
-  try { const r = await fetchUsers(); users.value = (r && r.users) || []; } catch (e) { ElMessage.error(e.message || '加载用户失败'); }
+  try { const r = unwrap(await fetchUsers()); users.value = (r && r.users) || []; } catch (e) { ElMessage.error(e.message || '加载用户失败'); }
 }
 async function loadRoles() {
   try {
-    const r = await fetchRoles();
+    const r = unwrap(await fetchRoles());
     roles.value = (r && r.roles) || [];
   } catch (e) { ElMessage.error(e.message || '加载角色失败'); }
+}
+async function loadPolicy() {
+  try { policy.value = (unwrap(await fetchPolicy()) || {}).policy || null; } catch { /* 策略仅用于展示，取不到不阻断页面 */ }
 }
 function openUser(u) {
   Object.assign(userForm, u
@@ -165,9 +189,9 @@ function openUser(u) {
 async function saveUser() {
   try {
     if (userForm._edit) {
-      await updateUser({ username: userForm.username, role: userForm.role, disabled: userForm.disabled, name: userForm.name, phone: userForm.phone, email: userForm.email });
+      unwrap(await updateUser({ username: userForm.username, role: userForm.role, disabled: userForm.disabled, name: userForm.name, phone: userForm.phone, email: userForm.email }));
     } else {
-      await createUser({ username: userForm.username, password: userForm.password, role: userForm.role, name: userForm.name, phone: userForm.phone, email: userForm.email });
+      unwrap(await createUser({ username: userForm.username, password: userForm.password, role: userForm.role, name: userForm.name, phone: userForm.phone, email: userForm.email }));
     }
     userDlg.value = false;
     ElMessage.success('已保存');
@@ -177,15 +201,15 @@ async function saveUser() {
 async function resetPw(u) {
   const np = prompt('为 ' + u.username + ' 设置新密码');
   if (!np) return;
-  try { await resetUserPw({ username: u.username, password: np }); ElMessage.success('已重置密码'); }
+  try { unwrap(await resetUserPw({ username: u.username, password: np })); ElMessage.success('已重置密码'); }
   catch (e) { ElMessage.error(e.message || '重置失败'); }
 }
 async function delUser(u) {
   if (!(await app.confirmDialog({ message: `删除用户「${u.username}」？` }))) return;
-  try { await deleteUser(u.username); ElMessage.success('已删除'); await loadUsers(); }
+  try { unwrap(await deleteUser(u.username)); ElMessage.success('已删除'); await loadUsers(); }
   catch (e) { ElMessage.error(e.message || '删除失败'); }
 }
-onMounted(() => { loadUsers(); loadRoles(); });
+onMounted(() => { loadUsers(); loadRoles(); loadPolicy(); });
 </script>
 
 <style scoped>
@@ -195,6 +219,7 @@ onMounted(() => { loadUsers(); loadRoles(); });
 .adm-bar .sp { flex: 1; }
 .muted { color: var(--el-text-color-secondary); }
 .dt-id { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--el-text-color-primary); word-break: break-all; }
+.pw-hint { font-size: 12px; line-height: 1.5; color: var(--el-text-color-secondary); }
 .bind-tip { margin: 0 0 var(--sp-16); color: var(--el-text-color-secondary); line-height: 1.6; }
 .bind-status { display: flex; align-items: center; gap: 8px; margin-bottom: var(--sp-16); }
 .bind-link { padding: 12px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-blank); }

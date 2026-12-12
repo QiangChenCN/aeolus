@@ -242,8 +242,8 @@ export function markRefreshCooldown() {
 
 /* ============ 系统设置（Admin） ============ */
 export function fetchUsers() { return request('/admin/users'); }
-export function createUser({ username, password, role }) {
-  return request('/admin/user', j({ username, password, role }));
+export function createUser({ username, password, role, name, phone, email }) {
+  return request('/admin/user', j({ username, password, role, name, phone, email }));
 }
 export function updateUser(payload) { return request('/admin/user/update', j(payload)); }
 export function resetUserPw({ username, password }) {
