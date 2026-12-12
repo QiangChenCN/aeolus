@@ -203,6 +203,11 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useAttendPeriodStore } from './store.js';
+import {
+  fmtDurSec as fmtH, workStatusInfo as sharedWorkStatusInfo,
+  timing as sharedTiming, remainText as sharedRemainText,
+  buildRealtimeModel, buildRiderDetailRows,
+} from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
 const {
@@ -224,263 +229,43 @@ let timer = null;
 onMounted(() => { timer = setInterval(() => { nowTick.value = Date.now(); }, 30000); });
 onBeforeUnmount(() => { if (timer) clearInterval(timer); });
 
-const bj = computed(() => {
-  const d = new Date(nowTick.value + 8 * 3600 * 1000);
-  return {
-    day: d.toISOString().slice(0, 10),
-    min: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60,
-  };
-});
-const isToday = computed(() => String(date.value || '').slice(0, 10) === bj.value.day);
-const isFuture = computed(() => String(date.value || '').slice(0, 10) > bj.value.day);
 const emptyDescription = computed(() => needRefresh.value
   ? '当前暂无缓存数据，请点「刷新」拉取实时数据'
   : '暂无可展示的时段达成数据');
 
-function _hm(v) {
-  if (v == null || v === '') return null;
-  const a = String(v).split(':');
-  if (a.length < 2) return null;
-  const h = Number(a[0]), m = Number(a[1]);
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
-}
-function _pct(n, d) { return d > 0 ? Math.round((n / d) * 1000) / 10 : null; }
-/* 秒 → 中文时长「X小时X分钟X秒」（精确到秒，不做四舍五入） */
-function fmtH(sec) {
-  const s = Math.max(0, Math.floor(Number(sec) || 0));
-  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60;
-  return `${h}小时${m}分钟${ss}秒`;
-}
-/* 时长差额提示（精确到秒） */
+/* 口径实现统一在 @shared/attend-period/derive.js，这里只保留组件层适配。 */
+function workStatusInfo(row) { return sharedWorkStatusInfo(row.workStatus); }
+function remainText(p) { return sharedRemainText(p.remain); }
 function gapText(r) {
   if (r.reqSec <= 0 || r.doneSec == null) return '';
   const gap = Math.ceil(r.reqSec - r.doneSec);
   if (gap <= 0) return '';
   return `距时长达标还差 ${fmtH(gap)}`;
 }
-/* 在线状态：1 上班 / 2 小休 / 3 下班 / 4 申请小休 / 5 申请下班；其余未映射显示「-」 */
-function workStatusInfo(row) {
-  const ws = row.workStatus;
-  if (ws === 2) return { text: '小休', cls: 'is-rest' };
-  if (ws === 3) return { text: '下班', cls: 'is-offline' };
-  if (ws === 1) return { text: '上班', cls: 'is-online' };
-  if (ws === 4) return { text: '申请小休', cls: 'is-leave' };
-  if (ws === 5) return { text: '申请下班', cls: 'is-leave' };
-  // 其余未映射状态统一占位显示「-」，待后续更正
-  return { text: '-', cls: 'is-mute' };
-}
 
-/* 时段时序：done / running / not_started + 剩余分钟数（跨日时段按次日结束处理） */
-function timing(p) {
-  const s = _hm(p.start_time), e = _hm(p.end_time);
-  if (s == null || e == null) return { run: 'done', remain: 0, span: 0 };
-  const cross = e <= s;
-  const span = cross ? (1440 - s) + e : e - s;
-  let run, elapsed;
-  if (!isToday.value) {
-    run = isFuture.value ? 'not_started' : 'done';
-    elapsed = run === 'done' ? span : 0;
-  } else if (cross) {
-    run = bj.value.min >= s ? 'running' : 'not_started';
-    elapsed = run === 'running' ? Math.min(span, Math.max(0, bj.value.min - s)) : 0;
-  } else if (bj.value.min >= e) {
-    run = 'done'; elapsed = span;
-  } else if (bj.value.min >= s) {
-    run = 'running'; elapsed = Math.min(span, Math.max(0, bj.value.min - s));
-  } else {
-    run = 'not_started'; elapsed = 0;
-  }
-  return { run, remain: Math.max(0, span - elapsed), span, cross };
-}
-function remainText(p) {
-  const m = Math.max(0, Math.round(p.remain));
-  return m >= 60 ? `${Math.floor(m / 60)}小时${m % 60}分` : `${m}分钟`;
-}
-
-/* 单骑手单时段状态 —— 判定只按「有效在线时长」，单量只展示不参与判定。
-   已达成时长 + 本时段剩余时长 ≥ 时长要求 → 达标 / 预估可达标；时长要求为 0 视为免考核。 */
-function riderStatus(cell, p, info) {
-  if (info.run === 'not_started') return { key: 'not_started', text: '未开始', tone: 'mute' };
-  if (!cell || !cell.scheduled) return { key: 'unscheduled', text: '未排班', tone: 'mute' };
-  if (cell.configured === false) return { key: 'unconfigured', text: '未配置', tone: 'mute' };
-  // 已达标：单量达标 且 有效在线时长达标（后端 achieved 即两项都满足的口径）
-  if (cell.achieved === true) return { key: 'achieved', text: '达标', tone: 'done' };
-  if (info.run === 'done') return { key: 'missed', text: '不可达标', tone: 'bad' };
-  // 预估：只看有效在线时长 —— 已达成时长 + 本时段剩余时长 ≥ 时长要求（不看单量）
-  const reqSec = Math.max(0, Number(p.online_req_h) || 0) * 3600;
-  const doneSec = cell.online_sec == null ? 0 : Math.max(0, Number(cell.online_sec));
-  return (reqSec <= 0 || doneSec + info.remain * 60 + 0.5 >= reqSec)
-    ? { key: 'projected', text: '预估可达标', tone: 'project' }
-    : { key: 'impossible', text: '不可达标', tone: 'bad' };
-}
-
-/* 目标人数：跨站点汇总该时段 metrics.target（无目标时回落排班人数） */
-function targetOf(tc) {
-  let n = 0, has = false;
-  for (const sr of stationRows.value || []) {
-    const m = (sr.metrics || {})[tc] || {};
-    if (m.target == null) continue;
-    has = true; n += Number(m.target) || 0;
-  }
-  return has ? n : null;
-}
-function scheduledOf(tc) {
-  let n = 0, has = false;
-  for (const sr of stationRows.value || []) {
-    const m = (sr.metrics || {})[tc] || {};
-    if (m.scheduled == null) continue;
-    has = true; n += Number(m.scheduled) || 0;
-  }
-  return has ? n : null;
-}
-
-const periodCards = computed(() => {
-  return (periods.value || [])
-    .filter(p => !p.is_full_day && String(p.time_code) !== '9999')
-    .map(p => {
-      const info = timing(p);
-      const tc = String(p.time_code);
-      const target = targetOf(tc);
-      let achievedN = 0, projectedN = 0, badN = 0;
-      for (const r of riderRows.value || []) {
-        const st = riderStatus((r.cells || {})[tc], p, info);
-        if (st.key === 'achieved') achievedN++;
-        else if (st.key === 'projected') projectedN++;
-        else if (st.key === 'impossible' || st.key === 'missed') badN++;
-      }
-      const shown = info.run === 'running' ? achievedN + projectedN : achievedN;
-      const scheduled = scheduledOf(tc);
-      // 预计达成率 = 预计排班有效（已达标 + 预估可达）/ 排班人数
-      const rate = _pct(shown, scheduled);
-      return {
-        ...p, run: info.run, remain: info.remain, span: info.span,
-        target, scheduled, achievedN, projectedN, badN,
-        shown, rate, rateShown: rate == null ? null : Math.min(100, rate),
-      };
-    });
-});
-
-/* 本 tab 只展示当前进行中时段；不在任何时段内时 selected 为空，由空状态占位 */
-const selected = computed(() =>
-  (periodCards.value || []).find(c => c.run === 'running') || null
-);
-
-const overview = computed(() => {
-  const s = selected.value;
-  if (!s) return { rate: null, rateShown: null, target: null, scheduled: null, achievedN: 0, projectedN: 0, badN: 0 };
-  return {
-    rate: s.rate, rateShown: s.rateShown, target: s.target, scheduled: s.scheduled,
-    achievedN: s.achievedN, projectedN: s.projectedN, badN: s.badN,
-  };
-});
+/* 所有派生指标统一走共享实现，移动端复用同一函数 */
+const model = computed(() => buildRealtimeModel({
+  stationRows: stationRows.value,
+  riderRows: riderRows.value,
+  periods: periods.value,
+  date: date.value,
+  nowMs: nowTick.value,
+}));
+const periodCards = computed(() => model.value.periodCards);
+const selected = computed(() => model.value.selected);
+const overview = computed(() => model.value.overview);
+const stationCards = computed(() => model.value.stationCards);
+const stationOnlineCards = computed(() => model.value.stationOnlineCards);
+const onlineStats = computed(() => model.value.onlineStats);
 function barWidth(rate) { return Math.max(0, Math.min(100, Number(rate) || 0)) + '%'; }
-
-/* 站点达成情况：按选中时段、以有效在线时长口径从骑手明细逐站汇总；
-   目标人数取站点 metrics.target（排班预测人数），无目标回落排班人数。 */
-const stationCards = computed(() => {
-  const s = selected.value;
-  if (!s) return [];
-  const info = timing(s);
-  const tc = String(s.time_code);
-  const byTeam = new Map();
-  for (const sr of stationRows.value || []) {
-    byTeam.set(String(sr.team_id), {
-      team_id: String(sr.team_id), team_name: sr.team_name,
-      target: (sr.metrics || {})[tc]?.target ?? null,
-      scheduled: (sr.metrics || {})[tc]?.scheduled ?? null,
-      achievedN: 0, projectedN: 0, badN: 0,
-    });
-  }
-  for (const r of riderRows.value || []) {
-    const g = byTeam.get(String(r.team_id));
-    if (!g) continue;
-    const st = riderStatus((r.cells || {})[tc], s, info);
-    if (st.key === 'achieved') g.achievedN++;
-    else if (st.key === 'projected') g.projectedN++;
-    else if (st.key === 'impossible' || st.key === 'missed') g.badN++;
-  }
-  return [...byTeam.values()].map(g => {
-    const shown = info.run === 'running' ? g.achievedN + g.projectedN : g.achievedN;
-    const rate = _pct(shown, g.target || g.scheduled);
-    return { ...g, rate, rateShown: rate == null ? null : Math.min(100, rate) };
-  }).sort((a, b) => (a.rateShown ?? Infinity) - (b.rateShown ?? Infinity));
-});
 
 const donutStyle = computed(() => {
   const v = Math.max(0, Math.min(100, Number(overview.value.rate) || 0));
   return { background: `conic-gradient(var(--c-brand) 0 ${v}%, var(--c-brand-soft) ${v}% 100%)` };
 });
-
-/* 进行中时段的实时在线概况：排班 / 在线 / 在线率 / 未在线（小休 · 下班，下班中再标背单）。
-   在线 = workStatus ∉ {2 小休, 3 下班}；背单下班 = workStatus=3 且 deliveryOrder>0。 */
-const onlineStats = computed(() => {
-  const s = selected.value;
-  if (!s || s.run !== 'running') return null;
-  const tc = String(s.time_code);
-  let sched = 0, online = 0, rest = 0, offline = 0, offlineDeliv = 0;
-  for (const r of riderRows.value || []) {
-    const cell = (r.cells || {})[tc];
-    if (!cell || !cell.scheduled) continue;
-    sched++;
-    const ws = cell.work_status;
-    if (ws === 2) rest++;
-    else if (ws === 3) {
-      offline++;
-      if ((Number(cell.delivery_order) || 0) > 0) offlineDeliv++;
-    } else {
-      online++;
-    }
-  }
-  return {
-    sched, online, rest, offline, offlineDeliv,
-    notOnline: rest + offline,
-    rate: _pct(online, sched),
-  };
-});
 const onlineDonutStyle = computed(() => {
   const v = Math.max(0, Math.min(100, Number(onlineStats.value?.rate) || 0));
   return { background: `conic-gradient(var(--c-brand) 0 ${v}%, var(--c-brand-soft) ${v}% 100%)` };
-});
-
-/* 按站点汇总实时在线：口径与全局一致，只统计本时段排班骑手。
-   在线 = workStatus ∉ {2 小休, 3 下班}；背单下班 = workStatus=3 且 deliveryOrder>0。
-   按在线率升序（最低站排最前），低于 80% 橙色、低于 60% 正红。 */
-const stationOnlineCards = computed(() => {
-  const s = selected.value;
-  if (!s) return [];
-  const tc = String(s.time_code);
-  const byTeam = new Map();
-  for (const sr of stationRows.value || []) {
-    byTeam.set(String(sr.team_id), {
-      team_id: String(sr.team_id), team_name: sr.team_name,
-      sched: 0, online: 0, rest: 0, offline: 0, restDeliv: 0, offlineDeliv: 0,
-    });
-  }
-  for (const r of riderRows.value || []) {
-    const g = byTeam.get(String(r.team_id));
-    if (!g) continue;
-    const cell = (r.cells || {})[tc];
-    if (!cell || !cell.scheduled) continue;
-    g.sched++;
-    const ws = cell.work_status;
-    const hasDeliv = (Number(cell.delivery_order) || 0) > 0;
-    if (ws === 2) {
-      g.rest++;
-      if (hasDeliv) g.restDeliv++;
-    } else if (ws === 3) {
-      g.offline++;
-      if (hasDeliv) g.offlineDeliv++;
-    } else {
-      g.online++;
-    }
-  }
-  return [...byTeam.values()].map(g => {
-    const rate = _pct(g.online, g.sched);
-    return {
-      ...g, notOnline: g.rest + g.offline, rate,
-      tone: rate == null ? '' : rate < 60 ? 'is-bad' : rate < 80 ? 'is-warn' : '',
-    };
-  }).sort((a, b) => (a.rate ?? Infinity) - (b.rate ?? Infinity));
 });
 
 /* 骑手明细行：按选中时段展开，附时长进度（实线=已达成，虚线=剩余可争取）。
@@ -504,45 +289,8 @@ function onOrderSortChange({ prop, order }) {
 const allRiderRows = computed(() => {
   const s = selected.value;
   if (!s) return [];
-  const info = timing(s);
-  const tc = String(s.time_code);
-  const reqSec = Math.max(0, Number(s.online_req_h) || 0) * 3600;
-  const remainSec = info.run === 'running' ? info.remain * 60 : 0;
-  return (riderRows.value || []).filter(r => {
-    const cell = (r.cells || {})[tc] || {};
-    // 骑手明细是跨时段累积的，只展示本时段排班或本时段有单量的骑手
-    return cell.scheduled === true || (cell.orders != null && Number(cell.orders) > 0);
-  }).map(r => {
-    const cell = (r.cells || {})[tc] || {};
-    const status = riderStatus(cell, s, info);
-    const doneSec = cell.online_sec == null ? null : Math.max(0, Number(cell.online_sec));
-    const donePct = reqSec > 0 && doneSec != null ? Math.min(100, doneSec / reqSec * 100) : (status.key === 'achieved' ? 100 : 0);
-    const potentialPct = reqSec > 0 ? Math.min(100, ((doneSec || 0) + remainSec) / reqSec * 100) : donePct;
-    const orders = cell.orders;
-    const orderTarget = Number(s.orders_req) || 0;
-    const ordersShort = orderTarget > 0 && orders != null && Number(orders) < orderTarget;
-    return {
-      rider_id: r.rider_id, rider_name: r.rider_name, team_name: r.team_name,
-      status, doneSec, reqSec,
-      scheduled: cell.scheduled === true,
-      workStatus: cell.work_status, deliveryOrder: Number(cell.delivery_order) || 0,
-      orders, orderTarget, ordersShort,
-      donePct: Math.round(donePct * 10) / 10,
-      potentialPct: Math.round(potentialPct * 10) / 10,
-      canProject: info.run === 'running',
-    };
-  }).sort((a, b) => {
-    if (orderSort.value) {
-      const dir = orderSort.value === 'asc' ? 1 : -1;
-      const diff = (Number(a.orders) || 0) - (Number(b.orders) || 0);
-      if (diff) return diff * dir;
-      return String(a.rider_name || '').localeCompare(String(b.rider_name || ''), 'zh-Hans-CN');
-    }
-    const order = { done: 0, project: 1, bad: 2, mute: 3 };
-    return (order[a.status.tone] - order[b.status.tone])
-      || String(a.team_name || '').localeCompare(String(b.team_name || ''), 'zh-Hans-CN')
-      || String(a.rider_name || '').localeCompare(String(b.rider_name || ''), 'zh-Hans-CN');
-  });
+  const info = sharedTiming(s, { nowMs: nowTick.value, date: date.value });
+  return buildRiderDetailRows(riderRows.value, s, info, orderSort.value);
 });
 
 /* 配送中单量筛选：选项去重自当前时段骑手明细的「配送中单量」列，数值升序。

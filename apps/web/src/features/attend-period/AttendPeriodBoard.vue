@@ -116,8 +116,8 @@
 import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { ElMessage } from 'element-plus';
-import { feedbackKey, fmtBJ, useAttendPeriodStore } from './store.js';
-import { toNum, fmtDur, achClass } from './helpers.js';
+import { useAttendPeriodStore } from './store.js';
+import { buildPeriodRiderRows } from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
 const {
@@ -173,95 +173,15 @@ function toggleSelectAll(arr, values) {
   return isAllSelected(arr, values) ? values.filter(v => !arr.includes(v)) : [...values];
 }
 
-/* 北京时间当前时刻（不依赖浏览器本地时区） */
-function bjClock() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000);
-  return { day: d.toISOString().slice(0, 10), hm: d.getUTCHours() * 60 + d.getUTCMinutes() };
-}
-function hmMin(s) {
-  if (!s || !String(s).includes(':')) return null;
-  const [h, m] = String(s).split(':').map(Number);
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
-}
-function periodRunState(p, now) {
-  const sel = String(date.value || '').slice(0, 10);
-  if (!sel || sel < now.day) return 'done';
-  if (sel > now.day) return 'not_started';
-  const s = hmMin(p.start_time), e = hmMin(p.end_time);
-  if (s == null || e == null) return 'done';
-  if (e <= s) return now.hm >= s ? 'running' : 'not_started';
-  if (now.hm >= e) return 'done';
-  if (now.hm >= s) return 'running';
-  return 'not_started';
-}
-function runningInfo(cell, p, target, now) {
-  if (cell.achieved === true) return { text: '达标', cls: 'is-ok' };
-  const s = hmMin(p.start_time), e = hmMin(p.end_time);
-  if (s == null || e == null) return { text: '可达标', cls: 'is-warn' };
-  const span = e > s ? e - s : (24 * 60 - s) + e;
-  const elapsed = Math.max(0, Math.min(span, now.hm - s));
-  const remain = span - elapsed;
-  const tgtO = Number(target.orders_req) || 0, doneO = Number(cell.orders) || 0;
-  const tgtM = (Number(target.online_req_h) || 0) * 3600, doneM = Number(cell.online_sec) || 0;
-  if (Math.max(0, tgtM - doneM) > remain * 60) return { text: '不可达标', cls: 'is-bad' };
-  const tp = span > 0 ? elapsed / span : 1;
-  const op = tgtO > 0 ? doneO / tgtO : 1;
-  const mp = tgtM > 0 ? doneM / tgtM : 1;
-  return (op >= tp && mp >= tp) ? { text: '可达标', cls: 'is-warn' } : { text: '不可达标', cls: 'is-bad' };
-}
-
 /* 骑手 × 时段逐行展开（仅列出该时段实际排班的骑手，随站点筛选） */
-const tpRiderRows = computed(() => {
-  const teams = tpFilterTeam.value;
-  const source = teams.length ? riderRows.value.filter(r => teams.includes(String(r.team_id))) : riderRows.value;
-  const riders = source.slice().sort((a, b) =>
-    String(a.team_name ?? '').localeCompare(String(b.team_name ?? ''), 'zh-Hans-CN')
-    || String(a.rider_id ?? '').localeCompare(String(b.rider_id ?? ''), 'zh-Hans-CN'));
-  const targets = new Map(riderPeriods.value.map(p => [String(p.time_code), p]));
-  const now = bjClock();
-  const rows = [];
-  for (const p of tpRows.value) {
-    const tc = String(p.time_code);
-    if (tc === '9999') continue;
-    if (tpFilterPeriod.value.length && !tpFilterPeriod.value.includes(tc)) continue;
-    const target = targets.get(tc) || {};
-    const runState = periodRunState(p, now);
-    const orderTarget = target.orders_req == null ? '—' : toNum(target.orders_req);
-    const onlineTarget = target.online_req_h == null ? '—' : fmtDur(toNum(target.online_req_h) * 3600);
-    for (const r of riders) {
-      const cell = r.cells?.[tc];
-      if (!cell?.scheduled) continue;
-      let achievedText, badgeClass;
-      if (runState === 'not_started') { achievedText = '未开始'; badgeClass = 'is-none'; }
-      else if (cell.configured === false) { achievedText = '未配置'; badgeClass = 'is-none'; }
-      else if (runState === 'running') {
-        const info = runningInfo(cell, p, target, now);
-        achievedText = info.text; badgeClass = info.cls;
-      } else { achievedText = cell.achieved === true ? '达标' : '不达标'; badgeClass = achClass(cell.achieved); }
-      if (tpFilterAch.value.length && !tpFilterAch.value.includes(achievedText)) continue;
-      const feedback = feedbackMap.value.get(feedbackKey(r.team_id, r.rider_id, tc));
-      const remark = String(feedback?.remark ?? '').trim();
-      // 达标行无需反馈；其余行按反馈表内容展示，无记录则为未反馈。
-      const canFeedback = achievedText !== '达标';
-      const feedbackText = canFeedback ? (remark || '未反馈') : '无需反馈';
-      const feedbackUser = String(feedback?.feedback_user_name || feedback?.feedback_user || '').trim();
-      const feedbackTime = fmtBJ(feedback?.feedback_time);
-      const feedbackMeta = canFeedback && remark
-        ? `${feedbackUser || '—'} · ${feedbackTime === '—' ? '—' : feedbackTime}`
-        : '';
-      rows.push({
-        time_name: p.time_name, team_id: r.team_id, time_code: tc,
-        start_time: p.start_time, end_time: p.end_time,
-        rider_id: r.rider_id, rider_name: r.rider_name, team_name: r.team_name,
-        achieved: cell.achieved, achievedText, badgeClass,
-        orders: cell.orders ?? '—', orderTarget, orderOk: cell.order_ok,
-        onlineDur: cell.online_sec == null ? '—' : fmtDur(cell.online_sec), onlineTarget, onlineOk: cell.online_ok,
-        feedback: remark, feedbackText, feedbackMeta, canFeedback, hasFeedback: !!remark,
-      });
-    }
-  }
-  return rows;
-});
+const tpRiderRows = computed(() => buildPeriodRiderRows({
+  tpRows: tpRows.value,
+  riderRows: riderRows.value.filter((r) => !tpFilterTeam.value.length || tpFilterTeam.value.includes(String(r.team_id))),
+  riderPeriods: riderPeriods.value,
+  feedbackMap: feedbackMap.value,
+  date: date.value,
+  filters: { teamIds: [], periodCodes: tpFilterPeriod.value, achValues: tpFilterAch.value },
+}));
 const pagedTpRiderRows = computed(() => {
   const start = (tpPage.value - 1) * tpPageSize.value;
   return tpRiderRows.value.slice(start, start + tpPageSize.value);

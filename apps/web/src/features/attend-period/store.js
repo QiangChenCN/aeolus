@@ -1,45 +1,15 @@
 import { defineStore } from 'pinia';
 import { ElMessage } from 'element-plus';
 import { fetchAttendDataset, fetchAttendFeedback, fetchPreSchedule, saveAttendFeedback } from '@shared/api/dashboards.js';
+import { todayStr, shiftYmd, feedbackKey, fmtBJ } from '@shared/attend-period/derive.js';
+
+export { feedbackKey, fmtBJ };
 
 // 页面壳与预排班子组件可能同时触发初始化；共享同一个 Promise，
 // 保证任何调用方 await 时数据集都已就绪（直接深链进入预排班时子组件先挂载）。
 let initPromise = null;
 
-function todayStr() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000); // 北京时间
-  return d.toISOString().slice(0, 10);
-}
-function tomorrowStr() {
-  const d = new Date(Date.now() + 8 * 3600 * 1000 + 24 * 3600 * 1000);
-  return d.toISOString().slice(0, 10);
-}
-
-// 反馈表与时段看板的对齐键：日期 × 站点 × 骑手 × 时段（日期由一次请求固定，不需要入键）。
-export function feedbackKey(teamId, riderId, timeCode) {
-  return JSON.stringify([String(teamId ?? ''), String(riderId ?? ''), String(timeCode ?? '')]);
-}
-
-// 北京时间展示：fetched_at 带 +08:00 偏移，统一按 UTC+8 解析后格式化为 yyyy-mm-dd hh:mm:ss
-export function fmtBJ(v) {
-  if (!v) return '—';
-  const s = String(v);
-  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2}):(\d{2})/);
-  if (!m) return s;
-  const [, y, mo, d, h, mi, sec] = m;
-  const offset = s.match(/([+-])(\d{2}):(\d{2})$/) || (/Z$/i.test(s) ? ['Z', '+', '00', '00'] : null);
-  if (offset) {
-    const sign = offset[1] === '-' ? -1 : 1;
-    const diffMin = sign * (Number(offset[2]) * 60 + Number(offset[3])) - 8 * 60;
-    if (diffMin !== 0) {
-      const t = Date.UTC(+y, +mo - 1, +d, +h, +mi, +sec) - diffMin * 60000;
-      const b = new Date(t);
-      const p = (n) => String(n).padStart(2, '0');
-      return `${b.getUTCFullYear()}-${p(b.getUTCMonth() + 1)}-${p(b.getUTCDate())} ${p(b.getUTCHours())}:${p(b.getUTCMinutes())}:${p(b.getUTCSeconds())}`;
-    }
-  }
-  return `${y}-${mo}-${d} ${h}:${mi}:${sec}`;
-}
+function tomorrowStr() { return shiftYmd(1); }
 
 // 排班出勤看板的跨 tab 共享态：dataset 只取一次，筛选/分页/折叠状态在切 tab 时保留。
 export const useAttendPeriodStore = defineStore('attendPeriod', {

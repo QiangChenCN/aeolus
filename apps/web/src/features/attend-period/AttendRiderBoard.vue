@@ -60,6 +60,7 @@ import { computed } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useAttendPeriodStore } from './store.js';
 import { achClass } from './helpers.js';
+import { sortRiderRows } from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
 const { riderRowsFiltered, riderPeriods, sortField, sortOrder, loading } = storeToRefs(store);
@@ -82,30 +83,8 @@ function toggleSort(field) {
   if (sortField.value === field) sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';
   else { sortField.value = field; sortOrder.value = 'asc'; }
 }
-function achRank(v) { return v === true ? 2 : v === false ? 1 : 0; }
-function fieldValues(row, field) {
-  if (field === 'rider_name') return [String(row.rider_name ?? '')];
-  if (field === 'team_name') return [String(row.team_name ?? '')];
-  if (field === 'full') return [achRank(row.full_day_achieved), row.full_day_orders ?? -1, row.full_day_online_h ?? -1];
-  const c = (row.cells && row.cells[String(field)]) || {};
-  return [achRank(c.achieved), c.orders ?? -1, c.online_sec ?? -1];
-}
-function compare(a, b) {
-  const va = a._sv, vb = b._sv;
-  for (let i = 0; i < va.length; i++) {
-    const x = va[i], y = vb[i];
-    if (x === y) continue;
-    const c = (typeof x === 'string' || typeof y === 'string')
-      ? String(x).localeCompare(String(y), 'zh-Hans-CN') : (x < y ? -1 : 1);
-    return sortOrder.value === 'asc' ? c : -c;
-  }
-  return 0;
-}
-const riderRowsSorted = computed(() => {
-  const rows = riderRowsFiltered.value;
-  if (!sortField.value) return rows;
-  return rows.map(r => ({ r, _sv: fieldValues(r, sortField.value) })).sort(compare).map(o => o.r);
-});
+const riderRowsSorted = computed(() =>
+  sortRiderRows(riderRowsFiltered.value, sortField.value, sortOrder.value));
 </script>
 
 <style src="./attend-period.css" scoped></style>

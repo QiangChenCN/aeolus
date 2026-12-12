@@ -50,45 +50,13 @@
 import { computed, onMounted, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useAttendPeriodStore } from './store.js';
-import { toNum, pct, rateClass } from './helpers.js';
+import { rateClass } from './helpers.js';
+import { buildPreDayTables } from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
 const { preDates, preRaw, preLoading, preLoaded, preError, teamSel } = storeToRefs(store);
 
-const prePeriods = computed(() => (preRaw.value.periods || []).filter(p => p !== '全天' && p !== '休息'));
-const preDayTables = computed(() => {
-  const byDate = new Map();
-  for (const r of preRaw.value.rows || []) {
-    if (r.period === '休息') continue;
-    if (!byDate.has(r.date)) byDate.set(r.date, new Map());
-    const dayMap = byDate.get(r.date);
-    if (!dayMap.has(r.team_id)) {
-      dayMap.set(r.team_id, { team_id: r.team_id, team_name: r.team_name, cells: {}, _isTotal: false });
-    }
-    dayMap.get(r.team_id).cells[r.period] = { rate: r.rate, scheduled: r.scheduled, required: r.required };
-  }
-  const periods = ['全天', ...prePeriods.value];
-  const tables = [];
-  for (const date of [...byDate.keys()].sort()) {
-    let dataRows = [...byDate.get(date).values()];
-    const ids = store.filterTeamIds;
-    if (ids !== null) dataRows = dataRows.filter(r => ids.includes(String(r.team_id)));
-    if (!dataRows.length) continue;
-    dataRows.sort((a, b) => String(a.team_name).localeCompare(String(b.team_name), 'zh-Hans-CN'));
-    const total = { team_name: '合计', cells: {}, _isTotal: true };
-    for (const p of periods) {
-      let n = 0, d = 0, has = false;
-      for (const r of dataRows) {
-        const c = r.cells[p];
-        if (!c) continue;
-        has = true; n += toNum(c.scheduled); d += toNum(c.required);
-      }
-      total.cells[p] = has ? { rate: pct(n, d), scheduled: n, required: d } : { rate: null, scheduled: '—', required: '—' };
-    }
-    tables.push({ date, rows: [total, ...dataRows] });
-  }
-  return tables;
-});
+const preDayTables = computed(() => buildPreDayTables(preRaw.value, store.filterTeamIds));
 function preCell(row, period) { return row.cells?.[period] || { rate: null, scheduled: '—', required: '—' }; }
 function stationRowClass({ row }) { return row._isTotal ? 'dv-total-row' : ''; }
 

@@ -3,6 +3,7 @@ import { createPinia } from 'pinia';
 
 import '@shared-ui/tokens.css';
 import './styles/app.css';
+import './styles/att.css';
 
 import App from './App.vue';
 
