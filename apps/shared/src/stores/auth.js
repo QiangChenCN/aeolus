@@ -41,6 +41,8 @@ export const useAuthStore = defineStore('auth', {
     phone: null,
     email: null,
     mustChange: false,
+    /** 当前账号是否已绑定钉钉（/auth/me 返回），供个人中心展示绑定状态。 */
+    dingtalkBound: false,
     /** /auth/me 返回的权限点；前端仅用于界面收敛，真正的安全边界在后端 AccessGuard。 */
     perms: [],
     /** 后端权限快照签名，用于发现角色权限被改而前端缓存未刷新的情况。 */
@@ -72,6 +74,7 @@ export const useAuthStore = defineStore('auth', {
               this.phone = data.phone ?? null;
               this.email = data.email ?? null;
               this.mustChange = !!data.must_change;
+              this.dingtalkBound = !!data.dingtalk_bound;
               this.perms = Array.isArray(data.perms) ? data.perms : [];
               this.permsSig = data.perms_sig || '';
             }
@@ -92,6 +95,7 @@ export const useAuthStore = defineStore('auth', {
         this.phone = data.phone ?? null;
         this.email = data.email ?? null;
         this.mustChange = !!data.must_change;
+        this.dingtalkBound = !!data.dingtalk_bound;
         this.booted = true;
         // signin 响应不含权限点，补一次 /me 拉取，避免菜单/按钮按空权限渲染。
         await this.reloadPerms();
@@ -131,8 +135,9 @@ export const useAuthStore = defineStore('auth', {
       try { await apiSignout(); } catch (e) { serverOk = false; }
       clearBearerToken(); // 清掉 iframe/JSAPI 场景下的 X-Token 内存态
       this.user = null; this.role = null; this.avatar = null;
-      this.name = null; this.phone = null; this.email = null;
+      this.name = null; this.phone = null;       this.email = null;
       this.mustChange = false;
+      this.dingtalkBound = false;
       this.perms = [];
       this.permsSig = '';
       this.lastPermsCheck = 0;
@@ -160,6 +165,7 @@ export const useAuthStore = defineStore('auth', {
         this.phone = data.phone ?? null;
         this.email = data.email ?? null;
         this.mustChange = !!data.must_change;
+        this.dingtalkBound = !!data.dingtalk_bound;
         this.perms = Array.isArray(data.perms) ? data.perms : [];
         this.permsSig = data.perms_sig || '';
         return true;

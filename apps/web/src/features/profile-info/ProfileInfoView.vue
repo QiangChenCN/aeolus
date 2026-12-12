@@ -38,7 +38,7 @@
         </div>
 
         <template v-if="!editing">
-          <el-descriptions :column="1" border class="pi-desc">
+          <el-descriptions :column="1" border size="small" class="pi-desc">
             <el-descriptions-item label="用户名">{{ auth.user || '-' }}</el-descriptions-item>
             <el-descriptions-item label="姓名">{{ auth.name || '未填写' }}</el-descriptions-item>
             <el-descriptions-item label="手机号">{{ auth.phone || '未填写' }}</el-descriptions-item>
@@ -47,20 +47,20 @@
             <el-descriptions-item label="权限说明">{{ permText }}</el-descriptions-item>
           </el-descriptions>
         </template>
-        <el-form v-else label-width="72px" class="pi-desc-form">
+        <el-form v-else label-width="72px" size="small" class="pi-desc-form">
           <el-form-item label="用户名"><span class="pi-ro">{{ auth.user || '-' }}</span></el-form-item>
           <el-form-item label="姓名">
-            <el-input v-model="profileForm.name" placeholder="请输入姓名" maxlength="20" />
+            <el-input v-model="profileForm.name" size="small" placeholder="请输入姓名" maxlength="20" />
           </el-form-item>
           <el-form-item label="手机号">
-            <el-input v-model="profileForm.phone" placeholder="请输入手机号" maxlength="11" />
+            <el-input v-model="profileForm.phone" size="small" placeholder="请输入手机号" maxlength="11" />
           </el-form-item>
           <el-form-item label="邮箱">
-            <el-input v-model="profileForm.email" placeholder="请输入邮箱" maxlength="64" />
+            <el-input v-model="profileForm.email" size="small" placeholder="请输入邮箱" maxlength="64" />
           </el-form-item>
           <el-form-item>
-            <el-button type="primary" :loading="savingProfile" @click="saveProfile">保存</el-button>
-            <el-button @click="editing = false">取消</el-button>
+            <el-button size="small" type="primary" :loading="savingProfile" @click="saveProfile">保存</el-button>
+            <el-button size="small" @click="editing = false">取消</el-button>
           </el-form-item>
         </el-form>
       </section>
@@ -72,7 +72,20 @@
             <div class="pi-sec-h">登录密码</div>
             <div class="pi-sec-d">定期修改密码，有助于保护账号安全</div>
           </div>
-          <el-button type="primary" plain @click="goPw">修改密码</el-button>
+          <el-button size="small" type="primary" plain @click="goPw">修改密码</el-button>
+        </div>
+        <div class="pi-sec-row">
+          <div class="pi-sec-info">
+            <div class="pi-sec-h">钉钉绑定</div>
+            <div class="pi-sec-d">
+              <template v-if="auth.dingtalkBound">已绑定钉钉，可直接在钉钉内免登</template>
+              <template v-else>绑定后可在钉钉内扫码/免登进入本系统</template>
+            </div>
+          </div>
+          <template v-if="auth.dingtalkBound">
+            <el-button size="small" type="danger" plain :loading="unbindingDing" @click="unbindDingtalk">解绑</el-button>
+          </template>
+          <el-button v-else size="small" type="primary" plain :loading="bindingDing" @click="bindDingtalk">绑定钉钉</el-button>
         </div>
       </section>
     </div>
@@ -103,21 +116,21 @@
         </el-upload>
       </div>
       <template #footer>
-        <el-button @click="avatarDlg = false">取消</el-button>
-        <el-button type="primary" :loading="savingAvatar" :disabled="!avatarPreview" @click="saveAvatar">保存</el-button>
+        <el-button size="small" @click="avatarDlg = false">取消</el-button>
+        <el-button size="small" type="primary" :loading="savingAvatar" :disabled="!avatarPreview" @click="saveAvatar">保存</el-button>
       </template>
     </el-dialog>
 
     <!-- 修改密码弹窗 -->
     <el-dialog v-model="pwDlg" title="修改登录密码" width="420px" align-center @closed="clearPwQuery">
-      <el-form label-width="96px">
-        <el-form-item label="旧密码"><el-input v-model="pwForm.old" type="password" show-password placeholder="请输入当前密码" /></el-form-item>
-        <el-form-item label="新密码"><el-input v-model="pwForm.next" type="password" show-password placeholder="请输入新密码" /></el-form-item>
-        <el-form-item label="确认新密码"><el-input v-model="pwForm.confirm" type="password" show-password placeholder="请再次输入新密码" /></el-form-item>
+      <el-form label-width="96px" size="small">
+        <el-form-item label="旧密码"><el-input v-model="pwForm.old" size="small" type="password" show-password placeholder="请输入当前密码" /></el-form-item>
+        <el-form-item label="新密码"><el-input v-model="pwForm.next" size="small" type="password" show-password placeholder="请输入新密码" /></el-form-item>
+        <el-form-item label="确认新密码"><el-input v-model="pwForm.confirm" size="small" type="password" show-password placeholder="请再次输入新密码" /></el-form-item>
       </el-form>
       <template #footer>
-        <el-button @click="pwDlg = false">取消</el-button>
-        <el-button type="primary" :loading="savingPw" @click="savePw">提交修改</el-button>
+        <el-button size="small" @click="pwDlg = false">取消</el-button>
+        <el-button size="small" type="primary" :loading="savingPw" @click="savePw">提交修改</el-button>
       </template>
     </el-dialog>
   </div>
@@ -126,9 +139,10 @@
 <script setup>
 import { computed, ref, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { changePw } from '@shared/api/dashboards.js';
+import { finishDingtalkBind, dingtalkBindUrl, dingtalkUnbindSelf } from '@shared/api/auth.js';
 
 const route = useRoute();
 const router = useRouter();
@@ -157,6 +171,60 @@ const caps = computed(() =>
       ],
 );
 function goPw() { openPwDlg(); }
+
+// ---------------- 钉钉绑定 / 解绑 ----------------
+const bindingDing = ref(false);
+const unbindingDing = ref(false);
+
+async function unbindDingtalk() {
+  if (unbindingDing.value) return;
+  try {
+    await ElMessageBox.confirm('确认解除当前账号与钉钉的绑定？解绑后将无法在钉钉内免登，可随时重新绑定。', '钉钉解绑', {
+      type: 'warning', confirmButtonText: '确认解绑', cancelButtonText: '取消',
+    });
+  } catch { return; }
+  unbindingDing.value = true;
+  try {
+    const r = await dingtalkUnbindSelf();
+    if (!r || !r.ok) throw new Error((r && r.error) || '解绑失败');
+    ElMessage.success('已解除钉钉绑定');
+    auth.dingtalkBound = false;
+  } catch (e) {
+    ElMessage.error(e.message || '解绑失败');
+  } finally {
+    unbindingDing.value = false;
+  }
+}
+
+async function bindDingtalk() {
+  bindingDing.value = true;
+  try {
+    const r = await dingtalkBindUrl();
+    if (!r || !r.ok || !r.authorizeUrl) throw new Error((r && r.error) || '获取钉钉授权地址失败');
+    // 跳钉钉授权页；回调后后端直接把身份绑到当前账号并跳回本页（带 dtbind 提示）。
+    window.location.href = r.authorizeUrl;
+  } catch (e) {
+    ElMessage.error(e.message || '发起钉钉绑定失败');
+    bindingDing.value = false;
+  }
+}
+
+// OAuth 绑定回调跳回本页后给出明确结果提示，并抹掉 query 避免刷新重复提示。
+watch(
+  () => route.fullPath,
+  () => {
+    const kind = route.query.dtbind;
+    if (!kind) return;
+    if (kind === 'success') {
+      ElMessage.success('钉钉绑定成功，下次可在钉钉内免登');
+      void auth.bootstrap();
+    } else {
+      ElMessage.warning('钉钉绑定失败：' + (typeof route.query.msg === 'string' ? route.query.msg : '未知原因'));
+    }
+    router.replace({ name: 'profile' });
+  },
+  { immediate: true },
+);
 
 // ---------------- 编辑基本资料 ----------------
 const editing = ref(false);
@@ -224,6 +292,12 @@ async function savePw() {
     auth.mustChange = false;
     ElMessage.success('密码已修改');
     pwDlg.value = false;
+    // 首次登录改密场景：扫码已验证钉钉身份但登录页因 mustChange 提前跳过绑定，
+    // 这里补做一次，把 sessionStorage 里的待绑定凭证消费掉（失败不影响改密结果）。
+    void finishDingtalkBind().then((r) => {
+      if (r.bound) ElMessage.success('钉钉绑定成功，下次打开即可直接扫码登录');
+      else if (r.error) ElMessage.warning('钉钉绑定未完成：' + r.error + '。可重新扫码登录后重试');
+    });
   } catch (e) {
     ElMessage.error(e.message || '修改失败');
   } finally {

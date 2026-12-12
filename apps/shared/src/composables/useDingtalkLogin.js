@@ -1,5 +1,12 @@
 import { onMounted, reactive, ref } from 'vue';
-import { dingtalkConfig, dingtalkJsapi, dingtalkBind, dingtalkBindByTicket } from '../api/auth.js';
+import {
+  dingtalkConfig,
+  dingtalkJsapi,
+  setPendingDingtalkBind,
+  getPendingDingtalkBind,
+  finishDingtalkBind,
+  clearPendingDingtalkBind,
+} from '../api/auth.js';
 import { useAuthStore, isAutoLoginSuppressed, clearAutoLoginSuppression } from '../stores/auth.js';
 
 /**
@@ -23,8 +30,6 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
   const dtMessage = ref('');
   /** 免登返回「未绑定」时记住的一次性绑定凭证，待账密登录成功后自动绑定。 */
   const pendingBindToken = ref('');
-  /** 管理员发起的定向绑定链接携带的一次性凭证。 */
-  const dtBindTicket = ref(String(resolvedQuery.dtBindTicket || ''));
 
   function isInDingtalk() {
     if (typeof navigator !== 'undefined' && /DingTalk/i.test(navigator.userAgent)) return true;
@@ -148,6 +153,7 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
         // 记住这个钉钉身份：用户用已分配的账号登录后会自动完成绑定，之后即可免登。
         // 不再依赖管理员手工绑定，也不再自动开户（那样会造出 dt_<unionid> 这类无意义的账号）。
         pendingBindToken.value = data.bindToken || '';
+        setPendingDingtalkBind(pendingBindToken.value, data.name || '');
         dtMessage.value =
           '该钉钉身份尚未绑定本系统账号。请用你已分配的账号（工号）登录 —— ' +
           '登录成功后会自动绑定当前钉钉，下次打开即可直接免登。';
@@ -168,27 +174,6 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
     }
   }
 
-  /** 管理员发起的定向绑定：在钉钉内打开链接后，用当前钉钉身份完成绑定。 */
-  async function bindWithTicket() {
-    if (!dtBindTicket.value || !inDingtalk.value || !dtCorpId.value) return;
-    dtLoading.value = true;
-    dtStatus.value = 'binding';
-    dtMessage.value = '正在完成钉钉绑定…';
-    try {
-      await ensureDingtalkJsApi();
-      const authCode = await getAuthCode(dtCorpId.value);
-      const r = await dingtalkBindByTicket(dtBindTicket.value, authCode);
-      if (!r || !r.ok) throw new Error(r?.error || '绑定失败');
-      dtStatus.value = 'bound';
-      dtMessage.value = `钉钉绑定成功，已关联账号 ${r.username || ''}，下次打开即可直接免登。`;
-    } catch (e) {
-      dtStatus.value = 'failed';
-      dtMessage.value = '钉钉绑定失败：' + errText(e) + '（请联系管理员重新生成绑定链接）';
-    } finally {
-      dtLoading.value = false;
-    }
-  }
-
   /** OAuth 回跳的三种结果都要落到界面上；随后探测三方集成配置，钉钉容器内自动免登。 */
   function probe(force = false) {
     // 手动点钉钉登录时显式解除主动退出设置的自动免登抑制。
@@ -199,6 +184,7 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
     if (dt === 'needbind' && typeof resolvedQuery.bindToken === 'string') {
       dtStatus.value = 'unbound';
       pendingBindToken.value = resolvedQuery.bindToken;
+      setPendingDingtalkBind(pendingBindToken.value);
       dtMessage.value =
         '钉钉已认证成功，但该钉钉身份尚未绑定本系统账号。请用工号密码登录 —— 登录成功后会自动完成绑定，之后即可直接免登。';
     } else if (dt === 'error') {
@@ -216,13 +202,7 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
           dtCorpId.value = cfg.corpId || '';
           dtAuthorizeUrl.value = cfg.authorizeUrl || '';
           inDingtalk.value = isInDingtalk();
-          if (dtBindTicket.value) {
-            if (inDingtalk.value) bindWithTicket();
-            else {
-              dtStatus.value = 'failed';
-              dtMessage.value = '请在钉钉客户端内打开此绑定链接，授权后才能完成绑定。';
-            }
-          } else if (inDingtalk.value && (force || !isAutoLoginSuppressed())) {
+          if (inDingtalk.value && (force || !isAutoLoginSuppressed())) {
             // 主动退出后不再自动免登，避免刚退出就被拉回登录态；手动登录传 force=true 可绕过。
             autoDingtalkLogin();
           }
@@ -231,15 +211,46 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
       .catch(() => { /* 钉钉配置探测失败不影响账密登录 */ });
   }
 
-  /** 账密登录成功后，若已有钉钉验证过的待绑定凭证则自动绑定。绑定失败不影响本次登录。 */
+  /**
+   * 账密登录成功后，若已有钉钉验证过的待绑定凭证则自动绑定。绑定失败不影响本次登录，
+   * 但要把结果放到 dtStatus/dtMessage 上让界面可见，绝不再静默吞掉。
+   * 凭证优先取内存（本次 needbind 回跳），其次取 sessionStorage（刷新/改密后跨页面）。
+   */
   async function bindAfterSignin() {
-    if (!pendingBindToken.value) return;
+    const pending = getPendingDingtalkBind();
+    if (pending && !pendingBindToken.value) pendingBindToken.value = pending.bindToken;
+    if (!pendingBindToken.value) return { bound: false, skipped: true };
+
+    dtLoading.value = true;
     try {
-      await dingtalkBind(undefined, pendingBindToken.value);
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.warn('[钉钉绑定失败]', e);
+      const r = await finishDingtalkBind(pendingBindToken.value);
+      if (r.bound) {
+        pendingBindToken.value = '';
+        dtStatus.value = 'bound';
+        dtMessage.value = '钉钉绑定成功，下次打开即可直接扫码登录。';
+        clearDingtalkBindQuery();
+      } else if (r.error) {
+        dtStatus.value = 'failed';
+        dtMessage.value = '钉钉绑定失败：' + r.error;
+        pendingBindToken.value = '';
+        clearPendingDingtalkBind();
+      }
+      return r;
+    } finally {
+      dtLoading.value = false;
     }
+  }
+
+  /** 绑定完成后把 URL 上一次性凭证参数抹掉，避免刷新/分享链接时重复提示未绑定。 */
+  function clearDingtalkBindQuery() {
+    if (typeof window === 'undefined' || !window.history?.replaceState) return;
+    try {
+      const url = new URL(window.location.href);
+      let changed = false;
+      if (url.searchParams.has('bindToken')) { url.searchParams.delete('bindToken'); changed = true; }
+      if (url.searchParams.get('dingtalk') === 'needbind') { url.searchParams.delete('dingtalk'); changed = true; }
+      if (changed) window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+    } catch { /* URL 解析异常不影响绑定结果 */ }
   }
 
   function openOauth() {
@@ -253,7 +264,7 @@ export function useDingtalkLogin({ onSuccess, query = null, configParams = '' } 
   // 会导致钉钉按钮条件恒为 false、状态提示也全部失效。
   return reactive({
     dtEnabled, dtCorpId, dtAuthorizeUrl, inDingtalk, dtLoading,
-    dtStatus, dtMessage, pendingBindToken, dtBindTicket,
+    dtStatus, dtMessage, pendingBindToken,
     bindAfterSignin, openOauth, probe,
   });
 }

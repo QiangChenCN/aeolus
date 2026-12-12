@@ -72,6 +72,7 @@ export class AuthController {
       name: this.auth.getUser(s.user)?.name ?? null,
       phone: this.auth.getUser(s.user)?.phone ?? null,
       email: this.auth.getUser(s.user)?.email ?? null,
+      dingtalk_bound: !!this.auth.getUser(s.user)?.dingtalk_unionid,
       perms: [...this.auth.effectivePerms(s.role)],
       perms_sig: this.auth.permsSignature(s.role),
       catalog: PERM_CATALOG,
@@ -97,6 +98,30 @@ export class AuthController {
     if (req.secure) viewParts.push('Secure');
     res.setHeader('Set-Cookie', [parts.join('; '), viewParts.join('; ')]);
     return this.ding.getPublicConfig(state, req);
+  }
+
+  /**
+   * 个人中心「绑定钉钉」入口：与登录扫码复用同一个 OAuth 回调地址（不改钉钉后台配置），
+   * 但要求已登录会话，并用 wb_dtbindmode=profile 标记这次授权是「给当前账号绑钉钉」，
+   * 而非「钉钉登录」。回调据此把 unionid 直接绑到当前会话用户并跳回个人中心。
+   */
+  @RequirePerm('self')
+  @Get('dingtalk/bind-url')
+  dingtalkBindUrl(@Query('view') view: string, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    if (!this.ding.isEnabled()) return { ok: false, error: '钉钉登录未启用' };
+    if (!this.auth.getSession(extractToken(req))) throw new UnauthorizedException('请先登录');
+    const state = randomBytes(16).toString('hex');
+    // 与登录一致：记录发起端，回调据此把结果送回桌面个人中心或移动端「我」页。
+    const fromMobile = view === 'mobile';
+    const base = ['Path=/', 'HttpOnly', 'SameSite=Lax', 'Max-Age=600'];
+    const viewBase = ['Path=/', 'SameSite=Lax', 'Max-Age=600'];
+    const secure = req.secure ? ['Secure'] : [];
+    res.setHeader('Set-Cookie', [
+      [`wb_dtstate=${state}`, ...base, ...secure].join('; '),
+      [`wb_dtbindmode=profile`, ...base, ...secure].join('; '),
+      [`wb_dtview=${fromMobile ? 'mobile' : 'desktop'}`, ...viewBase, ...secure].join('; '),
+    ]);
+    return { ok: true, authorizeUrl: this.ding.getPublicConfig(state, req).authorizeUrl };
   }
 
   /** 设置页读取钉钉 SSO 配置（脱敏；appSecret 不返回明文）。需 admin:bot。 */
@@ -172,9 +197,12 @@ export class AuthController {
     // state 校验：必须与我们签发并写入 HttpOnly Cookie 的值一致
     const expectedState = getCookie(req, 'wb_dtstate');
     const fromMobile = getCookie(req, 'wb_dtview') === 'mobile';
+    // 个人中心「绑定钉钉」发起的授权：回调后把钉钉身份绑到当前会话账号，而不是走登录。
+    const bindMode = getCookie(req, 'wb_dtbindmode') === 'profile';
     res.setHeader('Set-Cookie', [
       'wb_dtstate=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
       'wb_dtview=; Path=/; SameSite=Lax; Max-Age=0',
+      'wb_dtbindmode=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0',
     ]);
     this.clearDshCookies(req, res);
     // 失败 / 未绑定回到发起端的登录页：桌面端 /login，移动端 uni-app（H5 已改 history 路由）。
@@ -182,20 +210,40 @@ export class AuthController {
       const q = 'dingtalk=' + encodeURIComponent(kind) + (extra ? '&' + extra : '');
       return fromMobile ? `/m/pages/login/index?${q}` : `/login?${q}`;
     };
+    // 绑定模式回到个人中心（绑定成功/失败都在这里提示，不经过登录页）。
+    // 用 frontendUrl 拼绝对地址：回调落在 API 域名（8787），需明确跳回前端站点。
+    // 移动端 uni-app H5 的「我」页是 /m/pages/me/index。
+    const profileUrl = (kind: string, extra = '') => {
+      const q = 'dtbind=' + encodeURIComponent(kind) + (extra ? '&' + extra : '');
+      const base = this.ding.frontendUrl(req).replace(/\/+$/, '');
+      const path = fromMobile ? '/m/pages/me/index' : '/settings/profile';
+      return (base ? base : '') + path + '?' + q;
+    };
+    const session = this.auth.getSession(extractToken(req));
     if (!expectedState || !state || state !== expectedState) {
-      res.redirect(loginUrl('error', 'msg=' + encodeURIComponent('授权状态校验失败，请重新发起登录')));
+      res.redirect(bindMode ? profileUrl('error', 'msg=' + encodeURIComponent('授权状态校验失败，请重试')) : loginUrl('error', 'msg=' + encodeURIComponent('授权状态校验失败，请重新发起登录')));
       return;
     }
     if (!this.ding.isEnabled()) {
-      res.redirect(loginUrl('disabled'));
+      res.redirect(bindMode ? profileUrl('error', 'msg=' + encodeURIComponent('钉钉登录未启用')) : loginUrl('disabled'));
       return;
     }
     if (!code) {
-      res.redirect(loginUrl('error'));
+      res.redirect(bindMode ? profileUrl('error') : loginUrl('error'));
       return;
     }
     try {
       const id = await this.ding.exchangeOauthCode(code);
+      if (bindMode) {
+        if (!session) {
+          res.redirect(loginUrl('error', 'msg=' + encodeURIComponent('登录已失效，请重新登录后再绑定')));
+          return;
+        }
+        // 直接绑到当前会话账号；unionid 被别人占用时 bindDingtalk 会抛错，落到下面的 catch。
+        this.auth.bindDingtalk(session.user, id.unionid);
+        res.redirect(profileUrl('success'));
+        return;
+      }
       const r = this.auth.resolveDingtalkUser(id.unionid, id.name || '', this.ip(req), false);
       if ('needBind' in r) {
         const bindToken = this.auth.createDingtalkBind(r.unionid, r.name);
@@ -207,7 +255,8 @@ export class AuthController {
       const home = fromMobile ? '/m/' : '/';
       res.redirect(base ? base + home : home);
     } catch (e) {
-      res.redirect(loginUrl('error', 'msg=' + encodeURIComponent((e as Error).message)));
+      const msg = 'msg=' + encodeURIComponent((e as Error).message);
+      res.redirect(bindMode ? profileUrl('error', msg) : loginUrl('error', msg));
     }
   }
 
@@ -230,26 +279,17 @@ export class AuthController {
   }
 
   /**
-   * 管理员发起的定向绑定：链接在钉钉内打开后用 authCode 证明当前钉钉身份，
-   * 与一次性 ticket 双重校验后绑定到 ticket 指定的本地账号。无需预先登录。
+   * 自助解绑：仅解除「当前会话用户自己」的钉钉绑定，忽略任何传入 username，
+   * 避免普通用户借机解绑他人。管理员的强制解绑仍走 admin/user/dingtalk-unbind。
    */
-  @RequirePerm('public')
-  @Post('dingtalk/bind-ticket')
+  @RequirePerm('self')
+  @Post('dingtalk/unbind')
   @HttpCode(200)
-  async bindDingtalkWithTicket(@Body() b: { ticket?: string; authCode?: string }) {
-    if (!this.ding.isEnabled()) return { ok: false, error: '钉钉登录未启用' };
-    if (!b.ticket || !b.authCode) return { ok: false, error: '缺少绑定凭证或钉钉授权码' };
-    const ticket = this.auth.getDingtalkBindTicket(b.ticket);
-    if (!ticket) return { ok: false, error: '绑定链接无效或已过期，请联系管理员重新生成' };
-    try {
-      const id = await this.ding.exchangeJsapiCode(b.authCode);
-      const consumed = this.auth.consumeDingtalkBindTicket(b.ticket);
-      if (!consumed) return { ok: false, error: '绑定链接已被使用，请联系管理员重新生成' };
-      this.auth.bindDingtalk(consumed.username, id.unionid);
-      return { ok: true, username: consumed.username, name: id.name || '' };
-    } catch (e) {
-      return { ok: false, error: (e as Error).message };
-    }
+  dingtalkUnbindSelf(@Req() req: Request) {
+    const s = this.auth.getSession(extractToken(req));
+    if (!s) throw new UnauthorizedException('请先登录');
+    this.auth.bindDingtalk(s.user, '');
+    return { ok: true };
   }
 
   /**

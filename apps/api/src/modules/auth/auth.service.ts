@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'crypto';
 import { ALL_PERMS } from './permissions';
 import { AuthStoreService } from './auth-store.service';
+import type { DingtalkNonceRec } from './auth-store.service';
 
 /**
  * RBAC 核心服务（端口自 core/auth.py，纯标准库实现，零第三方依赖）；
@@ -163,8 +164,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly sessions = new Map<string, Session>();
   /** 钉钉未绑定身份的短期凭证：只有经钉钉接口验证过的 unionid 才能进入此表。 */
   private readonly pendingBinds = new Map<string, { unionid: string; name: string; exp: number }>();
-  /** 管理员发起的定向绑定凭证：绑定某个本地账号，需配合钉钉 authCode 一次性使用。 */
-  private readonly bindTickets = new Map<string, { username: string; createdBy: string; exp: number }>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   /** 内存态：启动时全量载入，读写都走这里（同步 API 需要），写操作再异步落盘。 */
   private users: UserRecord[] = [];
@@ -183,6 +182,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     await this.ensureBootstrap();
     // 恢复上次运行遗留的会话：否则每次发版重启都会让所有已登录用户（含「记住我」）重新登录
     await this.loadSessions();
+    // 恢复未消费的钉钉一次性绑定凭证：重启后用户已完成的钉钉授权不应作废
+    await this.loadDingtalkNonces();
 
     // 过期会话定期清理：会话只在被访问时惰性删除（getSession），长期不再访问的会话
     // 会永久滞留在 Map 里。「记住我」把生命周期拉长到 7~30 天后，这个累积更明显。
@@ -212,12 +213,11 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (removed > 0) {
       this.logger.debug(`清理过期会话 ${removed} 个，剩余 ${this.sessions.size} 个`);
     }
+    let nonceRemoved = 0;
     for (const [nonce, b] of this.pendingBinds) {
-      if (b.exp <= now) this.pendingBinds.delete(nonce);
+      if (b.exp <= now) { this.pendingBinds.delete(nonce); nonceRemoved++; }
     }
-    for (const [nonce, t] of this.bindTickets) {
-      if (t.exp <= now) this.bindTickets.delete(nonce);
-    }
+    if (nonceRemoved > 0) this.persistDingtalkNonces();
     // 周期性快照：滑动续期只改内存里的 exp，靠这里把最新值写回持久层。
     // 不做每次请求都写 —— 那样 QPS 一高就是持续 IO。
     void this.persistSessions();
@@ -251,6 +251,42 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const obj: Record<string, Session> = {};
     for (const [token, s] of this.sessions) obj[token] = s;
     await this.store.saveSessions(obj);
+  }
+
+  // ---------------- 钉钉绑定凭证持久化 ----------------
+  /** 启动时把未消费、未过期的凭证还原到内存 Map（同步读热路径不变）。 */
+  private async loadDingtalkNonces(): Promise<void> {
+    let recs: DingtalkNonceRec[] = [];
+    try {
+      recs = await this.store.loadDingtalkNonces();
+    } catch (e) {
+      this.logger.error('加载钉钉绑定凭证失败：' + (e as Error).message);
+      return;
+    }
+    const now = Date.now() / 1000;
+    let loaded = 0;
+    for (const r of recs) {
+      if (r.exp <= now || r.kind !== 'pending') continue;
+      const p = r.payload as { unionid?: string; name?: string };
+      if (p?.unionid) {
+        this.pendingBinds.set(r.nonce, {
+          unionid: p.unionid, name: p.name || '', exp: r.exp,
+        });
+        loaded++;
+      }
+    }
+    if (loaded) this.logger.log(`已恢复 ${loaded} 个钉钉绑定凭证（重启后仍可完成绑定）`);
+  }
+
+  /** 内存 Map 变更后异步全量落盘；失败只告警，不影响本次绑定。 */
+  private persistDingtalkNonces(): void {
+    const recs: DingtalkNonceRec[] = [];
+    for (const [nonce, b] of this.pendingBinds) {
+      recs.push({ nonce, kind: 'pending', payload: { unionid: b.unionid, name: b.name }, exp: b.exp });
+    }
+    void this.store.saveDingtalkNonces(recs).catch((e) => {
+      this.logger.error('钉钉绑定凭证持久化失败：' + (e as Error).message);
+    });
   }
 
   // ---------------- 口令哈希（scrypt，与 Python 互通） ----------------
@@ -671,6 +707,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       name: name || '',
       exp: Date.now() / 1000 + 10 * 60,
     });
+    this.persistDingtalkNonces();
     return nonce;
   }
 
@@ -680,44 +717,12 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const b = this.pendingBinds.get(nonce);
     if (!b) return null;
     this.pendingBinds.delete(nonce);
-    if (b.exp <= Date.now() / 1000) return null;
-    return { unionid: b.unionid, name: b.name };
-  }
-
-  /** 管理员为指定账号生成一次性定向绑定凭证（10 分钟，重复生成会作废旧凭证）。 */
-  createDingtalkBindTicket(username: string, createdBy: string): string {
-    if (!this.getUser(username)) throw new Error('用户不存在：' + username);
-    for (const [nonce, t] of this.bindTickets) {
-      if (t.username === username) this.bindTickets.delete(nonce);
-    }
-    const nonce = randomBytes(24).toString('hex');
-    this.bindTickets.set(nonce, {
-      username,
-      createdBy: createdBy || 'machine',
-      exp: Date.now() / 1000 + 10 * 60,
-    });
-    this.audit('user:bind-dingtalk-ticket', true, createdBy || 'machine', '-', username);
-    return nonce;
-  }
-
-  /** 校验定向绑定凭证但不消费，避免后续步骤失败时浪费凭证。 */
-  getDingtalkBindTicket(nonce?: string): { username: string; createdBy: string } | null {
-    if (!nonce) return null;
-    const t = this.bindTickets.get(nonce);
-    if (!t) return null;
-    if (t.exp <= Date.now() / 1000) {
-      this.bindTickets.delete(nonce);
+    if (b.exp <= Date.now() / 1000) {
+      this.persistDingtalkNonces();
       return null;
     }
-    return { username: t.username, createdBy: t.createdBy };
-  }
-
-  /** 一次性消费定向绑定凭证。 */
-  consumeDingtalkBindTicket(nonce?: string): { username: string; createdBy: string } | null {
-    if (!nonce) return null;
-    const t = this.getDingtalkBindTicket(nonce);
-    if (t) this.bindTickets.delete(nonce);
-    return t;
+    this.persistDingtalkNonces();
+    return { unionid: b.unionid, name: b.name };
   }
 
   /** 将钉钉 unionid 绑定到指定本地账号（防重复绑定）。unionid 为空表示解绑。 */

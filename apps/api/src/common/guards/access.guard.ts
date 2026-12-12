@@ -43,7 +43,7 @@ const EXEMPT_MACHINE = new Set([
   '/api/auth/dingtalk/jsapi',
   '/api/auth/dingtalk/oauth-callback',
   '/api/auth/dingtalk/bind',
-  '/api/auth/dingtalk/bind-ticket',
+  '/api/auth/dingtalk/unbind',
   '/api/auth/dingtalk/config',
   '/health',
   // 前端「服务」胶囊的探测端点：必须无凭证可调（未登录 / 登录页也要能判断后端是否活着），

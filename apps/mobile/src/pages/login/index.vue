@@ -202,7 +202,10 @@ async function submitPwd() {
   try {
     await auth.signin(username.value, password.value, remember.value);
     // 与桌面端一致：若钉钉 OAuth 已完成身份校验但账号未绑定，此处登录成功后自动绑定。
-    await dt.bindAfterSignin();
+    // 结果显式提示，不再静默吞失败。
+    const bindResult = await dt.bindAfterSignin();
+    if (bindResult && bindResult.bound) toast.show('钉钉绑定成功，下次可直接扫码登录');
+    else if (bindResult && bindResult.error) toast.show('钉钉绑定未完成：' + bindResult.error);
     uni.reLaunch({ url: '/pages/index/index' });
   } catch (e) {
     toast.error(e.message || '登录失败');

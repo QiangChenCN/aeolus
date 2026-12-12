@@ -86,20 +86,7 @@ export class AdminController {
     }
   }
 
-  /** 管理员为账号生成一次性钉钉绑定链接（凭证本身不含 unionid）。 */
-  @RequirePerm('admin:users')
-  @Post('admin/user/dingtalk-bind-ticket')
-  createDingtalkBindTicket(@Req() req: Request, @Body() b: Record<string, any>) {
-    const cur = this.currentUser(req);
-    try {
-      const ticket = this.auth.createDingtalkBindTicket(String(b.username || ''), cur?.user || 'machine');
-      return { ok: true, ticket, expiresIn: 600 };
-    } catch (e) {
-      return { ok: false, error: (e as Error).message };
-    }
-  }
-
-  /** 管理员解除账号的钉钉绑定（无需用户在场授权）。 */
+  /** 管理员解除账号的钉钉绑定（无需用户在场授权）。绑定由用户在个人中心自助完成。 */
   @RequirePerm('admin:users')
   @Post('admin/user/dingtalk-unbind')
   dingtalkUnbind(@Body() b: Record<string, any>) {

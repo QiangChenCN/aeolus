@@ -127,6 +127,7 @@
 <script setup>
 import { ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
 import { User, Lock, List, DataLine, ChatDotRound } from '@element-plus/icons-vue';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { useDingtalkLogin } from '@shared/composables/useDingtalkLogin.js';
@@ -166,8 +167,11 @@ async function submit() {
       router.replace('/settings/profile');
       return;
     }
-    // 登录成功后，若有「已通过钉钉验证的待绑定凭证」则自动绑定当前账号
-    await dt.bindAfterSignin();
+    // 登录成功后，若有「已通过钉钉验证的待绑定凭证」则自动绑定当前账号。
+    // 结果通过 toast 显式反馈：此前失败被静默吞掉，用户以为登录成功却始终没绑上。
+    const bindResult = await dt.bindAfterSignin();
+    if (bindResult && bindResult.bound) ElMessage.success('钉钉绑定成功，下次可直接扫码登录');
+    else if (bindResult && bindResult.error) ElMessage.warning('钉钉绑定未完成：' + bindResult.error + '。可重新扫码登录后重试');
     router.replace(redirectTarget());
   } catch (e) {
     error.value = e.message || '登录失败';

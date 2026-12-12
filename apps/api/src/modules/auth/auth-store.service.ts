@@ -57,6 +57,17 @@ CREATE TABLE IF NOT EXISTS rbac_sessions (
   updated_at TIMESTAMPTZ  NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_rbac_sessions_exp ON rbac_sessions(exp);
+-- 钉钉一次性绑定凭证（OAuth/JSAPI 验证后签发的 pendingBinds）。
+-- 原先只存在 AuthService 内存 Map 里，后端重启即失效，用户扫码后没及时输密码/改密
+-- 就会拿到「绑定凭证无效或已过期」。落 PG 后重启可恢复，仍保留 exp 做一次性/过期校验。
+CREATE TABLE IF NOT EXISTS rbac_dingtalk_nonce (
+  nonce      TEXT PRIMARY KEY,
+  kind       TEXT NOT NULL,
+  payload    JSONB        NOT NULL,
+  exp        DOUBLE PRECISION NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_rbac_dingtalk_nonce_exp ON rbac_dingtalk_nonce(exp);
 CREATE TABLE IF NOT EXISTS rbac_audit (
   id         BIGSERIAL PRIMARY KEY,
   ts         TEXT        NOT NULL,
@@ -79,6 +90,15 @@ ALTER TABLE rbac_audit ADD COLUMN IF NOT EXISTS reason   TEXT NOT NULL DEFAULT '
 CREATE INDEX IF NOT EXISTS idx_rbac_audit_created ON rbac_audit(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_rbac_audit_decision ON rbac_audit(decision, created_at DESC);
 `;
+
+/** 钉钉一次性绑定凭证的持久化形态（kind='pending'；历史 'ticket' 行会被加载侧忽略）。 */
+export interface DingtalkNonceRec {
+  nonce: string;
+  kind: 'pending' | 'ticket';
+  payload: Record<string, unknown>;
+  /** 过期时间戳（秒，与 Date.now()/1000 同口径）。 */
+  exp: number;
+}
 
 /** 审计落库缓冲：攒够 AUDIT_FLUSH_SIZE 条或每 AUDIT_FLUSH_MS 毫秒刷一次。 */
 const AUDIT_FLUSH_SIZE = 50;
@@ -110,6 +130,7 @@ export class AuthStoreService implements OnModuleInit, OnModuleDestroy {
     roles: path.join(this.dataDir, '.roles.json'),
     policy: path.join(this.dataDir, '.pwpolicy.json'),
     sessions: path.join(this.dataDir, '.sessions.json'),
+    dingtalkNonce: path.join(this.dataDir, '.dingtalk_nonce.json'),
     audit: path.join(this.dataDir, '.audit.jsonl'),
   };
 
@@ -383,6 +404,55 @@ export class AuthStoreService implements OnModuleInit, OnModuleDestroy {
       );
     } catch {
       /* ignore */
+    }
+  }
+
+  // ------------------------------------------------------------ 钉钉一次性绑定凭证
+  /** 启动时载入全部未消费凭证；AuthService 只还原 pending（历史 ticket 行忽略）。 */
+  async loadDingtalkNonces(): Promise<DingtalkNonceRec[]> {
+    if (this.pg.isEnabled) {
+      try {
+        const rows = await this.pg.query<{
+          nonce: string; kind: string; payload: unknown; exp: number;
+        }>('SELECT nonce, kind, payload, exp FROM rbac_dingtalk_nonce');
+        return rows.map((r) => ({
+          nonce: r.nonce,
+          kind: r.kind as DingtalkNonceRec['kind'],
+          payload: r.payload as Record<string, unknown>,
+          exp: Number(r.exp),
+        }));
+      } catch (e) {
+        this.logger.error('读取钉钉绑定凭证失败，回落到文件：' + (e as Error).message);
+      }
+    }
+    const legacy = this.readJson<{ nonces?: DingtalkNonceRec[] }>(this.files.dingtalkNonce);
+    return Array.isArray(legacy?.nonces) ? legacy.nonces : [];
+  }
+
+  /** 全量覆盖写当前内存凭证（数量极小，全量替换天然反映删除/消费）。 */
+  async saveDingtalkNonces(nonces: DingtalkNonceRec[]): Promise<void> {
+    if (this.pg.isEnabled) {
+      try {
+        await this.pg.tx(async (c) => {
+          await c.query('DELETE FROM rbac_dingtalk_nonce');
+          for (const n of nonces) {
+            await c.query(
+              `INSERT INTO rbac_dingtalk_nonce(nonce, kind, payload, exp) VALUES ($1, $2, $3, $4)`,
+              [n.nonce, n.kind, JSON.stringify(n.payload), n.exp],
+            );
+          }
+        });
+        return;
+      } catch (e) {
+        this.logger.error('钉钉绑定凭证写入 PG 失败，回落到文件：' + (e as Error).message);
+      }
+    }
+    try {
+      const tmp = this.files.dingtalkNonce + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify({ nonces }), { mode: 0o600 });
+      fs.renameSync(tmp, this.files.dingtalkNonce);
+    } catch (e) {
+      this.logger.warn(`钉钉绑定凭证落盘失败：${(e as Error).message}`);
     }
   }
 

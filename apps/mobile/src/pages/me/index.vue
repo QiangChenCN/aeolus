@@ -28,6 +28,16 @@
         </view>
       </view>
 
+      <view class="sec-title">账号</view>
+      <view class="group">
+        <view class="cell" @click="onDingtalkTap">
+          <view class="c-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 12h8M12 8v8" stroke-linecap="round"/></svg></view>
+          <text class="c-label">钉钉绑定</text>
+          <text class="c-value">{{ auth.dingtalkBound ? '已绑定' : '未绑定' }}</text>
+          <svg class="c-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </view>
+      </view>
+
       <view class="sec-title">通用</view>
       <view class="group">
         <view class="cell" @click="toggleNotify">
@@ -94,8 +104,10 @@
 
 <script setup>
 import { computed, ref } from 'vue';
+import { onLoad } from '@dcloudio/uni-app';
 import { useToast } from 'wot-design-uni';
 import { useAuthStore } from '@shared/stores/auth.js';
+import { dingtalkBindUrl, dingtalkUnbindSelf } from '@shared/api/auth.js';
 import { useTabStateStore } from '../../stores/tab-state.js';
 import { setManualView, targetPath } from '@shared/utils/view-mode.js';
 import AppTabBar from '../../components/AppTabBar.vue';
@@ -115,6 +127,58 @@ function toDesktop() {
   }
   setManualView('desktop');
   window.location.replace(targetPath('mobile', window.location.pathname, window.location.search));
+}
+
+// 钉钉绑定回调跳回本页（完整页面加载），onLoad 拿到 dtbind 结果后提示并刷新会话状态。
+onLoad((options) => {
+  if (options && options.dtbind === 'success') {
+    toast('钉钉绑定成功');
+    void auth.bootstrap();
+  } else if (options && options.dtbind === 'error') {
+    toast('钉钉绑定失败：' + (options.msg || '未知原因'));
+  }
+});
+
+const bindingDing = ref(false);
+async function onDingtalkTap() {
+  if (bindingDing.value) return;
+  if (auth.dingtalkBound) {
+    // 已绑定：二次确认后自助解绑。
+    const ok = await new Promise<boolean>((resolve) => {
+      uni.showModal({
+        title: '钉钉解绑',
+        content: '确认解除当前账号与钉钉的绑定？解绑后将无法在钉钉内免登，可随时重新绑定。',
+        confirmText: '确认解绑', cancelText: '取消',
+        success: (r) => resolve(!!r.confirm),
+        fail: () => resolve(false),
+      });
+    });
+    if (!ok) return;
+    bindingDing.value = true;
+    try {
+      const r = await dingtalkUnbindSelf();
+      if (!r || !r.ok) throw new Error((r && r.error) || '解绑失败');
+      auth.dingtalkBound = false;
+      toast('已解除钉钉绑定');
+    } catch (e) {
+      toast('解绑失败：' + ((e && e.message) || '未知原因'));
+    } finally {
+      bindingDing.value = false;
+    }
+    return;
+  }
+  // 未绑定：跳钉钉授权页，回调后由后端绑到当前账号并跳回本页。
+  bindingDing.value = true;
+  try {
+    const r = await dingtalkBindUrl('mobile');
+    if (!r || !r.ok || !r.authorizeUrl) throw new Error((r && r.error) || '获取授权地址失败');
+    if (typeof window !== 'undefined') window.location.href = r.authorizeUrl;
+    else toast('请在浏览器中打开以完成钉钉绑定');
+  } catch (e) {
+    toast('发起绑定失败：' + ((e && e.message) || '未知原因'));
+  } finally {
+    bindingDing.value = false;
+  }
 }
 
 const displayName = computed(() => auth.name || auth.user || '用户');
