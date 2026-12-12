@@ -39,6 +39,7 @@ const MOBILE_TO_DESKTOP = {
   'pages/att/index': '/attend-period',
   'pages/msg/index': '/im-contact',
   'pages/me/index': '/settings/profile',
+  'pages/monitor/index': '/realtime-monitor',
 };
 const DESKTOP_TO_MOBILE = {
   '/': 'pages/index/index',
@@ -47,6 +48,7 @@ const DESKTOP_TO_MOBILE = {
   '/attend-period': 'pages/att/index',
   '/im-contact': 'pages/msg/index',
   '/settings/profile': 'pages/me/index',
+  '/realtime-monitor': 'pages/monitor/index',
 };
 
 function mobileBaseOf(opts) {

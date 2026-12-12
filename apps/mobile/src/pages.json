@@ -32,6 +32,10 @@
     {
       "path": "pages/me/index",
       "style": { "navigationStyle": "custom" }
+    },
+    {
+      "path": "pages/monitor/index",
+      "style": { "navigationStyle": "custom" }
     }
   ],
   "globalStyle": {

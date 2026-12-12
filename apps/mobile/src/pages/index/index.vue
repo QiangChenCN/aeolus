@@ -19,11 +19,28 @@
         </view>
       </view>
 
+      <view class="monitor-card" @click="openMonitor('score')">
+        <view class="mc-top">
+          <view class="mc-title">实时监控<view class="mc-live">LIVE</view></view>
+          <view class="mc-updated">{{ monitorUpdated ? '更新 ' + monitorUpdated.slice(5, 19) : '点击查看实时数据' }}</view>
+        </view>
+        <view class="mc-stats">
+          <view class="mc-stat"><text class="mc-num">{{ monitorStats.pushed }}</text><text class="mc-label">推配送单量</text></view>
+          <view class="mc-stat"><text class="mc-num" :class="{ warn: num(monitorStats.t8) > 0 }">{{ monitorStats.t8 }}</text><text class="mc-label">T8超时单</text></view>
+          <view class="mc-stat"><text class="mc-num" :class="{ warn: num(monitorStats.violation) > 0 }">{{ monitorStats.violation }}</text><text class="mc-label">违规单</text></view>
+        </view>
+        <view class="mc-modules">
+          <view class="mc-module" @click.stop="openMonitor('score')">得分 ›</view>
+          <view class="mc-module" @click.stop="openMonitor('rate')">达成 ›</view>
+          <view class="mc-module" @click.stop="openMonitor('order')">违规 ›</view>
+        </view>
+      </view>
+
       <view class="sec-title">快捷入口</view>
       <view class="grid">
-        <view class="q-item" @click="toast('数据看板（演示）')">
+        <view class="q-item" @click="openMonitor('score')">
           <view class="q-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" stroke-linecap="round"/></svg></view>
-          <text class="q-label">数据看板</text>
+          <text class="q-label">监控看板</text>
         </view>
         <view class="q-item" @click="toast('站点与人员（演示）')">
           <view class="q-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.7-3 3-4.5 5.5-4.5s4.8 1.5 5.5 4.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2 .3 3.6 1.5 4 3.9" stroke-linecap="round"/></svg></view>
@@ -72,10 +89,12 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { onShow } from '@dcloudio/uni-app';
 import { useToast } from 'wot-design-uni';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { useTabStateStore } from '../../stores/tab-state.js';
+import { fetchAssessmentStation } from '../../api/monitor.js';
 import AppTabBar from '../../components/AppTabBar.vue';
 import AuthGate from '../../components/AuthGate.vue';
 
@@ -86,6 +105,33 @@ function onScroll(e) { tabState.setScroll('home', e.detail.scrollTop); }
 const displayName = computed(() => auth.name || auth.user || '用户');
 const toastApi = useToast();
 function toast(msg) { toastApi.show(msg); }
+
+/* 首页实时快照：只读今日已落盘数据，点击任意区域直达完整监控看板。 */
+const monitorStats = ref({ pushed: '—', t8: '—', violation: '—' });
+const monitorUpdated = ref('');
+let lastPreviewAt = 0;
+function num(x) { const n = Number(x); return Number.isFinite(n) ? n : 0; }
+function loadMonitorPreview() {
+  if (!auth.authenticated || Date.now() - lastPreviewAt < 3000) return;
+  lastPreviewAt = Date.now();
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  fetchAssessmentStation({ start: today, end: today }).then((resp) => {
+    if (!resp || !resp.ok || !Array.isArray(resp.rows)) return;
+    const active = resp.rows.filter((r) => r && num(r.pushed_order_volume) > 0);
+    const sum = (key) => active.reduce((a, r) => a + num(r[key]), 0);
+    monitorStats.value = {
+      pushed: sum('pushed_order_volume'),
+      t8: sum('t8_timeout'),
+      violation: sum('complaint') + sum('bad_review') + sum('claim'),
+    };
+    if (resp.fetched_at) monitorUpdated.value = resp.fetched_at;
+  }).catch(() => { /* 预览失败不影响工作台其他功能 */ });
+}
+onShow(loadMonitorPreview);
+watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
+function openMonitor(view) {
+  uni.navigateTo({ url: '/pages/monitor/index?view=' + view });
+}
 </script>
 
 <style scoped>
@@ -119,6 +165,43 @@ function toast(msg) { toastApi.show(msg); }
 .metric .n { font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .metric .n.warn { color: var(--danger); }
 .metric .t { margin-top: 2px; font-size: 12px; color: var(--ink-500); }
+
+.monitor-card {
+  margin: -12px 20px 0; position: relative; z-index: 2;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--radius-m); padding: 14px 16px 12px;
+  box-shadow: 0 10px 24px rgba(140,60,15,.12);
+}
+.monitor-card:active { opacity: .85; }
+.mc-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.mc-title { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 800; }
+.mc-live {
+  font-size: 9px; font-weight: 800; letter-spacing: .08em;
+  color: var(--brand-600); background: var(--brand-50);
+  border-radius: 999px; padding: 3px 7px;
+}
+.mc-updated { font-size: 11px; color: var(--ink-500); font-variant-numeric: tabular-nums; }
+.mc-stats {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px; margin-top: 12px;
+}
+.mc-stat { background: var(--paper); border-radius: 11px; padding: 10px 8px; text-align: center; min-width: 0; }
+.mc-num {
+  display: block; font-size: 20px; font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mc-num.warn { color: var(--danger); }
+.mc-label { display: block; margin-top: 3px; font-size: 10.5px; color: var(--ink-500); }
+.mc-modules {
+  display: flex; gap: 8px; margin-top: 12px;
+  border-top: 1px solid var(--line); padding-top: 10px;
+}
+.mc-module {
+  flex: 1; text-align: center; font-size: 12px; font-weight: 600;
+  color: var(--brand-600); padding: 4px 0;
+}
+.mc-module:active { opacity: .6; }
 
 .grid {
   display: grid; grid-template-columns: repeat(4, 1fr);
