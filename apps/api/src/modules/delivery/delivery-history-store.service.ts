@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS delivery_history (
   captured_at TEXT,
   UNIQUE(stat_date, order_no));
 CREATE INDEX IF NOT EXISTS idx_delivery_history_date_team ON delivery_history(stat_date, team_id);
+COMMENT ON TABLE delivery_history IS '历史运单明细';
 CREATE TABLE IF NOT EXISTS delivery_history_meta (
   k          TEXT PRIMARY KEY,
   v          TEXT NOT NULL,

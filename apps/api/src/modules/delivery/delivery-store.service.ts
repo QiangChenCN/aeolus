@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS delivery_realtime (
   created_at  TEXT,
   UNIQUE(stat_date, order_no));
 CREATE INDEX IF NOT EXISTS idx_delivery_realtime_date_team ON delivery_realtime(stat_date, team_id);
+COMMENT ON TABLE delivery_realtime IS '实时运单明细';
 `;
 
 /** 运单号取值键（与 Python order_rules 同口径），用于行去重键 `UNIQUE(stat_date, order_no)`。

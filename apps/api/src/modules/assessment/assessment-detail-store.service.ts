@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS delivery_realtime (
   created_at  TEXT,
   UNIQUE(stat_date, order_no));
 CREATE INDEX IF NOT EXISTS idx_delivery_realtime_date_team ON delivery_realtime(stat_date, team_id);
+COMMENT ON TABLE delivery_realtime IS '实时运单明细';
 
 CREATE TABLE IF NOT EXISTS violation_realtime (
   id           SERIAL PRIMARY KEY,
