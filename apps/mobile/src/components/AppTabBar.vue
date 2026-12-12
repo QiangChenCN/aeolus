@@ -23,8 +23,7 @@
         <!-- 我的 -->
         <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="8" r="3.5"/><path d="M5 19.5c1-3.6 3.8-5.5 7-5.5s6 1.9 7 5.5" stroke-linecap="round"/></svg>
 
-        <view v-if="tab.key === 'task'" class="badge">3</view>
-        <view v-if="tab.key === 'msg' && current !== 'msg'" class="badge">2</view>
+        <view v-if="tab.key === 'msg' && current !== 'msg' && messages.unreadCount > 0" class="badge">{{ messages.unreadCount }}</view>
       </view>
       <text class="tab-label">{{ tab.label }}</text>
     </view>
@@ -32,6 +31,9 @@
 </template>
 
 <script setup>
+import { useMessagesStore } from '../stores/messages.js';
+
+const messages = useMessagesStore();
 const props = defineProps({
   // 当前页标识：home | task | att | msg | me
   current: { type: String, required: true },
