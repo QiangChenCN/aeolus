@@ -11,58 +11,85 @@
         @scroll="onScroll"
         @refresherrefresh="onPullRefresh"
       >
-        <!-- 顶部区：身份与场景 ---- 明确「谁在看、看哪天、数据是否新鲜」 -->
+        <!-- 顶栏：身份 + 场景 + 数据新鲜度 -->
         <view class="hero">
-          <view class="hero-row">
-            <view class="identity">
-              <view class="avatar">{{ avatarChar }}</view>
-              <view class="identity-txt">
-                <view class="greeting">{{ greeting }}，{{ displayName }}</view>
-                <view class="identity-sub">{{ roleLabel }} · {{ todayLabel }}</view>
+          <view class="hero-glow hero-glow-a"></view>
+          <view class="hero-glow hero-glow-b"></view>
+          <view class="hero-grid"></view>
+          <view class="hero-inner">
+            <view class="hero-row">
+              <view class="identity">
+                <view class="avatar">
+                  <text class="avatar-char">{{ avatarChar }}</text>
+                  <view class="avatar-ring"></view>
+                </view>
+                <view class="identity-txt">
+                  <view class="greeting">{{ greeting }}，{{ displayName }}</view>
+                  <view class="identity-sub">{{ roleLabel }} · {{ todayLabel }}</view>
+                </view>
+              </view>
+              <view class="hero-actions">
+                <view class="icon-btn" aria-label="消息" @click="go('msg')">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" stroke-linecap="round"/>
+                    <path d="M10.3 21a2 2 0 0 0 3.4 0"/>
+                  </svg>
+                  <view v-if="unreadCount" class="icon-badge">{{ unreadCount }}</view>
+                </view>
+                <view class="icon-btn" :class="{ spinning: pulling }" aria-label="刷新" @click="refreshAll">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                    <path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round"/>
+                    <path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </view>
               </view>
             </view>
-            <view class="hero-actions">
-              <view class="icon-btn" aria-label="消息" @click="go('msg')">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
-                  <path d="M18 8a6 6 0 1 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" stroke-linecap="round"/>
-                  <path d="M10.3 21a2 2 0 0 0 3.4 0" stroke-linecap="round"/>
-                </svg>
-                <view v-if="unreadCount" class="icon-badge">{{ unreadCount }}</view>
-              </view>
-              <view class="icon-btn" :class="{ spinning: pulling }" aria-label="刷新" @click="refreshAll">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
-                  <path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round"/>
-                  <path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </view>
-            </view>
-          </view>
 
-          <view class="hero-title">今日概览</view>
-          <view class="hero-status">
-            <view class="live-dot" :class="{ loading: snapshotState === 'loading' }"></view>
-            <text>{{ statusText }}</text>
-            <text class="sep">·</text>
-            <text>{{ monitorUpdated ? '更新 ' + shortTime(monitorUpdated) : '等待数据' }}</text>
-            <text v-if="snapshotState === 'error'" class="status-err">读取失败，下拉重试</text>
+            <view class="hero-heading">
+              <view class="hero-eyebrow"><view class="hero-eyebrow-bar"></view>TODAY OVERVIEW</view>
+              <view class="hero-title">今日概览</view>
+              <view class="hero-status">
+                <view class="live-dot" :class="{ loading: snapshotState === 'loading' }"></view>
+                <text>{{ statusText }}</text>
+                <text class="sep">·</text>
+                <text>{{ monitorUpdated ? '更新 ' + shortTime(monitorUpdated) : '等待数据' }}</text>
+                <text v-if="snapshotState === 'error'" class="status-err">读取失败，下拉重试</text>
+              </view>
+            </view>
           </view>
         </view>
 
-        <!-- P0 数据概览：三个关键指标，一屏可见、点击直达对应看板视图 -->
+        <!-- P0 数据概览：主指标突出 + 三项并列 -->
         <view class="metrics">
           <view
-            v-for="m in metrics"
+            v-for="(m, i) in metrics"
             :key="m.key"
             class="metric"
-            :class="{ warn: m.warn }"
+            :class="[i === 0 ? 'feature' : 'compact', { warn: m.warn }]"
             @click="openMonitor(m.view)"
           >
-            <view class="metric-value">{{ m.value }}</view>
-            <view class="metric-label">{{ m.label }}</view>
+            <block v-if="i === 0">
+              <view class="feature-top">
+                <text class="feature-label">{{ m.label }}</text>
+                <view class="feature-trend">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 17l5-5 4 3 7-8" stroke-linecap="round" stroke-linejoin="round"/><path d="M15 7h5v5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </view>
+              </view>
+              <view class="feature-value-row">
+                <text class="feature-value">{{ m.value }}</text>
+                <text class="feature-unit">单</text>
+              </view>
+              <view class="feature-foot"><view class="feature-foot-line"></view><text>点击查看完整看板</text></view>
+            </block>
+            <block v-else>
+              <view class="compact-label">{{ m.label }}</view>
+              <view class="compact-value">{{ m.value }}</view>
+              <view class="compact-bar" :class="{ 'bar-warn': m.warn, 'bar-zero': m.value === 0 || m.value === '0' || m.value === '—' }"><view class="compact-bar-fill"></view></view>
+            </block>
           </view>
         </view>
 
-        <!-- 改密提醒：仅未改密时出现，属于阻断性提示，置于核心操作之前 -->
+        <!-- 改密提醒 -->
         <wd-notice-bar
           v-if="auth.mustChange"
           class="must-change"
@@ -70,7 +97,7 @@
           type="warning"
         />
 
-        <!-- P0 行动区：待办优先级最高，默认 2 条、可展开，空态与加载态独立呈现 -->
+        <!-- P0 行动区：待你处理 -->
         <view class="section">
           <view class="section-head">
             <view class="sh-left">
@@ -102,6 +129,7 @@
               :class="t.level"
               @click="onTodo(t)"
             >
+              <view class="todo-rail"></view>
               <view class="todo-ico"><ListIcon :name="t.icon" /></view>
               <view class="todo-main">
                 <view class="todo-title">{{ t.title }}</view>
@@ -113,7 +141,7 @@
           </view>
         </view>
 
-        <!-- P1 快捷入口：按权限收敛，默认只露出最高频的 4 个入口 -->
+        <!-- P1 快捷入口 -->
         <view class="section">
           <view class="section-head">
             <text class="section-title">快捷入口</text>
@@ -133,7 +161,7 @@
           </view>
         </view>
 
-        <!-- P1 消息预览：工作台内给出摘要，完整列表仍在消息 tab -->
+        <!-- P1 消息预览 -->
         <view class="section">
           <view class="section-head">
             <text class="section-title">最新消息</text>
@@ -269,7 +297,7 @@ function fmtRate(v, digits = 2) {
 }
 const metrics = computed(() => [
   { key: 'completed', label: '配送完成单量', value: monitorStats.value.completed, view: 'score' },
-  { key: 'ontime', label: '准时率', value: fmtRate(monitorStats.value.ontime), view: 'rate' },
+  { key: 'ontime', label: '准时率', value: fmtRate(monitorStats.value.ontime), view: 'rate', warn: false },
   { key: 't8', label: 'T8 超时单', value: monitorStats.value.t8, view: 'order', warn: num(monitorStats.value.t8) > 0 },
   { key: 'violation', label: '违规单', value: monitorStats.value.violation, view: 'order', warn: num(monitorStats.value.violation) > 0 },
 ]);
@@ -336,81 +364,152 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
 </script>
 
 <style scoped>
-.workbench { background: var(--paper); }
+.workbench {
+  --brand-700: #b83700;
+  --brand-line: #ffd9c7;
+  --surface-2: #fff4ed;
+  background: var(--paper);
+}
 
-/* 顶部区 ---------------------------------------------------------- */
+/* ── 顶栏 ─────────────────────────────────────────────────────────── */
 .hero {
-  padding: var(--m-top-gap) 20px 36px;
-  background:
-    radial-gradient(340px 220px at 110% -30%, rgba(255,255,255,.22) 0%, transparent 60%),
-    linear-gradient(145deg, var(--brand-500) 0%, var(--brand-600) 88%);
-  color: #fff; border-bottom-right-radius: 28px;
-  position: relative; overflow: hidden;
+  position: relative;
+  overflow: hidden;
+  padding: calc(var(--m-top-gap) + 4px) 20px 54px;
+  color: #fff;
+  background: linear-gradient(128deg, #ff6a24 0%, var(--brand-500) 46%, var(--brand-700) 100%);
+  border-bottom-left-radius: 30px;
+  border-bottom-right-radius: 30px;
 }
-.hero::after {
-  content: 'A'; position: absolute; right: 8px; top: -32px;
-  font-size: 124px; font-weight: 800; font-style: italic;
-  color: rgba(255,255,255,.09); line-height: 1; pointer-events: none;
+.hero-inner { position: relative; z-index: 2; }
+.hero-glow { position: absolute; border-radius: 50%; pointer-events: none; }
+.hero-glow-a {
+  width: 250px; height: 250px; right: -80px; top: -120px;
+  background: radial-gradient(circle at 50% 50%, rgba(255,255,255,.28), rgba(255,255,255,0) 68%);
 }
-.hero-row, .hero-title, .hero-status { position: relative; z-index: 1; }
+.hero-glow-b {
+  width: 190px; height: 190px; left: -60px; bottom: -110px;
+  background: radial-gradient(circle at 50% 50%, rgba(255,220,190,.24), rgba(255,255,255,0) 70%);
+}
+.hero-grid {
+  position: absolute; inset: 0; pointer-events: none; opacity: .16;
+  background-image:
+    linear-gradient(rgba(255,255,255,.5) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255,255,255,.5) 1px, transparent 1px);
+  background-size: 26px 26px;
+  -webkit-mask-image: radial-gradient(circle at 82% 8%, #000 0%, transparent 58%);
+  mask-image: radial-gradient(circle at 82% 8%, #000 0%, transparent 58%);
+}
 .hero-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .avatar {
-  width: 42px; height: 42px; border-radius: 14px; flex-shrink: 0;
-  background: rgba(255,255,255,.94); color: var(--brand-600);
-  font-size: 18px; font-weight: 800; display: grid; place-items: center;
+  position: relative; width: 46px; height: 46px; border-radius: 15px; flex-shrink: 0;
+  background: rgba(255,255,255,.95);
+  display: grid; place-items: center;
+  box-shadow: 0 6px 14px rgba(140,52,0,.28);
 }
+.avatar-char { color: var(--brand-600); font-size: 19px; font-weight: 800; line-height: 1; }
+.avatar-ring { position: absolute; inset: -3px; border: 1.5px solid rgba(255,255,255,.4); border-radius: 18px; }
 .identity-txt { min-width: 0; }
-.greeting { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.identity-sub { margin-top: 3px; font-size: 11px; color: rgba(255,255,255,.8); }
+.greeting { font-size: 16px; font-weight: 700; letter-spacing: .01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.identity-sub { margin-top: 4px; font-size: 11px; color: rgba(255,255,255,.82); }
 .hero-actions { display: flex; gap: 8px; flex-shrink: 0; }
 .icon-btn {
-  position: relative; width: 36px; height: 36px; border-radius: 12px;
+  position: relative; width: 38px; height: 38px; border-radius: 13px;
   display: grid; place-items: center; color: #fff;
-  background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.34);
+  background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.34);
+  backdrop-filter: blur(4px);
+  transition: background-color var(--dur-base) ease, transform var(--dur-base) ease;
 }
-.icon-btn svg { width: 18px; height: 18px; }
-.icon-btn:active { background: rgba(255,255,255,.34); }
+.icon-btn svg { width: 19px; height: 19px; }
+.icon-btn:active { background: rgba(255,255,255,.32); transform: scale(.94); }
 .icon-btn.spinning svg { animation: spin 1s linear infinite; }
 .icon-badge {
   position: absolute; top: -5px; right: -5px; min-width: 16px; height: 16px;
   padding: 0 4px; box-sizing: content-box; border-radius: 999px;
-  background: var(--danger); color: #fff; border: 2px solid #fff;
-  font-size: 10px; font-weight: 700; line-height: 16px; text-align: center;
+  background: #fff; color: var(--brand-600); border: 0;
+  font-size: 10px; font-weight: 800; line-height: 16px; text-align: center;
+  box-shadow: 0 2px 6px rgba(140,52,0,.3);
 }
-.hero-title { margin-top: 18px; font-size: 26px; font-weight: 800; letter-spacing: .01em; }
-.hero-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 7px; font-size: 11.5px; color: rgba(255,255,255,.9); }
-.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #a8f0b8; box-shadow: 0 0 0 3px rgba(168,240,184,.22); flex-shrink: 0; }
+.hero-heading { margin-top: 22px; }
+.hero-eyebrow {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 9.5px; font-weight: 800; letter-spacing: .18em; color: rgba(255,255,255,.7);
+}
+.hero-eyebrow-bar { width: 18px; height: 2px; border-radius: 2px; background: rgba(255,255,255,.85); }
+.hero-title { margin-top: 7px; font-size: 27px; font-weight: 800; letter-spacing: .01em; }
+.hero-status { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 9px; font-size: 11.5px; color: rgba(255,255,255,.92); }
+.live-dot { width: 7px; height: 7px; border-radius: 50%; background: #b6f5c4; box-shadow: 0 0 0 3px rgba(182,245,196,.24); flex-shrink: 0; }
 .live-dot.loading { animation: pulse 1s ease-in-out infinite; }
 .sep { opacity: .55; }
-.status-err { color: #ffe1a8; }
+.status-err { color: #ffe0b2; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes pulse { 50% { opacity: .3; } }
 
-/* 核心指标 -------------------------------------------------------- */
-.metrics { display: flex; gap: 6px; margin: -24px 20px 0; position: relative; z-index: 2; }
+/* ── 核心指标：主卡 + 三并列 ───────────────────────────────────────── */
+.metrics {
+  position: relative; z-index: 3;
+  display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px;
+  margin: -32px 16px 0;
+}
 .metric {
-  flex: 1; min-width: 0; padding: 14px 4px 12px; box-sizing: border-box;
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-  box-shadow: 0 10px 24px rgba(140,60,15,.10);
+  background: var(--card); border: 1px solid var(--line);
+  transition: transform var(--dur-slow) var(--ease-apple), box-shadow var(--dur-slow) var(--ease-apple);
 }
-.metric:active { opacity: .72; }
-.metric-value {
-  font-size: 17px; font-weight: 800; line-height: 1.1;
+.metric:active { transform: scale(.985); }
+.metric.feature {
+  grid-column: span 6;
+  position: relative; overflow: hidden;
+  border-radius: 20px; padding: 16px 18px 14px;
+  box-shadow: 0 14px 30px rgba(150,60,10,.13);
+}
+.metric.feature::before {
+  content: ''; position: absolute; right: -40px; top: -50px;
+  width: 150px; height: 150px; border-radius: 50%;
+  background: radial-gradient(circle, var(--brand-line) 0%, rgba(255,217,199,0) 70%);
+  opacity: .7;
+}
+.feature-top { position: relative; display: flex; align-items: center; justify-content: space-between; }
+.feature-label { font-size: 12px; font-weight: 700; color: var(--ink-500); letter-spacing: .02em; }
+.feature-trend {
+  width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center;
+  background: var(--brand-50); color: var(--brand-600);
+}
+.feature-trend svg { width: 15px; height: 15px; }
+.feature-value-row { position: relative; display: flex; align-items: baseline; gap: 6px; margin-top: 6px; }
+.feature-value {
+  font-size: 38px; font-weight: 800; line-height: 1; letter-spacing: -.02em;
+  font-variant-numeric: tabular-nums; color: var(--brand-600);
+}
+.feature-unit { font-size: 12px; font-weight: 600; color: var(--ink-500); }
+.feature-foot { position: relative; display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.feature-foot-line { width: 16px; height: 2px; border-radius: 2px; background: var(--brand-500); }
+.feature-foot text { font-size: 10.5px; color: var(--ink-300); }
+.metric.compact {
+  grid-column: span 2; min-width: 0;
+  border-radius: 15px; padding: 12px 10px 11px;
+  box-shadow: 0 8px 18px rgba(150,60,10,.08);
+}
+.compact-label { font-size: 10px; font-weight: 600; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.compact-value {
+  margin-top: 7px; font-size: 17px; font-weight: 800; line-height: 1.05;
   font-variant-numeric: tabular-nums; color: var(--ink-900);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.metric.warn .metric-value { color: var(--danger); }
-.metric-label { margin-top: 6px; font-size: 10px; font-weight: 600; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.metric.warn .compact-value { color: var(--danger); }
+.compact-bar { height: 3px; border-radius: 3px; margin-top: 9px; background: var(--brand-line); overflow: hidden; }
+.compact-bar-fill { width: 62%; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--brand-500), var(--brand-600)); }
+.compact-bar.bar-warn { background: var(--danger-bg); }
+.compact-bar.bar-warn .compact-bar-fill { background: var(--danger); }
+.compact-bar.bar-zero { opacity: 0; }
 
 .must-change { display: block; margin: 12px 20px 0; }
 
-/* 通用区块 -------------------------------------------------------- */
-.section { margin-top: 22px; }
-.section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 20px 10px; }
-.sh-left { display: flex; align-items: center; gap: 7px; min-width: 0; }
-.section-title { font-size: 15px; font-weight: 800; letter-spacing: .01em; }
+/* ── 通用区块 ─────────────────────────────────────────────────────── */
+.section { margin-top: 26px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 20px 11px; }
+.sh-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.section-title { font-size: 15px; font-weight: 800; letter-spacing: .01em; color: var(--ink-900); }
 .count-pill {
   min-width: 20px; height: 20px; padding: 0 6px; box-sizing: border-box;
   border-radius: 999px; background: var(--brand-50); color: var(--brand-600);
@@ -420,41 +519,48 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
 .sh-link:active { opacity: .6; }
 .sh-sub { font-size: 11px; color: var(--ink-300); flex-shrink: 0; }
 
-/* 待办 ------------------------------------------------------------ */
-.todo-list { margin: 0 20px; display: flex; flex-direction: column; gap: 8px; }
+/* ── 待办 ─────────────────────────────────────────────────────────── */
+.todo-list { margin: 0 20px; display: flex; flex-direction: column; gap: 9px; }
 .todo {
-  display: flex; align-items: center; gap: 10px; min-height: 64px;
-  padding: 11px 12px; box-sizing: border-box;
-  background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+  position: relative; overflow: hidden;
+  display: flex; align-items: center; gap: 11px; min-height: 66px;
+  padding: 11px 13px 11px 15px; box-sizing: border-box;
+  background: var(--card); border: 1px solid var(--line); border-radius: 15px;
+  box-shadow: 0 4px 12px rgba(150,60,10,.04);
+  transition: transform var(--dur-base) ease, box-shadow var(--dur-base) ease;
 }
-.todo:active { opacity: .7; }
-.todo.danger { background: #fffafa; border-color: #f5cecb; }
-.todo.warn { background: #fffdf8; border-color: #f7dfae; }
+.todo:active { transform: scale(.99); box-shadow: 0 2px 8px rgba(150,60,10,.06); }
+.todo-rail { position: absolute; left: 0; top: 12px; bottom: 12px; width: 3px; border-radius: 0 3px 3px 0; background: var(--line); }
+.todo.danger { background: linear-gradient(90deg, #fff8f7 0%, var(--card) 42%); border-color: #f6d9d6; }
+.todo.danger .todo-rail { background: var(--danger); }
+.todo.warn { background: linear-gradient(90deg, #fffbf3 0%, var(--card) 42%); border-color: #f6e4c0; }
+.todo.warn .todo-rail { background: var(--warn); }
+.todo.info .todo-rail { background: var(--info); }
 .todo-ico {
-  width: 34px; height: 34px; border-radius: 10px; flex-shrink: 0;
+  width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
   display: grid; place-items: center; background: var(--brand-50); color: var(--brand-600);
 }
-.todo-ico :deep(svg) { width: 17px; height: 17px; }
+.todo-ico :deep(svg) { width: 18px; height: 18px; }
 .todo.danger .todo-ico { background: var(--danger-bg); color: var(--danger); }
 .todo.warn .todo-ico { background: var(--warn-bg); color: var(--warn); }
 .todo.info .todo-ico { background: var(--info-bg); color: var(--info); }
 .todo-main { flex: 1; min-width: 0; }
-.todo-title { font-size: 13.5px; font-weight: 600; color: var(--ink-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.todo-sub { margin-top: 3px; font-size: 11px; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.todo-tag { font-size: 10.5px; font-weight: 700; padding: 3px 8px; border-radius: 999px; flex-shrink: 0; }
+.todo-title { font-size: 13.5px; font-weight: 650; color: var(--ink-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-sub { margin-top: 4px; font-size: 11px; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.todo-tag { font-size: 10.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px; flex-shrink: 0; }
 .todo-tag.danger { background: var(--danger-bg); color: var(--danger); }
 .todo-tag.warn { background: var(--warn-bg); color: var(--warn); }
 .todo-tag.info { background: var(--info-bg); color: var(--info); }
 .todo-arrow { width: 13px; height: 13px; color: var(--ink-300); flex-shrink: 0; }
 
 .empty-inline {
-  margin: 0 20px; padding: 30px 16px; border-radius: 14px; text-align: center;
+  margin: 0 20px; padding: 30px 16px; border-radius: 15px; text-align: center;
   background: var(--card); border: 1px dashed var(--line);
   color: var(--ink-300); font-size: 12.5px; line-height: 1.6;
 }
 .empty-inline svg { display: block; width: 28px; height: 28px; margin: 0 auto 8px; color: var(--ink-300); }
 .empty-inline.small { padding: 22px 16px; }
-.todo-loading { margin: 0 20px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.todo-loading { margin: 0 20px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 15px; }
 .sk-line {
   height: 12px; border-radius: 6px; margin-bottom: 10px;
   background: linear-gradient(90deg, var(--paper) 25%, var(--line) 50%, var(--paper) 75%);
@@ -464,67 +570,68 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
 .sk-line:last-child { margin-bottom: 0; }
 @keyframes shimmer { to { background-position: -200% 0; } }
 
-/* 快捷入口 -------------------------------------------------------- */
+/* ── 快捷入口 ─────────────────────────────────────────────────────── */
 .quick-grid {
-  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
-  margin: 0 20px; padding: 14px 8px; box-sizing: border-box;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px;
+  margin: 0 20px; padding: 16px 8px; box-sizing: border-box;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-m);
+  box-shadow: 0 4px 12px rgba(150,60,10,.04);
 }
-.quick { display: flex; flex-direction: column; align-items: center; gap: 7px; min-height: 66px; padding: 4px 0; }
-.quick:active { opacity: .65; }
+.quick { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 68px; padding: 4px 0; }
+.quick:active { opacity: .6; }
 .quick-ico {
-  position: relative; width: 40px; height: 40px; border-radius: 13px;
+  position: relative; width: 42px; height: 42px; border-radius: 14px;
   display: grid; place-items: center;
+  transition: transform var(--dur-base) ease;
 }
-.quick-ico :deep(svg) { width: 19px; height: 19px; }
+.quick:active .quick-ico { transform: translateY(-2px); }
+.quick-ico :deep(svg) { width: 20px; height: 20px; }
 .quick-badge {
-  position: absolute; top: -4px; right: -4px; min-width: 15px; height: 15px;
+  position: absolute; top: -5px; right: -5px; min-width: 15px; height: 15px;
   padding: 0 3px; box-sizing: content-box; border-radius: 999px;
-  background: var(--danger); color: #fff; border: 1.5px solid var(--card);
-  font-size: 9px; font-weight: 700; line-height: 15px; text-align: center;
+  background: var(--brand-600); color: #fff; border: 1.5px solid var(--card);
+  font-size: 9px; font-weight: 800; line-height: 15px; text-align: center;
 }
 .quick-label { font-size: 11px; font-weight: 600; color: var(--ink-700); }
 .more-quick { margin-top: 8px; text-align: center; padding: 8px; font-size: 12px; font-weight: 600; color: var(--brand-600); }
 .caret { display: inline-block; font-size: 14px; transition: transform 180ms var(--ease-out-quart); }
 .caret.open { transform: rotate(90deg); }
 
-/* 消息 ------------------------------------------------------------ */
-.msg-preview { margin: 0 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.msg-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+/* ── 消息 ─────────────────────────────────────────────────────────── */
+.msg-preview { margin: 0 20px; background: var(--card); border: 1px solid var(--line); border-radius: 15px; overflow: hidden; box-shadow: 0 4px 12px rgba(150,60,10,.04); }
+.msg-row { display: flex; align-items: center; gap: 11px; padding: 12px 14px; }
 .msg-row + .msg-row { border-top: 1px solid var(--line); }
 .msg-row:active { background: var(--paper); }
 .msg-ico {
-  width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+  width: 32px; height: 32px; border-radius: 10px; flex-shrink: 0;
   display: grid; place-items: center; background: var(--brand-50); color: var(--brand-600);
 }
-.msg-ico :deep(svg) { width: 15px; height: 15px; }
+.msg-ico :deep(svg) { width: 16px; height: 16px; }
 .msg-main { flex: 1; min-width: 0; }
 .msg-title { font-size: 13px; font-weight: 600; color: var(--ink-900); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.msg-meta { margin-top: 3px; font-size: 11px; color: var(--ink-500); }
-.msg-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--brand-500); flex-shrink: 0; }
+.msg-meta { margin-top: 4px; font-size: 11px; color: var(--ink-500); }
+.msg-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand-500); box-shadow: 0 0 0 3px var(--brand-50); flex-shrink: 0; }
 
-.footnote { margin: 22px 20px 4px; text-align: center; font-size: 10.5px; color: var(--ink-300); line-height: 1.7; }
+.footnote { margin: 24px 20px 4px; text-align: center; font-size: 10.5px; color: var(--ink-300); line-height: 1.7; }
 .bottom-space { height: 20px; }
 
-/* 响应式：大屏/横屏减少纵向滚动，小屏压缩留白 ------------------------ */
+/* ── 响应式 ───────────────────────────────────────────────────────── */
 @media (min-width: 560px) {
   .quick-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (orientation: landscape) and (min-height: 380px) {
-  .hero { --m-top-gap: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 26px; }
-  .hero::after { font-size: 96px; }
-  .hero-title { margin-top: 10px; font-size: 21px; }
-  .metrics { margin-top: -18px; }
-  .section { margin-top: 14px; }
+  .hero { --m-top-gap: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 34px; }
+  .hero-title { margin-top: 12px; font-size: 22px; }
+  .metrics { margin-top: -22px; }
+  .section { margin-top: 16px; }
 }
 @media (max-width: 360px) {
-  .hero { padding-left: 14px; padding-right: 14px; }
+  .hero { padding-left: 15px; padding-right: 15px; }
   .metrics, .todo-list, .quick-grid, .msg-preview, .empty-inline, .todo-loading, .must-change, .footnote { margin-left: 14px; margin-right: 14px; }
   .section-head { margin-left: 14px; margin-right: 14px; }
-  .metric { padding: 11px 3px; }
-  .metric-value { font-size: 15px; }
-  .metric-label { font-size: 9px; }
+  .feature-value { font-size: 33px; }
+  .compact-value { font-size: 15px; }
   .quick-grid { gap: 4px; padding: 12px 4px; }
-  .quick-ico { width: 36px; height: 36px; border-radius: 11px; }
+  .quick-ico { width: 38px; height: 38px; }
 }
 </style>
