@@ -18,9 +18,6 @@
               <view class="att-title">排班出勤</view>
             </view>
             <view class="att-hero-actions">
-              <view class="att-icon-btn" aria-label="筛选" @click="store.filterOpen = true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round" /></svg>
-              </view>
               <view class="att-icon-btn" :class="{ 'att-spinning': store.loading }" aria-label="刷新" @click="store.refresh()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round" /><path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </view>

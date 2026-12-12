@@ -41,14 +41,25 @@
 
 .att-control {
   position: sticky; top: 0; z-index: 5;
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  display: flex; align-items: center; gap: 8px;
   margin: 10px 20px 0; padding: 6px 0;
   background: var(--paper);
 }
-.att-control .seg-tabs { max-width: calc(100% - 74px); overflow-x: auto; flex-wrap: nowrap; }
+/* 5 个视图平分整行：避免 inline-flex 按内容收缩后右侧留白；
+   容器改用暖色浅底，与页面 --paper / hero 的品牌浅橙渐变同色系。 */
+.att-control .seg-tabs {
+  display: flex; flex: 1 1 auto; width: 100%; max-width: none;
+  overflow: visible; box-sizing: border-box;
+  background: var(--brand-50); border: 1px solid var(--line);
+  border-radius: 12px; padding: 3px;
+}
+.att-control .seg-tab {
+  flex: 1 1 0; min-width: 0; padding: 8px 2px;
+  font-size: 12.5px; white-space: nowrap;
+}
 .att-sort {
   flex-shrink: 0; display: flex; align-items: center; gap: 3px;
-  padding: 7px 9px; border-radius: 8px; background: var(--c-fill-soft);
+  padding: 7px 9px; border-radius: 8px; background: var(--brand-50);
   font-size: 11.5px; color: var(--ink-500);
 }
 .att-sort:active { opacity: 0.65; }
