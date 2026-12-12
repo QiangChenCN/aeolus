@@ -249,7 +249,7 @@ function toDesktop() {
 .hero {
   position: relative;
   flex: none;
-  padding: 44px 28px 52px;
+  padding: 30px 28px 44px;
   overflow: hidden;
   background:
     radial-gradient(340px 220px at 110% -30%, rgba(255, 255, 255, 0.22) 0%, transparent 60%),
@@ -288,7 +288,7 @@ function toDesktop() {
 }
 .hero-title {
   position: relative;
-  margin-top: 22px;
+  margin-top: 18px;
   font-size: 32px;
   font-weight: 800;
   line-height: 1.25;
@@ -309,8 +309,8 @@ function toDesktop() {
 /* 表单面板 */
 .panel {
   flex: 1;
-  margin-top: -28px;
-  padding: 30px 26px 20px;
+  margin-top: -26px;
+  padding: 26px 26px 20px;
   background: #fff;
   border-radius: 28px 28px 0 0;
   box-shadow: 0 -12px 30px rgba(140, 60, 15, 0.1);

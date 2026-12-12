@@ -285,7 +285,7 @@ async function onRun(t) {
 }
 
 .hero {
-  position: relative; padding: calc(50px + env(safe-area-inset-top, 0px)) 24px 30px;
+  position: relative; padding: var(--m-top-gap) 24px 26px;
   background:
     radial-gradient(340px 200px at 108% -40%, rgba(255,255,255,.20), transparent 60%),
     linear-gradient(145deg, var(--brand-500), var(--brand-600));
@@ -299,14 +299,14 @@ async function onRun(t) {
 .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: .22em; color: var(--ink-900); }
 .hero-title { margin-top: 8px; font-size: 29px; font-weight: 800; letter-spacing: .02em; color: #fff; }
 .hero-btn {
-  position: absolute; right: 22px; top: calc(48px + env(safe-area-inset-top, 0px));
+  position: absolute; right: 22px; top: var(--m-top-gap);
   width: 42px; height: 42px; border-radius: 14px;
   background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.5);
   display: grid; place-items: center; color: #fff;
 }
 .hero-btn svg { width: 19px; height: 19px; }
 
-.search-wrap { margin: 18px 20px 0; }
+.search-wrap { margin: 14px 20px 0; }
 .search {
   display: flex; align-items: center; gap: 9px; height: 48px; padding: 0 14px;
   background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-s);
@@ -319,7 +319,7 @@ async function onRun(t) {
 }
 .clear-btn svg { width: 13px; height: 13px; }
 
-.chips-wrap { margin-top: 14px; }
+.chips-wrap { margin-top: 12px; }
 .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 2px 20px 6px; }
 .chip {
   min-height: 40px; width: 100%; padding: 0 8px; box-sizing: border-box;
@@ -340,7 +340,7 @@ async function onRun(t) {
 .more-chip svg { width: 13px; height: 13px; transition: transform 200ms var(--ease-out-quart); }
 .more-chip.expanded svg { transform: rotate(180deg); }
 
-.list-head { display: flex; align-items: center; gap: 9px; margin: 20px 20px 12px; }
+.list-head { display: flex; align-items: center; gap: 9px; margin: 16px 20px 12px; }
 .list-title { font-size: 16px; font-weight: 800; letter-spacing: .01em; }
 .count {
   min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box;

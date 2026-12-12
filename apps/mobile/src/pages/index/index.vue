@@ -57,17 +57,9 @@
             :class="{ warn: m.warn }"
             @click="openMonitor(m.view)"
           >
-            <view class="metric-top">
-              <text class="metric-label">{{ m.label }}</text>
-              <svg class="metric-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            </view>
             <view class="metric-value">{{ m.value }}</view>
-            <view class="metric-foot">{{ m.hint }}</view>
+            <view class="metric-label">{{ m.label }}</view>
           </view>
-        </view>
-
-        <view class="view-strip">
-          <view v-for="v in monitorViews" :key="v.key" class="view-chip" @click="openMonitor(v.key)">{{ v.label }}</view>
         </view>
 
         <!-- 改密提醒：仅未改密时出现，属于阻断性提示，置于核心操作之前 -->
@@ -176,7 +168,7 @@ import { onShow } from '@dcloudio/uni-app';
 import { useToast } from 'wot-design-uni';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { useTabStateStore } from '../../stores/tab-state.js';
-import { fetchAssessmentStation } from '../../api/monitor.js';
+import { fetchAssessmentStation, fetchAssessmentTeams, fetchTeams } from '../../api/monitor.js';
 import AppTabBar from '../../components/AppTabBar.vue';
 import AuthGate from '../../components/AuthGate.vue';
 import ListIcon from '../../components/ListIcon.vue';
@@ -210,13 +202,14 @@ const todayLabel = computed(() => {
 });
 
 /* ── P0 数据概览：只读今日已落盘快照，点击直达完整看板 ──────────────── */
-const monitorStats = ref({ pushed: '—', t8: '—', violation: '—' });
+const monitorStats = ref({ completed: '—', t8: '—', violation: '—', ontime: null });
 const monitorUpdated = ref('');
 const snapshotState = ref('idle'); // idle | loading | ok | empty | error
 const statusText = computed(() => ({
   idle: '实时快照', loading: '正在更新', ok: '实时快照', empty: '尚无数据', error: '读取失败',
 }[snapshotState.value]));
 let lastPreviewAt = 0;
+let previewTeamIds = null;
 function num(x) { const n = Number(x); return Number.isFinite(n) ? n : 0; }
 function shortTime(s) { return s ? String(s).slice(5, 16).replace('T', ' ') : ''; }
 
@@ -227,17 +220,36 @@ async function loadMonitorPreview({ force = false } = {}) {
   snapshotState.value = 'loading';
   const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   try {
-    const resp = await fetchAssessmentStation({ start: today, end: today });
+    // station 接口必须带 team/teams：配置站点优先，未配置时取全部站点，缓存复用避免重复请求。
+    if (!previewTeamIds) {
+      const [cfg, all] = await Promise.all([
+        fetchAssessmentTeams().catch(() => null),
+        fetchTeams().catch(() => null),
+      ]);
+      const configured = (cfg && Array.isArray(cfg.teams)) ? cfg.teams.map(String) : [];
+      const allIds = (all && Array.isArray(all.teams))
+        ? all.teams.map((t) => String(typeof t === 'object' ? t.id : t)).filter(Boolean)
+        : [];
+      previewTeamIds = configured.length ? configured : allIds;
+    }
+    if (!previewTeamIds.length) {
+      snapshotState.value = 'empty';
+      return;
+    }
+    const resp = await fetchAssessmentStation({ teams: previewTeamIds, start: today, end: today });
     if (!resp || !resp.ok || !Array.isArray(resp.rows)) {
       snapshotState.value = 'error';
       return;
     }
     const active = resp.rows.filter((r) => r && num(r.pushed_order_volume) > 0);
     const sum = (key) => active.reduce((a, r) => a + num(r[key]), 0);
+    const completed = sum('delivery_completed');
+    const t8 = sum('t8_timeout');
     monitorStats.value = {
-      pushed: sum('pushed_order_volume'),
-      t8: sum('t8_timeout'),
+      completed,
+      t8,
       violation: sum('complaint') + sum('bad_review') + sum('claim'),
+      ontime: completed > 0 ? ((completed - t8) / completed) * 100 : null,
     };
     if (resp.fetched_at) monitorUpdated.value = resp.fetched_at;
     snapshotState.value = resp.data_status === 'no_data' ? 'empty' : 'ok';
@@ -250,14 +262,17 @@ async function loadMonitorPreview({ force = false } = {}) {
 }
 const loadedOnce = ref(false);
 
+function fmtRate(v, digits = 2) {
+  if (v == null) return '—';
+  const n = Number(v);
+  return Number.isFinite(n) ? String(Number(n.toFixed(digits))) + '%' : '—';
+}
 const metrics = computed(() => [
-  { key: 'pushed', label: '推配送单量', value: monitorStats.value.pushed, hint: '今日累计', view: 'score' },
-  { key: 't8', label: 'T8 超时单', value: monitorStats.value.t8, hint: '需关注', view: 'rate', warn: num(monitorStats.value.t8) > 0 },
-  { key: 'violation', label: '违规单', value: monitorStats.value.violation, hint: '投诉+差评+索赔', view: 'order', warn: num(monitorStats.value.violation) > 0 },
+  { key: 'completed', label: '配送完成单量', value: monitorStats.value.completed, view: 'score' },
+  { key: 'ontime', label: '准时率', value: fmtRate(monitorStats.value.ontime), view: 'rate' },
+  { key: 't8', label: 'T8 超时单', value: monitorStats.value.t8, view: 'order', warn: num(monitorStats.value.t8) > 0 },
+  { key: 'violation', label: '违规单', value: monitorStats.value.violation, view: 'order', warn: num(monitorStats.value.violation) > 0 },
 ]);
-const monitorViews = [
-  { key: 'score', label: '得分' }, { key: 'rate', label: '达成' }, { key: 'order', label: '违规' },
-];
 function openMonitor(view) { uni.navigateTo({ url: '/pages/monitor/index?view=' + view }); }
 
 /* ── P0 待办与 P1 消息（演示数据；结构预留给真实接口） ───────────────── */
@@ -325,7 +340,7 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
 
 /* 顶部区 ---------------------------------------------------------- */
 .hero {
-  padding: calc(52px + env(safe-area-inset-top, 0px)) 20px 40px;
+  padding: var(--m-top-gap) 20px 36px;
   background:
     radial-gradient(340px 220px at 110% -30%, rgba(255,255,255,.22) 0%, transparent 60%),
     linear-gradient(145deg, var(--brand-500) 0%, var(--brand-600) 88%);
@@ -373,31 +388,22 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
 @keyframes pulse { 50% { opacity: .3; } }
 
 /* 核心指标 -------------------------------------------------------- */
-.metrics { display: flex; gap: 10px; margin: -26px 20px 0; position: relative; z-index: 2; }
+.metrics { display: flex; gap: 6px; margin: -24px 20px 0; position: relative; z-index: 2; }
 .metric {
-  flex: 1; min-width: 0; padding: 13px 12px 12px; box-sizing: border-box;
+  flex: 1; min-width: 0; padding: 14px 4px 12px; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; text-align: center;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
   box-shadow: 0 10px 24px rgba(140,60,15,.10);
 }
 .metric:active { opacity: .72; }
-.metric-top { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
-.metric-label { font-size: 11px; font-weight: 600; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.metric-arrow { width: 12px; height: 12px; color: var(--ink-300); flex-shrink: 0; }
 .metric-value {
-  margin-top: 6px; font-size: 23px; font-weight: 800; line-height: 1.1;
+  font-size: 17px; font-weight: 800; line-height: 1.1;
   font-variant-numeric: tabular-nums; color: var(--ink-900);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
 }
 .metric.warn .metric-value { color: var(--danger); }
-.metric-foot { margin-top: 5px; font-size: 10px; color: var(--ink-300); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.metric-label { margin-top: 6px; font-size: 10px; font-weight: 600; color: var(--ink-500); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 
-.view-strip { display: flex; gap: 8px; margin: 12px 20px 0; position: relative; z-index: 2; }
-.view-chip {
-  flex: 1; text-align: center; padding: 7px 0; border-radius: 999px;
-  background: rgba(255,255,255,.72); border: 1px solid var(--line);
-  font-size: 11.5px; font-weight: 600; color: var(--ink-700);
-}
-.view-chip:active { background: var(--brand-50); color: var(--brand-600); }
 .must-change { display: block; margin: 12px 20px 0; }
 
 /* 通用区块 -------------------------------------------------------- */
@@ -505,7 +511,7 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
   .quick-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
 @media (orientation: landscape) and (min-height: 380px) {
-  .hero { padding-top: calc(24px + env(safe-area-inset-top, 0px)); padding-bottom: 26px; }
+  .hero { --m-top-gap: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 26px; }
   .hero::after { font-size: 96px; }
   .hero-title { margin-top: 10px; font-size: 21px; }
   .metrics { margin-top: -18px; }
@@ -513,11 +519,11 @@ watch(() => auth.authenticated, (ok) => { if (ok) loadMonitorPreview(); });
 }
 @media (max-width: 360px) {
   .hero { padding-left: 14px; padding-right: 14px; }
-  .metrics, .view-strip, .todo-list, .quick-grid, .msg-preview, .empty-inline, .todo-loading, .must-change, .footnote { margin-left: 14px; margin-right: 14px; }
+  .metrics, .todo-list, .quick-grid, .msg-preview, .empty-inline, .todo-loading, .must-change, .footnote { margin-left: 14px; margin-right: 14px; }
   .section-head { margin-left: 14px; margin-right: 14px; }
-  .metric { padding: 11px 9px; }
-  .metric-value { font-size: 19px; }
-  .metric-label { font-size: 10px; }
+  .metric { padding: 11px 3px; }
+  .metric-value { font-size: 15px; }
+  .metric-label { font-size: 9px; }
   .quick-grid { gap: 4px; padding: 12px 4px; }
   .quick-ico { width: 36px; height: 36px; border-radius: 11px; }
 }

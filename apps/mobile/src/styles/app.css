@@ -35,6 +35,13 @@ page {
   --radius-m: 16px;
   --radius-s: 12px;
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  /* 顶部留白唯一来源：viewport-fit=cover 下 env() 已含真实状态栏/刘海高度，
+     不可再叠加固定状态栏高度，否则刘海屏会出现双倍留白。额外 10px 仅作呼吸间距。 */
+  --m-top-gap: calc(env(safe-area-inset-top, 0px) + 10px);
+}
+
+@media (max-width: 360px) {
+  :root, page { --m-top-gap: calc(env(safe-area-inset-top, 0px) + 8px); }
 }
 
 /* ==========================================================================
@@ -70,7 +77,7 @@ input, textarea { font-size: 16px; }
 .m-scroll::-webkit-scrollbar { display: none; }
 
 /* 通用页面标题 */
-.page-head { padding: calc(52px + env(safe-area-inset-top, 0px)) 24px 14px; }
+.page-head { padding: var(--m-top-gap) 24px 12px; }
 .page-head h1 { font-size: 22px; font-weight: 800; }
 
 /* 分区标题 */

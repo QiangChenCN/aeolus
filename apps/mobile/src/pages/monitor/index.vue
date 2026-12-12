@@ -708,7 +708,7 @@ function toDesktop() {
 <style scoped>
 .monitor-page { background: var(--paper); }
 .hero {
-  padding: calc(52px + env(safe-area-inset-top, 0px)) 18px 16px;
+  padding: var(--m-top-gap) 18px 16px;
   background: linear-gradient(145deg, var(--brand-500) 0%, var(--brand-600) 92%);
   color: #fff;
   border-bottom-right-radius: 28px;
@@ -736,7 +736,7 @@ function toDesktop() {
 @keyframes spin { to { transform: rotate(360deg); } }
 .hero-status {
   display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
-  margin-top: 14px; font-size: 12px; opacity: .95; position: relative; z-index: 1;
+  margin-top: 10px; font-size: 12px; opacity: .95; position: relative; z-index: 1;
 }
 .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 3px rgba(255,255,255,.22); }
 .live-dot.live { background: #a8f0b8; box-shadow: 0 0 0 3px rgba(168,240,184,.25); }
@@ -747,7 +747,7 @@ function toDesktop() {
 .status-eta { margin-left: auto; font-variant-numeric: tabular-nums; opacity: .85; }
 .hero-filter {
   display: flex; align-items: center; justify-content: space-between;
-  margin-top: 12px; padding: 9px 12px; border-radius: 12px;
+  margin-top: 10px; padding: 9px 12px; border-radius: 12px;
   background: rgba(255,255,255,.16); font-size: 12.5px; position: relative; z-index: 1;
 }
 .hero-filter svg { width: 14px; height: 14px; }
@@ -755,7 +755,7 @@ function toDesktop() {
 
 .control {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 14px 18px 0;
+  margin: 12px 18px 0;
 }
 .sort-btn {
   display: flex; align-items: center; gap: 4px;
@@ -774,7 +774,7 @@ function toDesktop() {
 .notice.info { background: var(--brand-50); color: var(--brand-600); border-color: #ffddc9; }
 .notice svg { width: 15px; height: 15px; flex-shrink: 0; margin-top: 1px; }
 
-.section { margin-top: 18px; }
+.section { margin-top: 16px; }
 .section-head { display: flex; align-items: baseline; gap: 8px; margin: 0 18px 10px; }
 .section-title { font-size: 15px; font-weight: 800; }
 .section-sub { font-size: 11.5px; color: var(--ink-500); }
@@ -913,7 +913,7 @@ function toDesktop() {
   .detail-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (orientation: landscape) and (min-height: 380px) {
-  .hero { padding-top: calc(24px + env(safe-area-inset-top, 0px)); padding-bottom: 12px; }
+  .hero { --m-top-gap: calc(env(safe-area-inset-top, 0px) + 8px); padding-bottom: 12px; }
   .hero-title { font-size: 20px; }
   .hero-status { margin-top: 8px; }
   .hero-filter { margin-top: 8px; }
