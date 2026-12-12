@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { prRectify } from '@aeolus/shared';
 import { detectCorners } from '../../../src/features/photo-rectify/algorithms/detect.ts';
 import { rectifyImage } from '../../../src/features/photo-rectify/algorithms/rectify.ts';
 import { makeQuad, makeTrapezoidRgba } from './synthetic.js';
@@ -39,16 +40,30 @@ describe('1920×1080 端到端性能', () => {
     // CI 多 worker 争抢时 3 次基准 + 3 次端到端需 7s 左右，显式放宽默认 5s 超时。
   }, 15000);
 
-  it('手动模式单次矫正计算 < 500ms（bicubic 采样，拖动实时刷新预算）', () => {
+  it('手动模式单次矫正相对基准不退化（bicubic 采样，拖动实时刷新预算）', () => {
     const img = makeTrapezoidRgba(1920, 1080);
     const quad = makeQuad(1920, 1080);
+    // 预热 JIT，避免把首次编译计入耗时
     rectifyImage(img, quad);
-    const t0 = performance.now();
-    rectifyImage(img, quad);
-    const elapsed = performance.now() - t0;
-    console.log(`[photo-rectify] 单次矫正耗时 ${elapsed.toFixed(1)}ms`);
-    // 默认 bicubic（对齐 Python INTER_CUBIC）本地约 170ms，CI 多 worker 争抢约 200ms+；
-    // 用 500ms 作护栏，只防数量级退化（如回退到逐像素 O(n²) 实现的秒级耗时）。
-    expect(elapsed).toBeLessThan(500);
+
+    // 与端到端用例同理：CI 多 worker 抢 CPU 时单次墙钟会剧烈抖动（实测 502ms 误报），
+    // 取 3 次最小值得到算法本身的耗时，再除以同环境基准消除机器差异。
+    const bench = (fn) => {
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const t0 = performance.now();
+        fn();
+        best = Math.min(best, performance.now() - t0);
+      }
+      return best;
+    };
+    // 基准用最轻量的双线性采样，与被测的 bicubic 同环境、同图尺寸，只差插值算法。
+    const base = bench(() => prRectify(img, quad, { interpolation: 'bilinear' }));
+    const bicubic = bench(() => rectifyImage(img, quad));
+    const ratio = bicubic / base;
+    console.log(`[photo-rectify] bicubic ${bicubic.toFixed(1)}ms / bilinear 基准 ${base.toFixed(1)}ms = ${ratio.toFixed(1)}x`);
+    // bicubic 走 Catmull-Rom 4×4 邻域，比 bilinear 慢，本地稳定约 3.3–3.7x。
+    // 用 8x 作护栏：既留足跨机器/并发余量，又能拦截回退到 O(n²) 实现的数量级退化（届时 >20x）。
+    expect(ratio).toBeLessThan(8);
   });
 });
