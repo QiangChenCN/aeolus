@@ -48,6 +48,20 @@
       <path d="M6 16a4 4 0 0 1 .6-7.9A5.5 5.5 0 0 1 17 9.5 3.5 3.5 0 0 1 18 16z" stroke-linejoin="round"/>
       <path d="m12 11-2 4h3l-1 4" stroke-linecap="round" stroke-linejoin="round"/>
     </template>
+    <template v-else-if="name === 'chart'">
+      <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" stroke-linecap="round"/>
+    </template>
+    <template v-else-if="name === 'export'">
+      <path d="M12 3.5v11m0 0 4-4m-4 4-4-4" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M4.5 16v2.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V16" stroke-linecap="round"/>
+    </template>
+    <template v-else-if="name === 'setting'">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M12 4.5V3M12 21v-1.5M4.5 12H3M21 12h-1.5M6.7 6.7 5.6 5.6M18.4 18.4l-1.1-1.1M6.7 17.3l-1.1 1.1M18.4 5.6l-1.1 1.1" stroke-linecap="round"/>
+    </template>
+    <template v-else>
+      <circle cx="12" cy="12" r="8.5"/>
+    </template>
   </svg>
 </template>
 

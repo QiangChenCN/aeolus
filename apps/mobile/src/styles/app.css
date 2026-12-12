@@ -23,8 +23,17 @@ page {
   --paper: #fff9f4;
   --card: #ffffff;
   --danger: #d93025;
+  /* 语义状态色：统一 warn/ok/danger/info 的底色与前景，避免各页硬编码 */
+  --ok: #1e8e4b;
+  --ok-bg: #eaf7ee;
+  --warn: #b87400;
+  --warn-bg: #fff4e0;
+  --danger-bg: #fbedec;
+  --info: #49779f;
+  --info-bg: #eef4fa;
   --radius-l: 24px;
   --radius-m: 16px;
+  --radius-s: 12px;
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
 }
 
