@@ -56,6 +56,7 @@ import { buildPreDayTables } from '@shared/attend-period/derive.js';
 const store = useAttendPeriodStore();
 const { preDates, preRaw, preLoading, preLoaded, preError, teamSel } = storeToRefs(store);
 
+const prePeriods = computed(() => (preRaw.value?.periods || []).filter((p) => p !== '全天' && p !== '休息'));
 const preDayTables = computed(() => buildPreDayTables(preRaw.value, store.filterTeamIds));
 function preCell(row, period) { return row.cells?.[period] || { rate: null, scheduled: '—', required: '—' }; }
 function stationRowClass({ row }) { return row._isTotal ? 'dv-total-row' : ''; }
