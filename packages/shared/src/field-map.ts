@@ -5,12 +5,11 @@
  * 字段映射都只在这里维护，绝不在各自的取数服务 / 前端页面里另建映射表或再抄一份。
  * 本文件由原 apps/api/src/infra/fetch/sources/delivery-field-map.ts 整体迁入共享包。
  *
- * 目前收录三个区块：
+ * 目前收录两个取数区块：
  *   · 运单：DeliveryExportService（xlsx 导出）与 DeliveryQueryService（queryTracking 分页）；
  *   · 违规处罚：ViolationFetchService（CSV 导出）与 ViolationListFetchService（queryList 分页），
  *     前端违规处罚看板读库时也用 VIOLATION_CN2EN 把 CSV 中文表头行归一成英文键。
- *   · 骑手明细：KnightDetailQueryService（kunkka-svr/ehr/staff/knight/list），上游已是英文键，
- *     字典只提供展示标签与枚举释义，不改写行数据。
+ * 另有一个骑手名册区块：供本地 rider_roster 的表结构、API columns 与页面展示共用，不参与上游取数。
  * 每个区块的两条取数路径共用同一套字段映射；
  * 运单区块的映射如下：
  *   · CN2EN    中文表头 → 风神英文真名（也是看板列定义的来源）
@@ -303,60 +302,28 @@ export function violationId(row: Record<string, unknown>): string {
   return v === undefined || v === null ? '' : String(v).trim();
 }
 
-// ───────────── 骑手明细区块：kunkka-svr/ehr/staff/knight/list ─────────────
+// ───────────── 骑手名册区块：本地 rider_roster 字段（不上游取数）─────────────
 
 /**
- * 骑手明细上游原生字段名 → 中文列名（唯一事实源）。
- * 上游 list 行已是英文键，本表只供 API columns 与前端展示复用，不改写行数据。
+ * 骑手名册字段名 → 中文列名（唯一事实源）。
+ * 供本地 rider_roster 的表结构、API columns 与前端展示复用，不参与上游取数。
  */
 export const KNIGHT_FIELD_LABELS: Record<string, string> = {
-  id: '记录ID',
-  accountId: '账户ID',
   knightId: '骑手ID',
   staffName: '骑手姓名',
   mobile: '手机号',
   idNumber: '证件号',
   workStatus: '在职状态',
-  workType: '用工类型',
-  workTypeWhitelistDesc: '用工类型白名单说明',
   entryTime: '入职日期',
   leaveTime: '离职日期',
-  positionId: '岗位ID',
-  positionCode: '岗位编码',
-  positionName: '岗位名称',
   departmentId: '站点ID',
-  departmentType: '站点类型',
   departmentName: '站点名称',
-  agencyName: '商名称',
-  roleNames: '角色',
-  masterType: '主岗类型',
-  contractUploadStatus: '合同上传状态',
-  staffDepartmentMappingId: '站点映射ID',
-  isRemainKnight: '是否保留骑手',
-  dimissionMessage: '离职原因',
-  dimissionMessageDetailInfo: '离职原因详情',
-  offerType: '入职来源',
   createdAt: '创建时间',
-  updatedAt: '更新时间',
-  aliWorkNo: '阿里工号',
-  squadId: '小队ID',
-  approveStatus: '审批状态',
-  rejectReason: '驳回原因',
-  salaryRuleId: '薪资规则ID',
-  withholdRuleId: '扣款规则ID',
-};
-
-/**
- * 骑手明细枚举「上游代码 → 中文值」。只收实拉反推确认的字段，未出现的编码原样透传。
- * workStatus=1 的行 leaveTime 为空且 entryTime 为最近入职；=2 的行 leaveTime 有值。
- */
-export const KNIGHT_ENUM_DICT: Record<string, Record<string, string>> = {
-  workStatus: { '1': '在职', '2': '离职' },
 };
 
 /**
  * 实时考勤「在线状态」workStatus 上游代码 → 中文值（与实时看板 AttendRealtimeBoard 同口径）。
- * 注意：与 KNIGHT_ENUM_DICT.workStatus（骑手档案的在职/离职）不是同一语义，故单列。
+ * 注意：这是实时考勤的在岗状态，与骑手名册的在职/离职不是同一语义，故单列。
  */
 export const ATTENDANCE_WORK_STATUS_DICT: Record<string, string> = {
   '1': '上班',
@@ -376,7 +343,6 @@ export const KNIGHT_COLUMNS: Array<{ key: string; label: string }> = Object.entr
  * 保持上游原生 key 不变；本表列名按 snake_case，日期字段落到 *_date DATE 列。
  */
 const KNIGHT_DB_COLUMN_OVERRIDES: Record<string, string> = {
-  updatedAt: 'upstream_updated_at',
   entryTime: 'entry_date',
   leaveTime: 'leave_date',
 };
@@ -391,7 +357,14 @@ export function knightDbColumn(key: string): string {
   return KNIGHT_DB_COLUMN_OVERRIDES[key] || key.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`);
 }
 
-/** 骑手本地维护字段（不参与上游刷新），col 为 rider_roster 实际列名。 */
+/**
+ * 骑手本地维护字段（不参与上游刷新），col 为 rider_roster 实际列名。
+ *
+ * 离职原因（dimission_message / 离职原因）：2026-12-14 起由上游字段改为本地字段，
+ * 以 dimission_message 为唯一口径，人工录入不被上游刷新覆盖；
+ * 原 leaveReason(leave_reason) 与 dimissionMessageDetailInfo 已废弃删除。
+ * 证件类型（id_type）：新增本地字段，录入默认「身份证」。
+ */
 export const KNIGHT_LOCAL_FIELDS: Array<{ col: string; key: string; label: string }> = [
   { col: 'rider_attribute', key: 'riderAttribute', label: '骑手属性' },
   { col: 'entry_source', key: 'entrySource', label: '入职来源' },
@@ -399,7 +372,8 @@ export const KNIGHT_LOCAL_FIELDS: Array<{ col: string; key: string; label: strin
   { col: 'settlement_method', key: 'settlementMethod', label: '结算方式' },
   { col: 'settlement_price', key: 'settlementPrice', label: '结算单价' },
   { col: 'remark', key: 'remark', label: '备注' },
-  { col: 'leave_reason', key: 'leaveReason', label: '离职原因' },
+  { col: 'dimission_message', key: 'dimissionMessage', label: '离职原因' },
+  { col: 'id_type', key: 'idType', label: '证件类型' },
   { col: 'pre_leave_date', key: 'preLeaveDate', label: '预离职日期' },
   { col: 'apply_date', key: 'applyDate', label: '申请日期' },
   { col: 'delete_account_date', key: 'deleteAccountDate', label: '删号日期' },
@@ -413,8 +387,8 @@ export const KNIGHT_LOCAL_FIELDS: Array<{ col: string; key: string; label: strin
 export const KNIGHT_VISIBLE_KEYS = [
   'staffName', 'knightId', 'workStatus', 'mobile', 'departmentName',
   'entryDate', 'riderAttribute', 'entrySource', 'sourceDetail', 'settlementMethod',
-  'settlementPrice', 'applyDate', 'preLeaveDate', 'leaveDate', 'leaveReason',
-  'remark', 'idNumber', 'refreshedAt',
+  'settlementPrice', 'applyDate', 'preLeaveDate', 'leaveDate', 'dimissionMessage',
+  'remark', 'idNumber', 'idType', 'refreshedAt',
 ];
 
 /** UI 表头 label ↔ 行数据 key，供 CSV 导入自动识别字段映射。 */
@@ -430,3 +404,5 @@ export const KNIGHT_VISIBLE_COLUMNS: Array<{ key: string; label: string }> = KNI
 export const KNIGHT_RIDER_ATTRIBUTES = ['全职', '兼职'];
 export const KNIGHT_ENTRY_SOURCES = ['骑手推荐', '三方推荐', '站长自招', '二次入职'];
 export const KNIGHT_SETTLEMENT_METHODS = ['日结', '周结', '半月结', '月结', '其他'];
+/** 证件类型：录入默认「身份证」。 */
+export const KNIGHT_ID_TYPES = ['身份证', '护照', '港澳通行证', '台湾通行证', '军官证', '其他'];

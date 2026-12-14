@@ -114,14 +114,4 @@ export class RidersController {
     }
   }
 
-  /** 供程序调用的取数落库端点；页面已不再使用该流程。 */
-  @RequirePerm('config:write')
-  @Post('riders/refresh')
-  async refresh() {
-    try {
-      return await this.riders.refreshFromKnightDetail();
-    } catch (e) {
-      return { ok: false, error: (e as Error).message || String(e) };
-    }
-  }
 }

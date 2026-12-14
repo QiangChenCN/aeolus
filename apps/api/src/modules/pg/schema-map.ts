@@ -9,8 +9,7 @@ const BIZ_TABLES = [
   'delivery_realtime', 'delivery_history', 'delivery_history_meta',
   'visit_history', 'violation', 'violation_realtime', 'assessment_backfill_state',
   'im_contact_records', 'im_contact_meta', 'attend_period_feedback', 'staff_roster',
-  'position_dict', 'rider_roster', 'rider_employment_event', 'rider_upstream_snapshot',
-  'personnel_changes',
+  'position_dict', 'rider_roster', 'rider_employment_event', 'personnel_changes',
 ];
 
 const PLATFORM_TABLES = [

@@ -4,11 +4,11 @@ import { PgService } from '../pg/pg.service';
 import { beijingNowStr, str } from '../../common/format.util';
 
 /**
- * 骑手入离职生命周期事件流（事实源）+ 上游观测快照。
+ * 骑手入离职生命周期事件流（事实源）。
  *
  * · rider_employment_event：只追加、不修改，双时态（业务生效时间 effective_* / 系统记录时间 recorded_at）。
- * · rider_upstream_snapshot：风神每次刷新的观测值，单独存，避免污染人工确认的人事事实。
  * · rider_roster 仍是当前态投影，knight_id 保持唯一主键；本服务负责事件落库与历史查询。
+ * 骑手数据完全本地维护，不再有上游刷新观测快照。
  */
 const DDL = `
 CREATE TABLE IF NOT EXISTS rider_employment_event (
@@ -27,19 +27,6 @@ CREATE TABLE IF NOT EXISTS rider_employment_event (
 );
 CREATE INDEX IF NOT EXISTS idx_ree_knight
   ON rider_employment_event(knight_id, effective_from DESC, id DESC);
-CREATE TABLE IF NOT EXISTS rider_upstream_snapshot (
-  id              BIGSERIAL PRIMARY KEY,
-  knight_id       TEXT NOT NULL,
-  observed_at     TEXT NOT NULL,
-  work_status     TEXT DEFAULT '',
-  entry_date      DATE,
-  leave_date      DATE,
-  department_id   TEXT DEFAULT '',
-  department_name TEXT DEFAULT '',
-  raw             JSONB DEFAULT '{}'::jsonb
-);
-CREATE INDEX IF NOT EXISTS idx_rus_knight
-  ON rider_upstream_snapshot(knight_id, observed_at DESC, id DESC);
 `;
 
 export type EmploymentEventType =
@@ -58,16 +45,6 @@ export interface EmploymentEventInput {
   note?: string;
 }
 
-export interface UpstreamSnapshotInput {
-  knightId: string;
-  workStatus: string;
-  entryDate?: string;
-  leaveDate?: string;
-  departmentId?: string;
-  departmentName?: string;
-  raw?: Record<string, unknown>;
-}
-
 type BackfillRow = {
   knight_id: string;
   staff_name: string;
@@ -77,7 +54,7 @@ type BackfillRow = {
   pre_leave_date: string | null;
   department_id: string;
   department_name: string;
-  leave_reason: string;
+  dimission_message: string;
 };
 
 @Injectable()
@@ -96,7 +73,7 @@ export class RiderEmploymentHistoryService {
     await this.pg.tx(async (client) => {
       const res = await client.query<BackfillRow>(
         `SELECT knight_id, staff_name, entry_date::text, leave_date::text,
-                apply_date::text, pre_leave_date::text, department_id, department_name, leave_reason
+                apply_date::text, pre_leave_date::text, department_id, department_name, dimission_message
          FROM rider_roster`,
       );
       for (const r of res.rows || []) {
@@ -127,7 +104,7 @@ export class RiderEmploymentHistoryService {
         if (leave) {
           await this.append(client, {
             knightId: kid, eventType: 'leave', effectiveFrom: leave,
-            payload: { ...base, leaveReason: str(r.leave_reason) },
+            payload: { ...base, dimissionMessage: str(r.dimission_message) },
             source: 'backfill', idempotencyKey: `backfill:leave:${kid}:${leave}`,
           });
         }
@@ -150,25 +127,6 @@ export class RiderEmploymentHistoryService {
         e.supersedesId ?? null, e.idempotencyKey || null, e.note || '',
       ],
     );
-  }
-
-  /** 保存风神某次刷新的原始观测值（与人工确认事件分开）。 */
-  async snapshot(client: PoolClient, observedAt: string, rows: UpstreamSnapshotInput[]): Promise<void> {
-    for (const r of rows || []) {
-      if (!r.knightId) continue;
-      await client.query(
-        `INSERT INTO rider_upstream_snapshot
-          (knight_id, observed_at, work_status, entry_date, leave_date,
-           department_id, department_name, raw)
-         VALUES ($1,$2,$3,$4::date,$5::date,$6,$7,$8::jsonb)`,
-        [
-          r.knightId, observedAt, r.workStatus || '',
-          r.entryDate || null, r.leaveDate || null,
-          r.departmentId || '', r.departmentName || '',
-          JSON.stringify(r.raw || {}),
-        ],
-      );
-    }
   }
 
   /** 骑手履历时间线：业务生效时间优先，其次系统记录时间。 */

@@ -27,7 +27,6 @@ const ANALYZABLE_TABLES = [
   'position_dict',
   'rider_employment_event',
   'rider_roster',
-  'rider_upstream_snapshot',
   'staff_roster',
   'violation',
   'violation_realtime',

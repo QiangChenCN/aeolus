@@ -29,7 +29,7 @@ export interface HttpQueryConfig {
   url: string;
   /** 结构化请求体模板，值支持 {{var}} 占位符；GET 时可省略。 */
   body?: Record<string, unknown>;
-  /** GET query-string 模板（knight/orange-storm 等 GET 基座）；与 body 二选一。 */
+  /** GET query-string 模板（orange-storm 等 GET 基座）；与 body 二选一。 */
   query?: Record<string, unknown>;
   page?: { sizeParam: string; maxPages: number };
 }
@@ -198,21 +198,6 @@ export const BUILTIN_DEFAULTS: Record<string, SourceConfig> = {
   },
 
   // ---- HTTP POST / GET 查询类（在单次请求原语里覆盖 URL/body）----
-  'knight-detail-query': {
-    id: 'knight-detail-query', type: 'http-query', enabled: false, authRef: 'aeolus-cookie',
-    limits: { timeoutMs: 30000, maxRows: 200, maxPages: 100 },
-    http: {
-      method: 'GET',
-      url: 'https://app2-edu.ele.me/kunkka-svr/ehr/staff/knight/list',
-      query: {
-        pageIndex: '{{current}}', pageSize: '{{pageSize}}',
-        '{{staffNameField}}': '{{staffName}}',
-        '{{departmentIdField}}': '{{departmentId}}',
-        '{{workStatusField}}': '{{workStatus}}',
-      },
-      page: { sizeParam: 'pageSize', maxPages: 100 },
-    },
-  },
   'violation-list': {
     id: 'violation-list', type: 'http-query', enabled: false, authRef: 'aeolus-cookie',
     limits: { timeoutMs: 40000, maxRows: 200, maxPages: 200 },

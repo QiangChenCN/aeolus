@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
 import { PgModule } from '../pg/pg.module';
 import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
 import { RidersController } from './riders.controller';
@@ -11,11 +10,11 @@ import { RiderEmploymentHistoryService } from './rider-employment-history.servic
 /**
  * 骑手管理页。
  *
- * rider_roster 保留表名但按骑手明细数据重新设计列结构：
- * 刷新经 FetchModule 的「骑手明细查询」基座取数并落库，页面直接读 rider_roster。
+ * 骑手数据完全由本地维护（手动新增/编辑、CSV 导入），不依赖上游取数基座；
+ * rider_roster 保留表名，页面直接读本地表。
  */
 @Module({
-  imports: [AuthModule, FetchModule, PgModule],
+  imports: [AuthModule, PgModule],
   controllers: [RidersController],
   providers: [RidersService, RiderRosterDetailStoreService, RiderImportService, RiderEmploymentHistoryService],
 })

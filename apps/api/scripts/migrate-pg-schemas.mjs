@@ -36,7 +36,6 @@ const TABLES = {
     'position_dict',
     'rider_roster',
     'rider_employment_event',
-    'rider_upstream_snapshot',
     'personnel_changes',
   ],
   platform: [

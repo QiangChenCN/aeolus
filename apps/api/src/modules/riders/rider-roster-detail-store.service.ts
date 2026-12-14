@@ -13,20 +13,20 @@ import { readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service';
 import { RiderEmploymentHistoryService } from './rider-employment-history.service';
 
 /**
- * rider_roster：保留表名，按骑手明细新数据重新设计的表结构。
+ * rider_roster：本地维护的骑手名册表（不接入上游取数）。
  *
  * 旧花名册列（name/team_id/status/work_type/note/last_seen 等）不再存在；
- * 列与上游原生字段 camelCase → snake_case 一一对应，另加 updated_at 记录更新时间；
- * 上游自身的 updatedAt 落到 upstream_updated_at，避免与表更新时间重名。
+ * 列与字段 key camelCase → snake_case 一一对应，另加 updated_at 记录本表写入时间。
+ * 数据只来自手动新增/编辑与 CSV 导入；离职原因 dimission_message 与证件类型均为本地维护字段。
  * 启动时检测到旧结构会一次性迁移：能映射的字段尽量带过来，不能映射的旧列丢弃。
  */
 const FIELDS = Object.keys(KNIGHT_FIELD_LABELS);
 const DB_TO_FIELD = new Map(FIELDS.map((k) => [knightDbColumn(k), k]));
 const DETAIL_COLS = [...new Set(FIELDS.map(knightDbColumn))];
 const REFRESHED = 'updated_at';
-/** 取数基座刷新时覆盖的列（上游字段 + 更新时间）。 */
+/** 字段列 + 写入时间列。 */
 const ALL_COLS = [...DETAIL_COLS, REFRESHED];
-/** 本地人工维护列：不参与上游刷新（定义收口在 @aeolus/shared）。 */
+/** 本地人工维护列（定义收口在 @aeolus/shared）。 */
 const LOCAL_FIELDS = KNIGHT_LOCAL_FIELDS;
 const LOCAL_COLS = LOCAL_FIELDS.map((f) => f.col);
 const TABLE_COLS = [...ALL_COLS, ...LOCAL_COLS];
@@ -129,12 +129,11 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
       );
       const cols = new Set((rows || []).map((r) => r.column_name));
       const types = new Map((rows || []).map((r) => [r.column_name, r.data_type] as const));
-      const hadLeaveReason = cols.has('leave_reason');
       let legacyMigrated = false;
       if (cols.has('status')) {
         await this.migrateLegacy();
         legacyMigrated = true;
-      } else if (cols.has('refreshed_at')) await this.renameUpdatedColumns(cols);
+      } else if (cols.has('refreshed_at')) await this.renameUpdatedColumns();
       if (!legacyMigrated) {
         if (cols.has('entry_time')) await this.migrateDateColumn('entry_time', 'entry_date');
         if (cols.has('leave_time')) await this.migrateDateColumn('leave_time', 'leave_date');
@@ -147,13 +146,6 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
       }
       await this.pg.query(CREATE_SQL);
       await this.pg.query(LOCAL_MIGRATE);
-      if (!hadLeaveReason) {
-        // 新增离职原因列时把历史备注带过来，避免离职页原备注数据消失。
-        await this.pg.query(
-          `UPDATE rider_roster SET leave_reason = remark
-           WHERE remark IS NOT NULL AND remark <> '' AND (leave_reason IS NULL OR leave_reason = '')`,
-        );
-      }
       await this.pg.query(INDEX_SQL);
       this.tableReady = true;
       await this.history.ensureSchemaAndBackfill();
@@ -162,12 +154,10 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     }
   }
 
-  /** 一次性改名：上游 updated_at → upstream_updated_at，本表 refreshed_at → updated_at。 */
-  private async renameUpdatedColumns(cols: Set<string>): Promise<void> {
+  /** 一次性改名（旧结构）：本表 refreshed_at → updated_at。上游 updated_at 已废弃删除。 */
+  private async renameUpdatedColumns(): Promise<void> {
     this.logger.warn('检测到 refreshed_at 列，正在更名为 updated_at');
-    if (cols.has('updated_at') && !cols.has('upstream_updated_at')) {
-      await this.pg.query('ALTER TABLE rider_roster RENAME COLUMN updated_at TO upstream_updated_at');
-    }
+    await this.pg.query('ALTER TABLE rider_roster DROP COLUMN IF EXISTS upstream_updated_at');
     await this.pg.query('ALTER TABLE rider_roster RENAME COLUMN refreshed_at TO updated_at');
   }
 
@@ -211,96 +201,6 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     if (!this.tableReady) throw new Error('rider_roster 不可用（PostgreSQL 未配置或初始化失败）');
   }
 
-  /** 全量 upsert：当前态落库 + 上游快照 + 生命周期事件，同一事务完成。 */
-  async upsertAll(rows: Record<string, unknown>[], refreshedAt: string) {
-    this.assertReady();
-    const aliases = ALL_COLS.map((col, i) => `x.c${i}${DATE_COLS.has(col) ? '::date' : ''}`).join(', ');
-    const aliasDefs = ALL_COLS.map((_, i) => `c${i}`).join(', ');
-    const unnest = ALL_COLS.map((_, i) => `$${i + 1}::text[]`).join(', ');
-    const updateSet = DETAIL_COLS.filter((c) => c !== 'knight_id')
-      .map((c) => `${c} = EXCLUDED.${c}`)
-      .concat(`${REFRESHED} = EXCLUDED.${REFRESHED}`)
-      .join(', ');
-
-    return this.pg.tx(async (client) => {
-      const oldRes = await client.query<{
-        knight_id: string; work_status: string; entry_date: string | null;
-        leave_date: string | null; department_id: string; department_name: string;
-      }>(
-        `SELECT knight_id, work_status::text, entry_date::text, leave_date::text,
-                department_id, department_name FROM rider_roster`,
-      );
-      const oldMap = new Map((oldRes.rows || []).map((r) => [str(r.knight_id), r]));
-
-      const seen = new Set<string>();
-      const arrays: (string | null)[][] = ALL_COLS.map(() => []);
-      const snapshots: Array<{
-        knightId: string; workStatus: string; entryDate?: string; leaveDate?: string;
-        departmentId?: string; departmentName?: string; raw: Record<string, unknown>;
-      }> = [];
-      let added = 0;
-      let updated = 0;
-      for (const row of rows || []) {
-        const kid = str(row['knightId'] ?? row['knight_id']);
-        if (!kid || seen.has(kid)) continue;
-        seen.add(kid);
-        const old = oldMap.get(kid);
-        if (old) updated++;
-        else added++;
-        const leaveDate = str(row[DB_TO_FIELD.get('leave_date') || 'leaveTime']).slice(0, 10);
-        let newStatus = '';
-        let newEntry = '';
-        let newLeave = '';
-        ALL_COLS.forEach((col, i) => {
-          let value = col === REFRESHED ? refreshedAt : dbVal(col, row[DB_TO_FIELD.get(col) || '']);
-          // 上游标记离职但实际离职日期为空：按在职落库，避免刷新覆盖本地口径。
-          if (col === 'work_status' && str(value) === '2' && !leaveDate) value = '1';
-          if (col === 'work_status') newStatus = str(value);
-          if (col === 'entry_date') newEntry = str(value).slice(0, 10);
-          if (col === 'leave_date') newLeave = str(value).slice(0, 10);
-          arrays[i].push(value);
-        });
-        const deptId = str(row['departmentId'] ?? row['department_id']);
-        const deptName = str(row['departmentName'] ?? row['department_name']);
-        snapshots.push({ knightId: kid, workStatus: newStatus, entryDate: newEntry, leaveDate: newLeave, departmentId: deptId, departmentName: deptName, raw: row });
-
-        const oldStatus = str(old?.work_status);
-        const oldEntry = ymd(old?.entry_date);
-        const oldLeave = ymd(old?.leave_date);
-        const payload = { staffName: str(row['staffName'] ?? row['staff_name']), departmentId: deptId, departmentName: deptName };
-        if (newEntry && !oldEntry) {
-          await this.history.append(client, {
-            knightId: kid, eventType: 'entry', effectiveFrom: newEntry,
-            payload, source: 'upstream', idempotencyKey: `upstream:entry:${kid}:${newEntry}`,
-          });
-        }
-        if (newStatus === '2' && oldStatus !== '2' && newLeave) {
-          await this.history.append(client, {
-            knightId: kid, eventType: 'leave', effectiveFrom: newLeave,
-            payload, source: 'upstream', idempotencyKey: `upstream:leave:${kid}:${newLeave}`,
-          });
-        }
-        if (newStatus === '1' && oldStatus === '2' && newEntry) {
-          await this.history.append(client, {
-            knightId: kid, eventType: 'rehire', effectiveFrom: newEntry,
-            payload, source: 'upstream', idempotencyKey: `upstream:rehire:${kid}:${newEntry}`,
-          });
-        }
-      }
-      if (!seen.size) return { ok: true as const, total: 0, added: 0, updated: 0 };
-
-      await client.query(
-        `INSERT INTO rider_roster (${ALL_COLS.join(', ')})
-         SELECT ${aliases}
-         FROM unnest(${unnest}) AS x(${aliasDefs})
-         ON CONFLICT (knight_id) DO UPDATE SET ${updateSet}`,
-        arrays,
-      );
-      await this.history.snapshot(client, refreshedAt, snapshots);
-      return { ok: true as const, total: seen.size, added, updated };
-    });
-  }
-
   /** 手动新增：当前态与 entry 事件在同一事务写入。 */
   async create(data: Record<string, unknown>, allowed: Set<string> | null = null, actor = '') {
     this.assertReady();
@@ -323,6 +223,8 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     const now = beijingNowStr();
     values[REFRESHED] = now;
     for (const f of LOCAL_FIELDS) values[f.col] = dbVal(f.col, data[f.key]);
+    // 证件类型录入默认「身份证」（API 直连/CSV 导入未带该字段时兜底）。
+    if (!str(values.id_type)) values.id_type = '身份证';
 
     return this.pg.tx(async (client) => {
       const dup = await client.query('SELECT knight_id FROM rider_roster WHERE knight_id = $1', [knightId]);
@@ -428,7 +330,7 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
       apply: ymd(existing.apply_date),
       pre: ymd(existing.pre_leave_date),
       dept: str(existing.department_id),
-      reason: str(existing.leave_reason),
+      reason: str(existing.dimission_message),
     };
     const next = {
       status: fields.work_status !== undefined ? str(fields.work_status) : old.status,
@@ -437,7 +339,7 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
       apply: dateVal('apply_date', old.apply),
       pre: dateVal('pre_leave_date', old.pre),
       dept: fields.department_id !== undefined ? str(fields.department_id) : old.dept,
-      reason: fields.leave_reason !== undefined ? str(fields.leave_reason) : old.reason,
+      reason: fields.dimission_message !== undefined ? str(fields.dimission_message) : old.reason,
     };
     const base = {
       staffName: str(fields.staff_name || existing.staff_name),
@@ -451,7 +353,7 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     if (next.status === '2' && old.status !== '2' && next.leave) {
       await this.history.append(client, {
         ...common, eventType: 'leave', effectiveFrom: next.leave,
-        payload: { ...base, applyDate: next.apply, preLeaveDate: next.pre, leaveReason: next.reason },
+        payload: { ...base, applyDate: next.apply, preLeaveDate: next.pre, dimissionMessage: next.reason },
       });
     }
     if (next.status === '1' && old.status === '2') {
@@ -484,7 +386,7 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     if (!isRehireTransition && next.reason !== old.reason && !(next.status === '2' && old.status !== '2')) {
       await this.history.append(client, {
         ...common, eventType: 'correction', effectiveFrom: now.slice(0, 10),
-        payload: { ...base, field: 'leave_reason', oldValue: old.reason, newValue: next.reason },
+        payload: { ...base, field: 'dimission_message', oldValue: old.reason, newValue: next.reason },
       });
     }
   }

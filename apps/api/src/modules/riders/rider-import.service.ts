@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   KNIGHT_ENTRY_SOURCES,
+  KNIGHT_ID_TYPES,
   KNIGHT_RIDER_ATTRIBUTES,
   KNIGHT_VISIBLE_COLUMNS,
 } from '@aeolus/shared';
@@ -223,7 +224,10 @@ function checkRow(
     if (key === 'entrySource' && !KNIGHT_ENTRY_SOURCES.includes(value)) {
       return { field: label, reason: `入职来源只能是 ${KNIGHT_ENTRY_SOURCES.join(' / ')}` };
     }
-    if ((key === 'settlementMethod' || key === 'sourceDetail' || key === 'remark' || key === 'leaveReason')
+    if (key === 'idType' && value && !KNIGHT_ID_TYPES.includes(value)) {
+      return { field: label, reason: `证件类型只能是 ${KNIGHT_ID_TYPES.join(' / ')}` };
+    }
+    if ((key === 'settlementMethod' || key === 'sourceDetail' || key === 'remark' || key === 'dimissionMessage')
       && value.length > 200) {
       return { field: label, reason: `${label}不能超过 200 个字符` };
     }
