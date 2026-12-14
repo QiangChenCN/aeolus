@@ -2,17 +2,7 @@
   <div class="dv">
     <div class="dv-page-header">
       <div class="dv-header">
-        <h1 class="v-title">实时监控</h1>
-        <el-button
-        size="small"
-        class="dv-filter-btn"
-        :class="{ 'is-active': filterOpen || hasActiveFilter }"
-        @click="filterOpen = !filterOpen"
-      >
-        <el-icon><Filter /></el-icon>
-        <span>筛选 · {{ filterSummary }}</span>
-        <el-icon class="dv-filter-caret" :class="{ 'is-open': filterOpen }"><ArrowDown /></el-icon>
-      </el-button>
+        <h1 class="v-title">服务质量</h1>
       <el-radio-group v-model="metricView" size="small" class="dv-metric-seg">
         <el-radio-button value="score">得分</el-radio-button>
         <el-radio-button value="rate">达成</el-radio-button>
@@ -21,7 +11,6 @@
       <div class="dv-refresh-group">
         <div class="dv-refresh-row">
         <el-popover
-          v-if="!isHistory"
           v-model:visible="intervalPopoverVisible"
           placement="bottom"
           trigger="click"
@@ -42,11 +31,8 @@
           </el-radio-group>
           <el-text type="info" size="small" class="dv-interval-hint">关闭后仅可手动刷新；SSE 在线时由服务端调度</el-text>
         </el-popover>
-        <el-button size="small" :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
-          <template v-if="isHistory">
-            历史只读
-          </template>
-          <template v-else-if="autoRefresh">
+        <el-button size="small" :loading="loading" :disabled="!autoRefresh && cooldownRemaining > 0" class="dv-refresh-btn" @click="load(false, true, true)">
+          <template v-if="autoRefresh">
             <span class="dv-cd">（{{ countdown }}s）</span>
           </template>
           <template v-else-if="cooldownRemaining > 0">
@@ -57,46 +43,13 @@
           </template>
         </el-button>
         </div>
-        <el-text v-if="!isHistory && lastUpdated" type="info" size="small" class="dv-updated">
+        <el-text v-if="lastUpdated" type="info" size="small" class="dv-updated">
           更新时间 {{ lastUpdated }}
-        </el-text>
-        <el-text v-else-if="isHistory" type="info" size="small" class="dv-updated">
-          数据区间 {{ rangeLabel }}
         </el-text>
       </div>
       </div>
     </div>
     <div class="dv-page-body">
-      <div v-if="filterOpen" class="dv-filter-panel">
-      <div class="dv-filter-item">
-        <span class="dv-filter-label">站点</span>
-        <el-select size="small" v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
-          <el-option label="全部站点" value="__all__" />
-          <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
-        </el-select>
-      </div>
-      <div class="dv-filter-item">
-        <span class="dv-filter-label">日期</span>
-        <div class="dv-range-wrap">
-          <el-date-picker
-            size="small"
-            v-model="dateRange"
-            type="daterange"
-            value-format="YYYY-MM-DD"
-            :clearable="false"
-            unlink-panels
-            range-separator="~"
-            start-placeholder="开始日期"
-            end-placeholder="结束日期"
-            :shortcuts="dateShortcuts"
-            :disabled-date="disableFutureDate"
-          />
-        </div>
-      </div>
-      <el-text type="info" size="small" class="dv-filter-hint">今天 = 实时自动刷新 · 历史区间只读</el-text>
-      <el-button link type="primary" size="small" class="dv-filter-reset" @click="resetFilter">重置</el-button>
-    </div>
-
     <el-alert v-if="hasError" type="error" :closable="false" show-icon class="dv-hint">
       {{ errorMsg || '考核数据读取失败，请稍后重试' }}
     </el-alert>
@@ -105,7 +58,6 @@
     </el-alert>
     <el-alert v-else-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
     <el-alert v-else-if="refreshNote" type="error" :closable="false" show-icon class="dv-hint">{{ refreshNote }}</el-alert>
-    <el-alert v-else-if="isHistory && periodNote" type="info" :closable="false" show-icon class="dv-hint">{{ periodNote }}</el-alert>
 
     <!-- KPI 汇总卡片（随选中站点聚合，全部站点=各站求和后重算比率） -->
     <div v-if="cards.length" class="dv-cards">
@@ -135,7 +87,7 @@
         size="small"
         stripe
         class="dv-table"
-        :empty-text="isHistory ? '该区间暂无历史数据（历史明细自启用日起按日落库累积）' : '暂无实时数据'"
+        empty-text="暂无实时数据"
       >
         <el-table-column prop="team_name" label="站点" :min-width="teamNameMinWidth" fixed sortable className="dv-col-team" />
         <el-table-column prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
@@ -304,7 +256,7 @@
       </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 
 import { fetchTeams, fetchAssessmentStation, fetchAssessmentRefresh, fetchRefreshCooldown, markRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig, saveAssessmentAutoConfig } from '@shared/api/dashboards.js';
@@ -332,16 +284,7 @@ const DRILL = {
 function drillTo(row, metric) {
   const d = DRILL[metric];
   if (!d || num(row[metric]) === 0) return;
-  // 历史模式下钻 → 违规处罚「月累计」页签 + 传入日期区间（看历史明细）；
-  // 实时模式仍走「实时」页签（原行为）。
-  const q = { site: row.team_name, status: '10' };
-  if (isHistory.value) {
-    q.tab = 'monthly';
-    q.start = rangeStart();
-    q.end = rangeEnd();
-  } else {
-    q.tab = 'realtime';
-  }
+  const q = { site: row.team_name, status: '10', tab: 'realtime' };
   if (d.cat) q.cat = d.cat;
   if (d.type) q.type = d.type;
   router.push({ name: 'unsatisfied', query: q });
@@ -358,7 +301,6 @@ function drillTimeout(row, metric) {
 
 const teams = ref([]);
 const teamSel = ref('__all__');
-const filterOpen = ref(false);
 const metricView = ref('score'); // 表格指标分组：得分 / 达成 / 订单
 /* 展示站点配置：teamsCfg = 已配置展示的站点 id；未配置任何站点时回落全部（teamOptions 兜底）。 */
 const teamsCfg = ref([]);
@@ -818,70 +760,11 @@ function worstWeatherKey() {
 function todayYmd() {
   return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 }
-/* 昨天（北京时间 T-1）：看板默认展示昨日已完结的考核（较今日实时更稳定）。 */
-function yesterYmd() {
-  return new Date(Date.now() + 8 * 3600 * 1000 - 24 * 3600 * 1000).toISOString().slice(0, 10);
-}
+/* 实时看板固定取北京时间今天；loadSqTargets/load 仍走 rangeStart/rangeEnd 入参，保持接口一致。 */
+function rangeStart() { return todayYmd(); }
+function rangeEnd() { return todayYmd(); }
 
-/* ── 日期选择（实时 / 历史）────────────────────────────────────────────
-   dateRange = [start, end]（YYYY-MM-DD，el-date-picker value-format 直出字符串）。
-   默认 [今天, 今天] = 实时模式（SSE / 自动刷新可用）；
-   选历史区间或过去单日 = 历史模式（只读：禁用刷新与轮询，标注「历史数据」）。 */
-const dateRange = ref([todayYmd(), todayYmd()]);
-function rangeStart() {
-  const v = dateRange.value && dateRange.value[0];
-  return v || todayYmd();
-}
-function rangeEnd() {
-  const v = dateRange.value && dateRange.value[1];
-  return v || todayYmd();
-}
-/* 实时模式：选中区间末日==今天且为单日；其余（历史区间 / 过去单日）为历史模式。 */
-const isHistory = computed(() => !(rangeStart() === rangeEnd() && rangeEnd() === todayYmd()));
-const rangeLabel = computed(() => (rangeStart() === rangeEnd() ? rangeStart() : `${rangeStart()} ~ ${rangeEnd()}`));
-
-/* 筛选按钮摘要：不展开也能看到当前站点/日期；非默认值时按钮高亮。 */
-const hasActiveFilter = computed(() => teamSel.value !== '__all__' || isHistory.value);
-const filterSummary = computed(() => {
-  const site = teamSel.value === '__all__'
-    ? '全部站点'
-    : (teamOptions.value.find((t) => String(t.id) === String(teamSel.value))?.name || '站点');
-  return `${site} · ${isHistory.value ? rangeLabel.value : '今天'}`;
-});
-function resetFilter() {
-  const def = [todayYmd(), todayYmd()];
-  const cur = dateRange.value || [];
-  const dateChanged = cur[0] !== def[0] || cur[1] !== def[1];
-  const teamChanged = teamSel.value !== '__all__';
-  teamSel.value = '__all__';
-  if (dateChanged) {
-    dateRange.value = def; // 由 watch(dateRange) 统一重载，避免重复请求
-  } else if (teamChanged) {
-    void load(false, false, false);
-  }
-}
-
-/* 把北京时间 YYYY-MM-DD 转成浏览器本地 Date，保证 value-format 得到的仍是该 YYYY-MM-DD；
-   不能直接用 new Date()（本地“今天”在非东八区会与 todayYmd() 差一天）。 */
-function ymdDate(ymd) {
-  const [y, m, d] = String(ymd).split('-').map(Number);
-  return new Date(y, m - 1, d);
-}
-/* 日期选择器快捷项（Element Plus shortcuts 的 value 返回 Date/Date[]，经 value-format 归一为字符串）。 */
-const dateShortcuts = [
-  { text: '今天', value: () => { const t = ymdDate(todayYmd()); return [t, t]; } },
-  { text: '近 7 天', value: () => { const e = ymdDate(todayYmd()); const s = ymdDate(todayYmd()); s.setDate(s.getDate() - 6); return [s, e]; } },
-  { text: '近 30 天', value: () => { const e = ymdDate(todayYmd()); const s = ymdDate(todayYmd()); s.setDate(s.getDate() - 29); return [s, e]; } },
-];
-/* 不允许选未来日期（考核数据只可能落在北京时间今天及以前）。 */
-function disableFutureDate(time) {
-  const y = time.getFullYear();
-  const m = String(time.getMonth() + 1).padStart(2, '0');
-  const d = String(time.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}` > todayYmd();
-}
-
-/* 分层目标配置按所选区间「末日所在月份」取（历史模式下用历史月份的目标线）。 */
+/* 分层目标配置按今天所在月份取。 */
 async function loadSqTargets(month) {
   try {
     const sq = await fetchServiceQualityTargets(month);
@@ -903,9 +786,6 @@ async function loadSqTargets(month) {
   } catch (e) { /* ignore：目标配置不可用时卡片不着色 */ }
 }
 
-/* 历史区间「无明细数据」提示（区别于实时的未落盘 no_data）。 */
-const periodNote = ref('');
-
 /** 休眠 ms 毫秒（手动刷新轮询等待用）。 */
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -913,7 +793,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  * 把 /api/assessment/station 响应应用到表格状态：过滤展示行、无数据提示、更新时间。
  * 抽出来供「手动刷新轮询」与「普通读盘」共用，避免两处重复同一套过滤/错误判定逻辑。
  */
-function applyStationRows(resp, history) {
+function applyStationRows(resp) {
   let isNoData = false;
   let noDataNoteText = '';
   const good = [];
@@ -922,10 +802,6 @@ function applyStationRows(resp, history) {
     if (resp.data_status === 'no_data') {
       isNoData = true;
       if (resp.data_note) noDataNoteText = resp.data_note;
-    }
-    // 历史区间无明细（尚未落库）：只读提示，不触发取数。
-    if (history && resp.data_status === 'empty' && resp.data_note) {
-      periodNote.value = resp.data_note;
     }
     for (const row of resp.rows) {
       if (!row) continue;
@@ -1017,9 +893,7 @@ async function load(silent = false, fetch = false, manual = false) {
   hasError.value = false;
   errorMsg.value = '';
   noData.value = false;
-  periodNote.value = '';
-  refreshNote.value = ''; // 上次刷新失败提示不得残留到换站点/换日期后的只读加载
-  const history = isHistory.value;
+  refreshNote.value = ''; // 上次刷新失败提示不得残留到下次加载
   const start = rangeStart();
   const end = rangeEnd();
   const ids = teamSel.value === '__all__'
@@ -1030,8 +904,7 @@ async function load(silent = false, fetch = false, manual = false) {
   try {
     // 取数触发条件（fetch）：手动刷新（manual=true）与自动轮询都要「取数 + 计算」；
     // 仅页面加载（fetch=false）只读已落盘数据并重新计算，不触发取数。
-    // 历史模式为只读：绝不触发取数（fetch 被忽略），只按区间读历史库重算。
-    if (fetch && !history) {
+    if (fetch) {
       refreshCycleActive = true; // SSE 事件先攒着，交给本次刷新的 waitForFresh 消费
       // 统一刷新端点：一次请求完成违规 + 运单两路；后端单次冷却占用、单次缓存失效/SSE 广播，
       // 根治「违规被冷却拦下但运单已刷新」的半刷新状态。manual=false 的自动轮询不受冷却限制。
@@ -1089,10 +962,10 @@ async function load(silent = false, fetch = false, manual = false) {
       errorMsg.value = (e && e.message) || '读取考核数据失败（网络或超时），请稍后重试';
       return null;
     });
-    if (resp) applyStationRows(resp, history);
-    if (!history && resp && resp.ok && resp.fetched_at) lastUpdated.value = resp.fetched_at;
+    if (resp) applyStationRows(resp);
+    if (resp && resp.ok && resp.fetched_at) lastUpdated.value = resp.fetched_at;
     // 本次刷新已回读到新数据：连同未触发的 SSE 防抖定时器一起清掉，杜绝二次转圈。
-    if (manual && fetch && !history && didRefresh) clearSseReadback();
+    if (manual && fetch && didRefresh) clearSseReadback();
   } catch (e) {
     if (!silent) ElMessage.error(e.message || '加载失败');
     if (!silent) rows.value = [];
@@ -1126,22 +999,8 @@ onMounted(async () => {
   ]);
   // 页面加载即读盘展示：fetch=false 只读盘重算，不触发取数；未落盘时由信息栏引导刷新或自动取数兜底。
   await load(false, false, false);
-  if (!isHistory.value) { initSse(); applyPoll(); }
-});
-
-/* 日期切换：按新区间末日所在月份重取目标线；历史模式停掉实时轮询/SSE，实时模式恢复；随后重载。 */
-watch(dateRange, () => {
-  void loadSqTargets(rangeEnd().slice(0, 7));
-  intervalPopoverVisible.value = false; // 历史模式下该入口被卸载，回来时不要自动弹开
-  if (isHistory.value) {
-    stopPoll();
-    if (es) { es.close(); es = null; }
-    sseConnected.value = false;
-  } else {
-    if (!es) initSse();
-    applyPoll();
-  }
-  load(false, false, false);
+  initSse();
+  applyPoll();
 });
 
 onUnmounted(() => {

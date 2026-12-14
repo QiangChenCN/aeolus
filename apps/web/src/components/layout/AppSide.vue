@@ -36,7 +36,7 @@ const navItems = computed(() => {
   items.push({ type: 'leaf', key: 'home', kind: 'home', id: '', name: '首页', icon: 'HomeFilled' });
 
   const dashSubs = [
-    { type: 'leaf', kind: 'realtimeMonitor', id: '', name: '实时监控', icon: 'DataLine' },
+    { type: 'leaf', kind: 'serviceQuality', id: '', name: '服务质量', icon: 'DataLine' },
     { type: 'leaf', kind: 'standard', id: '', name: '标准达成', icon: 'Aim' },
     { type: 'leaf', kind: 'attendPeriod', id: '', name: '排班出勤', icon: 'Calendar' },
     { type: 'leaf', kind: 'timeout', id: '', name: '配送超时', icon: 'Timer' },
@@ -46,7 +46,12 @@ const navItems = computed(() => {
     { type: 'leaf', kind: 'weatherForecast', id: '', name: '天气预报', icon: 'Sunny' },
     { type: 'leaf', kind: 'assess', id: '', name: '考核设置', icon: 'Trophy' },
   ];
-  items.push({ type: 'parent', key: 'dash', name: '数据看板', icon: 'DataLine', children: dashSubs });
+  items.push({ type: 'parent', key: 'dash', name: '实时监控', icon: 'DataLine', children: dashSubs });
+  // 历史数据：与「实时监控」并列的一级菜单；历史看板只读，按区间回看历史落盘数据。
+  const historySubs = [
+    { type: 'leaf', kind: 'serviceQualityHistory', id: '', name: '服务质量', icon: 'DataLine' },
+  ];
+  items.push({ type: 'parent', key: 'history-data', name: '历史数据', icon: 'Clock', children: historySubs });
 
   if (auth.hasPerm('bi:view')) {
     items.push({ type: 'leaf', key: 'bi', kind: 'biDashboard', id: '', name: 'BI 看板', icon: 'DataAnalysis' });

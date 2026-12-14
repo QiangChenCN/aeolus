@@ -21,7 +21,8 @@ import AttendRiderBoard from '../features/attend-period/AttendRiderBoard.vue';
 import AttendPeriodBoard from '../features/attend-period/AttendPeriodBoard.vue';
 import AttendPreSchedule from '../features/attend-period/AttendPreSchedule.vue';
 import OverviewView from '../features/overview/OverviewView.vue';
-import RealtimeMonitorView from '../features/assessment-board/RealtimeMonitorView.vue';
+import ServiceQualityView from '../features/assessment-board/ServiceQualityView.vue';
+import ServiceQualityHistoryView from '../features/assessment-board/ServiceQualityHistoryView.vue';
 import WeatherForecastView from '../features/weather-forecast/WeatherForecastView.vue';
 import DeliveryTimeoutView from '../features/delivery-timeout/DeliveryTimeoutView.vue';
 import DeliveryView from '../features/delivery/DeliveryView.vue';
@@ -109,9 +110,11 @@ const routes = [
         ],
       },
       { path: 'overview', name: 'overview', component: OverviewView, meta: { title: '总览' } },
-      { path: 'realtime-monitor', name: 'realtime-monitor', component: RealtimeMonitorView, meta: { title: '实时监控', kind: 'realtimeMonitor', id: '' } },
-      // 旧「考核看板」深链兼容：收藏夹/历史链接仍可用，统一落到实时监控。
-      { path: 'assessment', redirect: { name: 'realtime-monitor' } },
+      { path: 'service-quality', name: 'service-quality', component: ServiceQualityView, meta: { title: '服务质量', kind: 'serviceQuality', id: '' } },
+      { path: 'service-quality-history', name: 'service-quality-history', component: ServiceQualityHistoryView, meta: { title: '服务质量（历史）', kind: 'serviceQualityHistory', id: '' } },
+      // 旧路径深链兼容：收藏夹/历史链接仍可用，统一落到服务质量看板。
+      { path: 'realtime-monitor', redirect: { name: 'service-quality' } },
+      { path: 'assessment', redirect: { name: 'service-quality' } },
       { path: 'weather-forecast', name: 'weather-forecast', component: WeatherForecastView, meta: { title: '天气预报', kind: 'weatherForecast', id: '' } },
       { path: 'delivery', name: 'delivery', component: DeliveryView, meta: { title: '运单明细', kind: 'delivery', id: '' } },
       { path: 'timeout', name: 'timeout', component: DeliveryTimeoutView, meta: { title: '配送超时', kind: 'timeout', id: '' } },
