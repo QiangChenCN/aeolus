@@ -10,7 +10,9 @@ describe('navTo', () => {
     ['history', '/history'],
     ['standard', '/standard'],
     ['attendPeriod', '/attend-period'],
-    ['realtimeMonitor', '/realtime-monitor'],
+    ['realtimeMonitor', '/service-quality'], // 旧 kind 兼容：原实时监控已重命名为服务质量
+    ['serviceQuality', '/service-quality'],
+    ['serviceQualityHistory', '/service-quality-history'],
     ['timeout', '/timeout'],
     ['imContact', '/im-contact'],
     ['unsatisfied', '/unsatisfied'],
