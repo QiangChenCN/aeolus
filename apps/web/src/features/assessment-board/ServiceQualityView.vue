@@ -140,21 +140,6 @@
               <el-text :class="['rt', { 'dv-zero': num(row.compound_overtime_score) === 0, 'is-bad': scoreBelowFull(row.compound_overtime_score) }]">{{ fmtMin(row.compound_overtime_score) }}</el-text>
             </template>
           </el-table-column>
-          <el-table-column label="电联率得分" align="center" sortable :sort-method="rateSort('call_rate_score')" className="dv-g-score">
-            <template #default="{ row }">
-              <el-text :class="['rt', { 'dv-zero': num(row.call_rate_score) === 0, 'is-bad': scoreBelowFull(row.call_rate_score) }]">{{ fmtMin(row.call_rate_score) }}</el-text>
-            </template>
-          </el-table-column>
-          <el-table-column label="IM及时回复率得分" align="center" sortable :sort-method="rateSort('im_reply_rate_score')" className="dv-g-score">
-            <template #default="{ row }">
-              <el-text :class="['rt', { 'dv-zero': num(row.im_reply_rate_score) === 0, 'is-bad': scoreBelowFull(row.im_reply_rate_score) }]">{{ fmtMin(row.im_reply_rate_score) }}</el-text>
-            </template>
-          </el-table-column>
-          <el-table-column label="商家拜访率得分" align="center" sortable :sort-method="rateSort('visit_rate_score')" className="dv-g-score">
-            <template #default="{ row }">
-              <el-text :class="['rt', { 'dv-zero': num(row.visit_rate_score) === 0, 'is-bad': scoreBelowFull(row.visit_rate_score) }]">{{ fmtMin(row.visit_rate_score) }}</el-text>
-            </template>
-          </el-table-column>
         </el-table-column>
         <el-table-column v-if="metricView === 'rate'" label="达成率" className="dv-grp-rate">
           <el-table-column label="T8准时率" align="center" sortable :sort-method="rateSort('t8_ontime_rate')" className="dv-g-rate">
@@ -175,21 +160,6 @@
           <el-table-column label="复合超时时长(秒)" align="center" sortable :sort-method="rateSort('avg_compound_overtime_sec')" className="dv-g-rate">
             <template #default="{ row }">
               <el-text :class="['rt', targetCls(row.avg_compound_overtime_sec, row.compound_tiers, 'neg', row.tier_scores && row.tier_scores.compound_overtime), { 'dv-zero': num(row.avg_compound_overtime_sec) === 0 }]">{{ fmtMin(row.avg_compound_overtime_sec) }}</el-text>
-            </template>
-          </el-table-column>
-          <el-table-column label="电联率" align="center" sortable :sort-method="rateSort('call_rate')" className="dv-g-rate">
-            <template #default="{ row }">
-              <span class="rt" :class="targetCls(row.call_rate, row.call_rate_tiers, 'pos', row.tier_scores && row.tier_scores.call_rate)">{{ fmtRate(row.call_rate) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="IM及时回复率" align="center" sortable :sort-method="rateSort('im_reply_rate')" className="dv-g-rate">
-            <template #default="{ row }">
-              <span class="rt" :class="targetCls(row.im_reply_rate, row.im_reply_rate_tiers, 'pos', row.tier_scores && row.tier_scores.im_reply_rate)">{{ fmtRate(row.im_reply_rate) }}</span>
-            </template>
-          </el-table-column>
-          <el-table-column label="商家拜访率" align="center" sortable :sort-method="rateSort('visit_rate')" className="dv-g-rate">
-            <template #default="{ row }">
-              <span class="rt" :class="targetCls(row.visit_rate, row.visit_rate_tiers, 'pos', row.tier_scores && row.tier_scores.visit_rate)">{{ fmtRate(row.visit_rate) }}</span>
             </template>
           </el-table-column>
         </el-table-column>
@@ -1162,6 +1132,12 @@ onUnmounted(() => {
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-rate .cell),
 .dv-table :deep(.el-table__header-wrapper tr th.dv-grp-other .cell) {
   color: var(--el-color-primary);
+}
+/* 一级表头（组头 预估得分/达成率/违规运单）去掉下边框 */
+.dv-table :deep(.el-table__header-wrapper tr th.dv-grp-score),
+.dv-table :deep(.el-table__header-wrapper tr th.dv-grp-rate),
+.dv-table :deep(.el-table__header-wrapper tr th.dv-grp-other) {
+  border-bottom: none;
 }
 .dv-table :deep(th.el-table__cell.dv-hd-theme .sort-caret.ascending),
 .dv-table :deep(th.el-table__cell.dv-col-team .sort-caret.ascending),
