@@ -4,15 +4,14 @@
     <div class="rm-bar">
       <h1 class="v-title">骑手管理</h1>
       <div class="rm-actions">
-        <el-button size="small" @click="openColumnSetting">
-          <el-icon><Setting /></el-icon> 列设置
-        </el-button>
-        <el-button
-          v-if="canWrite" :loading="importing"
-          type="default" size="small" @click="openImport"
-        >
-          <el-icon><UploadFilled /></el-icon> 批量导入
-        </el-button>
+        <el-tooltip v-if="canWrite" content="按骑手ID匹配，仅更新已有骑手，不会新增" placement="bottom">
+          <el-button
+            :loading="importing"
+            type="default" size="small" @click="openImport"
+          >
+            <el-icon><EditPen /></el-icon> 批量更新
+          </el-button>
+        </el-tooltip>
         <el-button
           v-if="canWrite" class="rm-add"
           type="primary" size="small" @click="openCreate"
@@ -71,11 +70,28 @@
                 <template v-else>{{ displayCell(row, c.key) }}</template>
               </template>
             </el-table-column>
-            <el-table-column label="操作" width="120" fixed="right" align="center">
+            <el-table-column label="操作" width="140" fixed="right" align="center">
               <template #default="{ row }">
-                <el-tooltip content="查看骑手资料与入离职记录，可在其中编辑、调站、办理离职或复职" placement="top">
-                  <el-button link type="primary" size="small" @click.stop="openHistory(row)">档案与履历</el-button>
-                </el-tooltip>
+                <div class="rm-row-ops">
+                  <el-button
+                    v-if="canWrite && riderState(row) !== 'leave'"
+                    link type="primary" size="small" @click.stop="openEdit(row)"
+                  >编辑</el-button>
+                  <el-dropdown trigger="click" @command="(cmd) => onRowCommand(cmd, row)">
+                    <el-button link type="primary" size="small" @click.stop>
+                      更多<el-icon class="rm-more-caret"><ArrowDown /></el-icon>
+                    </el-button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-if="canWrite && riderState(row) !== 'leave'" command="transfer">调站</el-dropdown-item>
+                        <el-dropdown-item v-if="canWrite && riderState(row) !== 'leave'" command="leave">办理离职</el-dropdown-item>
+                        <el-dropdown-item v-if="canWrite && riderState(row) === 'leave'" command="rehire">复职登记</el-dropdown-item>
+                        <el-dropdown-item command="price">查看单价</el-dropdown-item>
+                        <el-dropdown-item command="archive" divided>档案与履历</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
+                </div>
               </template>
             </el-table-column>
           </el-table>
@@ -301,56 +317,62 @@
           <el-button v-else-if="canWrite" size="small" type="success" @click="openRehire(selected)">复职登记</el-button>
           <el-button size="small" @click="revealPrice(selected)">查看单价</el-button>
         </div>
-        <el-descriptions :column="1" border size="small" class="rm-desc">
-          <el-descriptions-item label="站点">{{ displayCell(selected, 'departmentName') }}</el-descriptions-item>
-          <el-descriptions-item label="手机号">{{ displayCell(selected, 'mobile') }}</el-descriptions-item>
-          <el-descriptions-item label="证件类型">{{ displayCell(selected, 'idType') }}</el-descriptions-item>
-          <el-descriptions-item label="证件号">{{ displayCell(selected, 'idNumber') }}</el-descriptions-item>
-          <el-descriptions-item label="骑手属性">{{ displayCell(selected, 'riderAttribute') }}</el-descriptions-item>
-          <el-descriptions-item label="入职来源">{{ displayCell(selected, 'entrySource') }}</el-descriptions-item>
-          <el-descriptions-item label="入职日期">{{ displayCell(selected, 'entryDate') }}</el-descriptions-item>
-          <el-descriptions-item v-if="displayCell(selected, 'applyDate')" label="申请日期">{{ displayCell(selected, 'applyDate') }}</el-descriptions-item>
-          <el-descriptions-item v-if="riderState(selected) !== 'leave'" label="预离职日期">{{ displayCell(selected, 'preLeaveDate') }}</el-descriptions-item>
-          <el-descriptions-item v-if="riderState(selected) === 'leave'" label="离职日期">{{ displayCell(selected, 'leaveDate') }}</el-descriptions-item>
-          <el-descriptions-item v-if="riderState(selected) === 'leave'" label="离职原因">{{ displayCell(selected, 'dimissionMessage') }}</el-descriptions-item>
-          <el-descriptions-item label="结算方式">{{ displayCell(selected, 'settlementMethod') }}</el-descriptions-item>
-          <el-descriptions-item label="结算单价">{{ priceCell(selected) || (selected.hasSettlementPrice ? '点击查看' : '—') }}</el-descriptions-item>
-          <el-descriptions-item label="备注">{{ displayCell(selected, 'remark') }}</el-descriptions-item>
-          <el-descriptions-item label="更新时间">{{ displayCell(selected, 'refreshedAt') }}</el-descriptions-item>
-        </el-descriptions>
-        <div class="rm-timeline-head">
-          <span>生命周期</span>
-          <el-radio-group v-model="historyFilter" size="small">
-            <el-radio-button value="all">全部</el-radio-button>
-            <el-radio-button value="life">入离职</el-radio-button>
-            <el-radio-button value="transfer">调站</el-radio-button>
-            <el-radio-button value="correction">补正</el-radio-button>
-          </el-radio-group>
-        </div>
-        <div v-loading="historyLoading" class="rm-timeline">
-          <el-timeline v-if="filteredHistory.length">
-            <el-timeline-item
-              v-for="e in filteredHistory" :key="e.id"
-              :timestamp="e.effectiveFrom || e.recordedAt" placement="top"
-              :type="eventDot(e.eventType)"
-            >
-              <div class="rm-event-title">
-                {{ eventLabel(e.eventType) }}
-                <span class="rm-event-source">{{ sourceLabel(e.source) }}</span>
-              </div>
-              <div v-for="item in eventItems(e)" :key="item.label" class="rm-event-line">
-                <span>{{ item.label }}</span><b>{{ item.value }}</b>
-              </div>
-              <div class="rm-event-meta">{{ e.recordedAt }} · {{ e.actor || '—' }}</div>
-            </el-timeline-item>
-          </el-timeline>
-          <el-empty v-else description="暂无生命周期记录" :image-size="60" />
-        </div>
+        <el-tabs v-model="detailTab" class="rm-detail-tabs">
+          <el-tab-pane label="基本信息" name="base">
+            <el-descriptions :column="1" border size="small" class="rm-desc">
+              <el-descriptions-item label="站点">{{ displayCell(selected, 'departmentName') }}</el-descriptions-item>
+              <el-descriptions-item label="手机号">{{ displayCell(selected, 'mobile') }}</el-descriptions-item>
+              <el-descriptions-item label="证件类型">{{ displayCell(selected, 'idType') }}</el-descriptions-item>
+              <el-descriptions-item label="证件号">{{ displayCell(selected, 'idNumber') }}</el-descriptions-item>
+              <el-descriptions-item label="骑手属性">{{ displayCell(selected, 'riderAttribute') }}</el-descriptions-item>
+              <el-descriptions-item label="入职来源">{{ displayCell(selected, 'entrySource') }}</el-descriptions-item>
+              <el-descriptions-item label="入职日期">{{ displayCell(selected, 'entryDate') }}</el-descriptions-item>
+              <el-descriptions-item v-if="displayCell(selected, 'applyDate')" label="申请日期">{{ displayCell(selected, 'applyDate') }}</el-descriptions-item>
+              <el-descriptions-item v-if="riderState(selected) !== 'leave'" label="预离职日期">{{ displayCell(selected, 'preLeaveDate') }}</el-descriptions-item>
+              <el-descriptions-item v-if="riderState(selected) === 'leave'" label="离职日期">{{ displayCell(selected, 'leaveDate') }}</el-descriptions-item>
+              <el-descriptions-item v-if="riderState(selected) === 'leave'" label="离职原因">{{ displayCell(selected, 'dimissionMessage') }}</el-descriptions-item>
+              <el-descriptions-item label="结算方式">{{ displayCell(selected, 'settlementMethod') }}</el-descriptions-item>
+              <el-descriptions-item label="结算单价">{{ priceCell(selected) || (selected.hasSettlementPrice ? '点击查看' : '—') }}</el-descriptions-item>
+              <el-descriptions-item label="备注">{{ displayCell(selected, 'remark') }}</el-descriptions-item>
+              <el-descriptions-item label="更新时间">{{ displayCell(selected, 'refreshedAt') }}</el-descriptions-item>
+            </el-descriptions>
+          </el-tab-pane>
+          <el-tab-pane label="生命周期" name="life">
+            <div class="rm-timeline-head">
+              <span>入离职 / 调站 / 补正事件</span>
+              <el-radio-group v-model="historyFilter" size="small">
+                <el-radio-button value="all">全部</el-radio-button>
+                <el-radio-button value="life">入离职</el-radio-button>
+                <el-radio-button value="transfer">调站</el-radio-button>
+                <el-radio-button value="correction">补正</el-radio-button>
+              </el-radio-group>
+            </div>
+            <div v-loading="historyLoading" class="rm-timeline">
+              <el-timeline v-if="filteredHistory.length">
+                <el-timeline-item
+                  v-for="e in filteredHistory" :key="e.id"
+                  :timestamp="e.effectiveFrom || e.recordedAt" placement="top"
+                  :type="eventDot(e.eventType)"
+                >
+                  <div class="rm-event-title">
+                    {{ eventLabel(e.eventType) }}
+                    <span class="rm-event-source">{{ sourceLabel(e.source) }}</span>
+                  </div>
+                  <div v-for="item in eventItems(e)" :key="item.label" class="rm-event-line">
+                    <span>{{ item.label }}</span><b>{{ item.value }}</b>
+                  </div>
+                  <div class="rm-event-meta">{{ e.recordedAt }} · {{ e.actor || '—' }}</div>
+                </el-timeline-item>
+              </el-timeline>
+              <el-empty v-else description="暂无生命周期记录" :image-size="60" />
+            </div>
+          </el-tab-pane>
+        </el-tabs>
       </template>
     </el-drawer>
 
     <el-dialog
-      v-model="resultVisible" class="rider-import-result" title="批量导入结果"
+      v-model="resultVisible" class="rider-import-result" title="批量更新结果"
       width="860px" top="5vh" destroy-on-close :close-on-click-modal="false"
     >
       <template v-if="importResult">
@@ -393,20 +415,6 @@
         <el-button type="primary" @click="resultVisible = false">关闭</el-button>
       </template>
     </el-dialog>
-
-    <el-dialog v-model="columnSettingVisible" title="列设置" width="440px" top="12vh" destroy-on-close :close-on-click-modal="false">
-      <div class="col-tip">勾选列表中显示的列。手机号、属性、来源等长尾字段始终可在骑手档案中查看。</div>
-      <el-checkbox-group v-model="draftVisibleKeys" class="col-grid">
-        <el-checkbox v-for="c in columnOptionRows" :key="c.key" :value="c.key" :disabled="draftVisibleKeys.length === 1 && draftVisibleKeys.includes(c.key)">
-          {{ c.label }}
-        </el-checkbox>
-      </el-checkbox-group>
-      <template #footer>
-        <el-button @click="resetColumnSetting">恢复默认</el-button>
-        <el-button @click="columnSettingVisible = false">取消</el-button>
-        <el-button type="primary" @click="saveColumnSetting">保存</el-button>
-      </template>
-    </el-dialog>
   </div>
   </el-config-provider>
 </template>
@@ -414,10 +422,8 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Search, Plus, UploadFilled, Setting, Loading, CircleCheck, WarningFilled } from '@element-plus/icons-vue';
+import { Search, Plus, EditPen, Loading, CircleCheck, WarningFilled, ArrowDown } from '@element-plus/icons-vue';
 import {
-  KNIGHT_COLUMNS,
-  KNIGHT_VISIBLE_KEYS,
   KNIGHT_VISIBLE_COLUMNS,
   KNIGHT_RIDER_ATTRIBUTES,
   KNIGHT_ENTRY_SOURCES,
@@ -450,51 +456,9 @@ const skippedHint = computed(() => {
   return `已跳过 ${cols.length} 个无法匹配的列：${shown}${cols.length > 5 ? ' 等' : ''}（仅更新能识别的列）`;
 });
 
-/** 默认展示的核心列；用户勾选结果存 localStorage，其余长尾字段收进档案抽屉。 */
-const COLUMN_STORAGE_KEY = 'aeolus:riders:visible-columns';
-const DEFAULT_VISIBLE_KEYS = ['staffName', 'workStatus', 'knightId', 'departmentName', 'entryDate'];
-function readColumnPrefs() {
-  try {
-    const raw = localStorage.getItem(COLUMN_STORAGE_KEY);
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr) && arr.length) return arr.filter((k) => KNIGHT_VISIBLE_KEYS.includes(k));
-    }
-  } catch { /* localStorage 不可用时回落默认列 */ }
-  return DEFAULT_VISIBLE_KEYS.slice();
-}
-const visibleKeys = ref(readColumnPrefs());
-const columnSettingVisible = ref(false);
-const draftVisibleKeys = ref([]);
-const COLUMN_LABEL_OVERRIDES = { workStatus: '状态', refreshedAt: '更新时间' };
-const columnOptionRows = computed(() => KNIGHT_VISIBLE_COLUMNS.map((c) => ({
-  ...c,
-  label: COLUMN_LABEL_OVERRIDES[c.key] || c.label,
-})));
-function openColumnSetting() {
-  draftVisibleKeys.value = visibleKeys.value.slice();
-  columnSettingVisible.value = true;
-}
-function saveColumnSetting() {
-  if (!draftVisibleKeys.value.length) { ElMessage.warning('至少保留一列'); return; }
-  visibleKeys.value = KNIGHT_VISIBLE_KEYS.filter((k) => draftVisibleKeys.value.includes(k));
-  try { localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(visibleKeys.value)); } catch { /* 忽略存储失败 */ }
-  columnSettingVisible.value = false;
-}
-function resetColumnSetting() {
-  draftVisibleKeys.value = DEFAULT_VISIBLE_KEYS.slice();
-}
-const FALLBACK_COLUMNS = [
-  ...KNIGHT_COLUMNS,
-  { key: 'workStatus', label: '状态' },
-  { key: 'entryDate', label: '入职日期' },
-  { key: 'applyDate', label: '申请日期' },
-  { key: 'preLeaveDate', label: '预离职日期' },
-  { key: 'leaveDate', label: '离职日期' },
-  { key: 'dimissionMessage', label: '离职原因' },
-  { key: 'idType', label: '证件类型' },
-  { key: 'refreshedAt', label: '更新时间' },
-];
+/** 表格固定展示列（顺序即 UI 顺序）；其余长尾字段在骑手档案中查看。 */
+const VISIBLE_KEYS = ['knightId', 'staffName', 'riderAttribute', 'workStatus', 'departmentName', 'entryDate', 'preLeaveDate'];
+const COLUMN_LABEL_OVERRIDES = { workStatus: '状态' };
 const RIDER_ATTRIBUTES = KNIGHT_RIDER_ATTRIBUTES;
 const ENTRY_SOURCES = KNIGHT_ENTRY_SOURCES;
 const SETTLEMENT_METHODS = KNIGHT_SETTLEMENT_METHODS;
@@ -510,7 +474,6 @@ const pageSize = ref(50);
 const workStatus = ref('');
 const teamSel = ref('');
 const keyword = ref('');
-const apiColumns = ref([]);
 /** 结算单价真实值缓存：knightId -> 真实值；未命中则显示后端打码占位。 */
 const revealedPrices = reactive({});
 const priceLoading = reactive({});
@@ -559,6 +522,7 @@ const transferForm = reactive({
 });
 
 const detailVisible = ref(false);
+const detailTab = ref('base');
 
 /** 右侧档案面板：选中骑手 + 该骑手的生命周期事件。 */
 const selected = ref(null);
@@ -590,12 +554,12 @@ function onDepartmentChange(id) {
   form.departmentName = teamNameById(id);
 }
 
-const columns = computed(() => {
-  const source = apiColumns.value.length ? apiColumns.value : FALLBACK_COLUMNS;
-  return visibleKeys.value
-    .map((key) => source.find((c) => c.key === key))
-    .filter(Boolean);
-});
+const columns = computed(() => VISIBLE_KEYS
+  .map((key) => {
+    const col = KNIGHT_VISIBLE_COLUMNS.find((c) => c.key === key);
+    return col ? { key, label: COLUMN_LABEL_OVERRIDES[key] || col.label } : null;
+  })
+  .filter(Boolean));
 
 /** 状态文案唯一事实源：筛选 tab、表格状态列、空态提示共用，消除三处口径漂移。 */
 const STATUS_LABELS = { active: '在职', applied: '申请离职', leave: '离职' };
@@ -706,7 +670,6 @@ async function load() {
     }
     rows.value = (res && res.rows) || [];
     total.value = (res && res.total) || 0;
-    apiColumns.value = (res && res.columns) || [];
     syncSelection();
   } catch (e) {
     error.value = e.message || '加载失败';
@@ -739,6 +702,7 @@ function syncSelection() {
 function selectRow(row) {
   selected.value = row;
   detailVisible.value = true;
+  detailTab.value = 'base';
   historyFilter.value = 'all';
   loadHistory(row.knightId);
 }
@@ -861,13 +825,13 @@ async function onImportFile(event) {
   importing.value = true;
   try {
     const res = await importRidersCsv(file);
-    if (res && res.ok === false) { ElMessage.error(res.error || '导入失败'); return; }
+    if (res && res.ok === false) { ElMessage.error(res.error || '更新失败'); return; }
     importResult.value = res;
     resultTab.value = 'failures';
     resultVisible.value = true;
     if (res?.successCount) reload();
   } catch (e) {
-    ElMessage.error(e.message || '导入失败');
+    ElMessage.error(e.message || '更新失败');
   } finally {
     importing.value = false;
   }
@@ -881,7 +845,7 @@ function downloadTemplate() {
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;
-  a.download = '骑手批量导入示例.csv';
+  a.download = '骑手批量更新示例.csv';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
@@ -1017,6 +981,15 @@ async function onSave() {
 
 function openHistory(row) {
   selectRow(row);
+}
+
+/** 操作列「更多」菜单分发：复用档案面板/各操作弹窗的既有入口。 */
+function onRowCommand(cmd, row) {
+  if (cmd === 'archive') openHistory(row);
+  else if (cmd === 'transfer') openTransfer(row);
+  else if (cmd === 'leave') openLeave(row);
+  else if (cmd === 'rehire') openRehire(row);
+  else if (cmd === 'price') revealPrice(row);
 }
 
 function openLeave(row) {
@@ -1161,8 +1134,6 @@ onMounted(() => {
 .rm-form-alert { margin-bottom: var(--sp-12); }
 .rm-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-16); }
 .rm-form-grid .rm-span-2 { grid-column: 1 / -1; }
-.col-tip { color: var(--el-text-color-secondary); font-size: var(--el-font-size-small); line-height: 1.5; margin-bottom: var(--sp-12); }
-.col-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-8) 0; }
 </style>
 
 <!-- 抽屉内容默认 teleport 到 body，scoped 样式无法命中，这里用全局样式。 -->
@@ -1216,7 +1187,12 @@ onMounted(() => {
 .rm-detail-name { font-size: 16px; font-weight: 600; color: var(--el-text-color-primary); }
 .rm-detail-sub { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 2px; }
 .rm-detail-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); padding: var(--sp-12) 0; border-bottom: 1px solid var(--el-border-color-lighter); }
-.rm-desc { margin-top: var(--sp-12); }
+.rm-row-ops { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); }
+.rm-row-ops .el-dropdown { display: inline-flex; align-items: center; }
+.rm-more-caret { margin-left: 2px; vertical-align: middle; }
+.rm-detail-tabs { margin-top: var(--sp-8); }
+.rm-detail-tabs .el-tabs__content { padding-top: var(--sp-4); }
+.rm-desc { margin-top: 0; }
 .rm-desc .el-descriptions__label { width: 84px; color: var(--el-text-color-secondary); }
 .rm-timeline-head {
   display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8);
@@ -1229,7 +1205,7 @@ onMounted(() => {
 .rm-event-line b { color: var(--el-text-color-primary); font-weight: 500; }
 .rm-event-meta { margin-top: 2px; font-size: 11px; color: var(--el-text-color-placeholder); }
 
-/* 批量导入结果弹窗 teleport 到 body，样式走全局作用域 */
+/* 批量更新结果弹窗 teleport 到 body，样式走全局作用域 */
 .rider-import-result .imp-stats { display: flex; gap: var(--sp-12); margin-bottom: var(--sp-12); }
 .rider-import-result .imp-stat {
   flex: 1; padding: var(--sp-12); border-radius: var(--el-border-radius-base);

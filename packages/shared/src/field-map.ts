@@ -382,11 +382,14 @@ export const KNIGHT_LOCAL_FIELDS: Array<{ col: string; key: string; label: strin
   { col: 'transfer_note', key: 'transferNote', label: '调站备注' },
 ];
 
-/** 骑手管理页实际展示的列（顺序即 UI 顺序），CSV 导入列名以这里的 label 为准。 */
+/** 骑手字段的规范顺序与可映射集合；CSV 导入列名以 KNIGHT_VISIBLE_COLUMNS 的 label 为准。 */
 export const KNIGHT_VISIBLE_KEYS = [
-  'staffName', 'knightId', 'workStatus', 'mobile', 'departmentName',
-  'entryDate', 'riderAttribute', 'entrySource', 'sourceDetail', 'settlementMethod',
-  'settlementPrice', 'applyDate', 'preLeaveDate', 'leaveDate', 'dimissionMessage',
+  // 表格默认展示的核心列（顺序即 UI 顺序，与前端 VISIBLE_KEYS 一致）
+  'knightId', 'staffName', 'riderAttribute', 'workStatus', 'departmentName',
+  'entryDate', 'preLeaveDate',
+  // 长尾字段：不在表格默认展示，在骑手档案中查看，仍可被 CSV 导入识别
+  'mobile', 'entrySource', 'sourceDetail', 'settlementMethod',
+  'settlementPrice', 'applyDate', 'leaveDate', 'dimissionMessage',
   'remark', 'idNumber', 'idType', 'refreshedAt',
 ];
 
