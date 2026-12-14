@@ -633,7 +633,7 @@ function displayCell(row, key) {
     const p = (n) => String(n).padStart(2, '0');
     return `${v.getUTCFullYear()}-${p(v.getUTCMonth() + 1)}-${p(v.getUTCDate())}`;
   }
-  if (['createdAt', 'updatedAt', 'refreshedAt'].includes(key) && typeof v === 'number') {
+  if (['updatedAt', 'refreshedAt'].includes(key) && typeof v === 'number') {
     const d = new Date(v);
     if (!Number.isNaN(d.getTime())) {
       const p = (n) => String(n).padStart(2, '0');

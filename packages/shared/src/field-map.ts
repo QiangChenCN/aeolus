@@ -318,7 +318,6 @@ export const KNIGHT_FIELD_LABELS: Record<string, string> = {
   leaveTime: '离职日期',
   departmentId: '站点ID',
   departmentName: '站点名称',
-  createdAt: '创建时间',
 };
 
 /**

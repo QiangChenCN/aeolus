@@ -145,6 +145,9 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
         await this.pg.query('ALTER TABLE rider_roster RENAME COLUMN rider_source TO entry_source');
       }
       await this.pg.query(CREATE_SQL);
+      // created_at（创建时间）为历史遗留列：值来自旧上游毫秒时间戳，新流程不再写入也不展示，
+      // 字段定义已从字段字典移除，这里同步把库里的残留列删掉。
+      await this.pg.query('ALTER TABLE rider_roster DROP COLUMN IF EXISTS created_at');
       await this.pg.query(LOCAL_MIGRATE);
       await this.pg.query(INDEX_SQL);
       this.tableReady = true;
