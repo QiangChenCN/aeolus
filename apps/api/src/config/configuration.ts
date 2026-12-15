@@ -41,6 +41,10 @@ export const envValidationSchema = Joi.object({
     .valid('development', 'production', 'test')
     .default('development'),
   AUTH_TOKEN: Joi.string().required(),
+  // 会话绝对上限（秒）：滑动续期不得越过它。未勾选「记住我」默认 24h，勾选默认 30d。
+  // 调大可让标签页挂着更久不掉线，但会同步放大令牌泄露后的可用窗口，勿设为 0。
+  SESSION_CAP_SECONDS: Joi.number().integer().min(60).optional(),
+  SESSION_CAP_REMEMBER_SECONDS: Joi.number().integer().min(60).optional(),
   // FastAPI 计算服务（8900）基址；缺省即本机 8900
   PYTHON_COMPUTE_URL: Joi.string().uri().default('http://127.0.0.1:8900'),
   // 项目根（jobs/、common/ 所在）：后端默认在上层目录

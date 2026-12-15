@@ -22,7 +22,9 @@ export class AuthController {
   // 登录成功返回 200：Nest 的 @Post 默认 201，而前端 api.js login() 严格校验 200，
   // 返回 201 会让浏览器判定「登录失败」。显式改回 200（与旧 server.py 一致）。
   // 会话令牌不再由前端存取，而是后端种 HttpOnly Cookie（同源自动携带、XSS 不可读）；
-  // 「记住我」勾选时附带 Max-Age=7d，否则为会话 Cookie（关闭浏览器才失效）。
+  // 统一为浏览器会话 Cookie（不带 Max-Age）：关闭浏览器即失效，避免持久 Cookie 与
+  // 服务端滑动窗口寿命错配（此前「记住我」Cookie 固定 7d、会话却能活到 30d）。
+  // 「记住我」现在只影响服务端空闲窗口与绝对上限。
   @RequirePerm('self')
   @Post('signin')
   @HttpCode(200)
@@ -33,7 +35,7 @@ export class AuthController {
   ) {
     const r = this.auth.login(b.username || '', b.password || '', '', b.remember === true);
     if (!r) return { ok: false, error: '用户名或密码错误' };
-    this.setSessionCookie(res, r.token, b.remember === true, req.secure);
+    this.setSessionCookie(res, r.token, req.secure);
     this.clearDshCookies(req, res);
     return {
       ok: true,
@@ -173,7 +175,7 @@ export class AuthController {
         const bindToken = this.auth.createDingtalkBind(r.unionid, r.name);
         return { ok: false, needBind: true, bindToken, name: r.name };
       }
-      this.setSessionCookie(res, r.token, false, req.secure);
+      this.setSessionCookie(res, r.token, req.secure);
       this.clearDshCookies(req, res);
       return { ok: true, token: r.token, user: r.user, role: r.role, avatar: this.auth.getUser(r.user)?.avatar ?? null, expires_in: r.expiresIn };
     } catch (e) {
@@ -250,7 +252,7 @@ export class AuthController {
         res.redirect(loginUrl('needbind', 'bindToken=' + encodeURIComponent(bindToken)));
         return;
       }
-      this.setSessionCookie(res, r.token, false, req.secure);
+      this.setSessionCookie(res, r.token, req.secure);
       const base = this.ding.frontendUrl(req).replace(/\/+$/, '');
       const home = fromMobile ? '/m/' : '/';
       res.redirect(base ? base + home : home);
@@ -334,9 +336,10 @@ export class AuthController {
     return (req.ip as string) || req.socket?.remoteAddress || '';
   }
 
-  private setSessionCookie(res: Response, token: string, remember: boolean, secure: boolean) {
+  private setSessionCookie(res: Response, token: string, secure: boolean) {
+    // 不设 Max-Age / Expires：会话 Cookie 随浏览器关闭而清除；「记住我」只影响
+    // 服务端空闲窗口（见 AuthService），不再承诺跨浏览器重启保留登录。
     const parts = [`wb_token=${encodeURIComponent(token)}`, 'Path=/', 'HttpOnly', 'SameSite=Lax'];
-    if (remember) parts.push('Max-Age=604800'); // 记住我：7 天
     if (secure) parts.push('Secure');
     // append 而非 setHeader：OAuth 回调需要同时清除一次性 state / view Cookie，
     // 用 setHeader 会把已设置的清除头覆盖掉。

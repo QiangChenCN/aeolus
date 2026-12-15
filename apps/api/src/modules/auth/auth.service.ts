@@ -94,10 +94,22 @@ export interface Policy {
 //  - cap（绝对上限）：自登录时刻起的最长寿命，滑动续期不得越过它。
 //    双重限制的目的是：用户持续使用时不会被中途踢下线，同时会话不会因一直活跃而永不终结。
 const SESSION_TTL = 12 * 3600; // 未勾选「记住我」：空闲 12h
-const SESSION_CAP = 24 * 3600; // 未勾选「记住我」：最长 24h
-const SESSION_TTL_REMEMBER = 7 * 24 * 3600; // 记住我：空闲 7d
-const SESSION_CAP_REMEMBER = 30 * 24 * 3600; // 记住我：最长 30d
+const SESSION_CAP_DEFAULT = 24 * 3600; // 未勾选「记住我」：最长 24h（可用 SESSION_CAP_SECONDS 覆盖）
+const SESSION_TTL_REMEMBER = 7 * 24 * 3600; // 记住我：空闲 7d（仅影响同一浏览器会话内的空闲窗口）
+const SESSION_CAP_REMEMBER_DEFAULT = 30 * 24 * 3600; // 记住我：最长 30d（可用 SESSION_CAP_REMEMBER_SECONDS 覆盖）
 const SESSION_SWEEP_INTERVAL_MS = 10 * 60 * 1000; // 过期会话定期清理周期
+
+/**
+ * 绝对上限（秒）：环境变量覆盖，单位秒，非法值回落默认值。
+ * Cookie 统一为浏览器会话 Cookie 后，这是「浏览器一直开着也不会永久在线」的安全兜底。
+ */
+function absoluteCap(config: ConfigService, remember: boolean): number {
+  const key = remember ? 'SESSION_CAP_REMEMBER_SECONDS' : 'SESSION_CAP_SECONDS';
+  const raw = config.get<string | number>(key);
+  const n = Number(raw);
+  if (Number.isFinite(n) && n > 0) return Math.floor(n);
+  return remember ? SESSION_CAP_REMEMBER_DEFAULT : SESSION_CAP_DEFAULT;
+}
 const SCRYPT_N = 16384;
 const SCRYPT_R = 8;
 const SCRYPT_P = 1;
@@ -610,7 +622,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const token = randomBytes(24).toString('hex');
     const fp = createHash('sha256').update(token).digest('hex').slice(0, 12);
     const ttl = remember ? SESSION_TTL_REMEMBER : SESSION_TTL;
-    const cap = remember ? SESSION_CAP_REMEMBER : SESSION_CAP;
+    const cap = absoluteCap(this.config, remember);
     const nowSec = Date.now() / 1000;
     this.sessions.set(token, {
       user: username,

@@ -18,7 +18,8 @@ export default {
     setLoginRedirector(() => {
       uni.reLaunch({ url: '/pages/login/index' });
     });
-    setUnauthorizedHandler(() => auth.requireLogin());
+    // 401 先清缓存登录态再跳登录页：否则登录页 onMounted 会拿旧 authenticated 再 reLaunch 回首页
+    setUnauthorizedHandler(() => auth.handleUnauthorized());
 
     // 登录态就绪后启动任务中心的快照加载与事件流；退出即断开。
     watch(

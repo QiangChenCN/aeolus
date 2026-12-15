@@ -28,7 +28,7 @@ function request(path, options = {}) {
       withCredentials: true,
       success(res) {
         if (res.statusCode === 401) {
-          try { useAuthStore().requireLogin(); } catch (e) { /* ignore */ }
+          try { useAuthStore().handleUnauthorized(); } catch (e) { /* ignore */ }
           reject(new Error('登录已失效，请重新登录'));
           return;
         }

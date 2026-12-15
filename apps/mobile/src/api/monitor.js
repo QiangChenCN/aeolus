@@ -22,7 +22,7 @@ function request(path, options = {}) {
       withCredentials: true,
       success(res) {
         if (res.statusCode === 401) {
-          try { useAuthStore().requireLogin(); } catch (e) { /* 全局 401 处理器兜底 */ }
+          try { useAuthStore().handleUnauthorized(); } catch (e) { /* 全局 401 处理器兜底 */ }
           reject(new Error('登录已失效，请重新登录'));
           return;
         }

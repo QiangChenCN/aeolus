@@ -40,8 +40,8 @@ setLoginRedirector(() => {
   const target = route.fullPath && route.fullPath !== '/' ? route.fullPath : null;
   router.replace(target ? { path: '/login', query: { redirect: target } } : { path: '/login' });
 });
-// 任意请求 401 时由 request 层调用 → 触发上面的重定向
-setUnauthorizedHandler(() => auth.requireLogin());
+// 任意请求 401 时由 request 层调用 → 先清掉缓存登录态（否则守卫会把 /login 弹回首页），再重定向
+setUnauthorizedHandler(() => auth.handleUnauthorized());
 
 function startServices() {
   tasks.loadState()

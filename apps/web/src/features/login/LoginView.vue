@@ -93,7 +93,7 @@
             />
           </el-form-item>
           <div class="lf-remember">
-            <el-checkbox v-model="remember">记住我（7 天内免登录）</el-checkbox>
+            <el-checkbox v-model="remember">记住我（本次会话延长有效期，关闭浏览器需重新登录）</el-checkbox>
           </div>
           <div class="lf-actions">
             <el-button

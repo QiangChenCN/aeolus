@@ -12,6 +12,11 @@ export function setLoginRedirector(fn) { loginRedirector = fn; }
 // 拿到尚未填充的登录态 → 误判未登录 → 刷新即跳登录页。
 let bootPromise = null;
 
+// 401 去重：会话失效瞬间页面上的轮询 / SSE 健康探测 / 页面取数可能同时拿到 401，
+// 只需清一次状态、跳一次登录页；新会话建立时重置，避免后续失效被吞。
+let unauthorizedHandled = false;
+function resetUnauthorizedHandled() { unauthorizedHandled = false; }
+
 // 主动退出后抑制钉钉 JSAPI 自动免登：否则退出后跳到登录页会被钉钉容器内的 probe 立即重新登录，
 // 表现为「退出后又回到首页」。只影响自动免登，用户手动点钉钉登录仍可用（probe(true) 会清除标记）。
 // 用 sessionStorage 让同一标签页刷新后依然生效；非浏览器端静默降级为内存态。
@@ -68,6 +73,7 @@ export const useAuthStore = defineStore('auth', {
             if (data && data.authenticated) {
               // 会话有效（含 OAuth 回跳、刷新后恢复）即解除「主动退出」抑制。
               clearAutoLoginSuppression();
+              resetUnauthorizedHandled();
               this.user = data.user; this.role = data.role;
               this.avatar = data.avatar ?? null;
               this.name = data.name ?? null;
@@ -89,6 +95,7 @@ export const useAuthStore = defineStore('auth', {
       const data = await apiSignin(username, password, remember);
       if (data && data.token) {
         clearAutoLoginSuppression();
+        resetUnauthorizedHandled();
         this.user = data.user; this.role = data.role;
         this.avatar = data.avatar ?? null;
         this.name = data.name ?? null;
@@ -159,6 +166,7 @@ export const useAuthStore = defineStore('auth', {
       const data = await apiMe();
       if (data && data.authenticated) {
         clearAutoLoginSuppression();
+        resetUnauthorizedHandled();
         this.user = data.user; this.role = data.role;
         this.avatar = data.avatar ?? null;
         this.name = data.name ?? null;
@@ -172,6 +180,30 @@ export const useAuthStore = defineStore('auth', {
       }
       clearBearerToken();
       return false;
+    },
+    /**
+     * 任意请求返回 401（会话 Cookie 过期 / 服务端注销）时调用，替代仅跳转的 requireLogin。
+     * 必须连同缓存登录态一起丢弃：只跳转不清状态的话，路由守卫会用旧的 authenticated
+     * 把 /login 判成「已登录访问登录页」并弹回首页。
+     */
+    handleUnauthorized() {
+      const first = !unauthorizedHandled;
+      unauthorizedHandled = true;
+      this.user = null; this.role = null; this.avatar = null;
+      this.name = null; this.phone = null; this.email = null;
+      this.mustChange = false;
+      this.dingtalkBound = false;
+      this.perms = [];
+      this.permsSig = '';
+      this.lastPermsCheck = 0;
+      // 丢弃旧引导结果：下一次导航必须重新向 /auth/me 校验真实 Cookie 状态。
+      bootPromise = null;
+      this.booted = false;
+      clearBearerToken();
+      // 钉钉容器内抑制 JSAPI 自动免登，避免刚跳到登录页又被静默拉回首页；
+      // 用户手动点钉钉登录时 probe(true) 会解除抑制。
+      suppressAutoLogin();
+      if (first) this.requireLogin();
     },
     // 401 或主动退出时触发：重定向到登录页（保留当前页用于登录后返回）。
     requireLogin() { if (loginRedirector) loginRedirector(); },
