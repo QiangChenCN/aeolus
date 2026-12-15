@@ -10,7 +10,7 @@
               {{ selected.time_name }} · {{ selected.start_time }} — {{ selected.end_time }}<span v-if="selected.run === 'running'" class="rt-remain">剩余 {{ remainText(selected) }}</span>
             </div>
           </div>
-          <el-segmented v-model="leftView" :options="leftViewOptions" class="rt-left-seg" />
+          <el-segmented v-model="leftView" :options="leftViewOptions" size="small" class="rt-left-seg" />
         </header>
 
         <div v-if="onlineStats" class="rt-donut-row">
@@ -56,7 +56,7 @@
               {{ selected.time_name }} · {{ selected.start_time }} — {{ selected.end_time }}<span v-if="selected.run === 'running'" class="rt-remain">剩余 {{ remainText(selected) }}</span>
             </div>
           </div>
-          <el-segmented v-model="leftView" :options="leftViewOptions" class="rt-left-seg" />
+          <el-segmented v-model="leftView" :options="leftViewOptions" size="small" class="rt-left-seg" />
         </header>
 
         <div class="rt-donut-row">
@@ -107,22 +107,21 @@
         <header class="rt-panel-hd rt-riders-hd">
           <div class="rt-panel-title">骑手达成明细</div>
           <div class="rt-tools">
-            <el-input v-model="keyword" clearable placeholder="搜索骑手 / 站点" class="rt-search" />
-            <el-select v-model="schedFilter" clearable placeholder="全部排班" class="rt-sched-sel">
+            <el-input v-model="keyword" clearable placeholder="搜索骑手姓名 / ID" size="small" class="rt-search" />
+            <el-select v-model="schedFilter" clearable placeholder="排班" size="small" class="rt-sched-sel">
               <el-option label="排班" value="yes" />
               <el-option label="未排班" value="no" />
             </el-select>
             <el-select v-model="wsFilter" multiple collapse-tags collapse-tags-tooltip :max-collapse-tags="1"
-                       clearable placeholder="全部在线状态" class="rt-ws-sel">
+                       clearable placeholder="在线状态" size="small" class="rt-ws-sel">
               <el-option v-for="opt in wsOptions" :key="opt" :label="opt" :value="opt" />
             </el-select>
             <el-select v-model="delivFilter" multiple collapse-tags collapse-tags-tooltip :max-collapse-tags="1"
-                       clearable placeholder="全部配送中单量" class="rt-deliv-sel" @change="onDelivChange">
+                       clearable placeholder="配送中单量" size="small" class="rt-deliv-sel" @change="onDelivChange">
               <el-option label="全选" :value="SELECT_ALL" />
               <el-option v-for="v in delivOptions" :key="v" :label="String(v)" :value="v" />
             </el-select>
-            <el-select v-model="statusFilter" class="rt-status-sel">
-              <el-option label="全部" value="all" />
+            <el-select v-model="statusFilter" clearable placeholder="达标状态" size="small" class="rt-status-sel">
               <el-option label="已达标" value="achieved" />
               <el-option label="可达标" value="projected" />
               <el-option label="不可达标" value="bad" />
@@ -186,7 +185,7 @@
           <el-pagination
             v-model:current-page="page" v-model:page-size="pageSize"
             :page-sizes="[25, 50, 100]" :total="filteredRiders.length"
-            layout="total, sizes, prev, pager, next" background
+            layout="total, sizes, prev, pager, next" background size="small"
             @size-change="page = 1"
           />
         </div>
@@ -316,7 +315,7 @@ const filteredRiders = computed(() => {
   const wsOptions = wsFilter.value || [];
   const delivSel = delivFilter.value || [];
   return allRiderRows.value.filter(r => {
-    if (statusFilter.value !== 'all' && r.status.tone !== toneOf[statusFilter.value]) {
+    if (statusFilter.value && r.status.tone !== toneOf[statusFilter.value]) {
       return false;
     }
     if (schedFilter.value && (r.scheduled ? 'yes' : 'no') !== schedFilter.value) {
@@ -329,7 +328,7 @@ const filteredRiders = computed(() => {
     }
     if (delivSel.length && !delivSel.includes(r.deliveryOrder)) return false;
     if (!kw) return true;
-    return [r.rider_name, r.rider_id, r.team_name]
+    return [r.rider_name, r.rider_id]
       .some(v => String(v || '').toLowerCase().includes(kw));
   });
 });

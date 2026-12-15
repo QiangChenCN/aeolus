@@ -54,17 +54,16 @@ import { rateClass } from './helpers.js';
 import { buildPreDayTables } from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
-const { preDates, preRaw, preLoading, preLoaded, preError, teamSel } = storeToRefs(store);
+const { preDates, preRaw, preLoading, preLoaded, preError } = storeToRefs(store);
 
 const prePeriods = computed(() => (preRaw.value?.periods || []).filter((p) => p !== '全天' && p !== '休息'));
 const preDayTables = computed(() => buildPreDayTables(preRaw.value, store.filterTeamIds));
 function preCell(row, period) { return row.cells?.[period] || { rate: null, scheduled: '—', required: '—' }; }
 function stationRowClass({ row }) { return row._isTotal ? 'dv-total-row' : ''; }
 
-/* 进入预排班且尚未加载时自动拉取；日期范围/站点/考勤数据变化后失效并重新拉取 */
+/* 进入预排班且尚未加载时自动拉取；日期范围/考勤数据变化后失效并重新拉取 */
 onMounted(() => { store.loadPre(); });
 watch(preDates, () => { store.invalidatePre(); store.loadPre(true); }, { deep: true });
-watch(teamSel, () => { store.invalidatePre(); if (preLoaded.value) store.loadPre(true); });
 watch(() => store.resp, () => { store.invalidatePre(); store.loadPre(true); });
 </script>
 

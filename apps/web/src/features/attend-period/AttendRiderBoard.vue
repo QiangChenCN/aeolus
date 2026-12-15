@@ -1,5 +1,18 @@
 <template>
   <div class="dv-rider-wrap">
+    <div class="dv-filter">
+      <el-input v-model="rbKeyword" clearable placeholder="搜索骑手姓名 / ID" class="rb-search" />
+      <el-select v-model="rbFilterTeam" multiple clearable collapse-tags collapse-tags-tooltip :max-collapse-tags="1" class="dv-filter-sel" placeholder="站点">
+        <template #header>
+          <div class="dv-sel-all">
+            <div class="el-select-dropdown__item" @click="rbFilterTeam = toggleSelectAll(rbFilterTeam, rbAllTeams)">
+              {{ isAllSelected(rbFilterTeam, rbAllTeams) ? '反选' : '全选' }}
+            </div>
+          </div>
+        </template>
+        <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
+      </el-select>
+    </div>
     <div class="dv-matrix-wrap">
         <el-table v-loading="loading" :data="riderRowsSorted" stripe border class="dv-table" height="100%" empty-text="暂无骑手数据">
           <el-table-column prop="rider_id" label="骑手ID" min-width="90" align="center" fixed show-overflow-tooltip />
@@ -63,7 +76,13 @@ import { achClass } from './helpers.js';
 import { sortRiderRows } from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
-const { riderRowsFiltered, riderPeriods, sortField, sortOrder, loading } = storeToRefs(store);
+const { riderRowsFiltered, riderPeriods, teamOptions, rbFilterTeam, rbKeyword, sortField, sortOrder, loading } = storeToRefs(store);
+
+const rbAllTeams = computed(() => teamOptions.value.map(t => String(t.id)));
+function isAllSelected(arr, values) { return values.length > 0 && values.every(v => arr.includes(v)); }
+function toggleSelectAll(arr, values) {
+  return isAllSelected(arr, values) ? values.filter(v => !arr.includes(v)) : [...values];
+}
 
 function riderCell(row, tc) { return (row.cells && row.cells[String(tc)]) || {}; }
 function riderCellBadge(row, tc) {
@@ -83,8 +102,15 @@ function toggleSort(field) {
   if (sortField.value === field) sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';
   else { sortField.value = field; sortOrder.value = 'asc'; }
 }
-const riderRowsSorted = computed(() =>
-  sortRiderRows(riderRowsFiltered.value, sortField.value, sortOrder.value));
+const riderRowsSorted = computed(() => {
+  const kw = rbKeyword.value.trim().toLowerCase();
+  const rows = riderRowsFiltered.value.filter((r) => {
+    if (rbFilterTeam.value.length && !rbFilterTeam.value.includes(String(r.team_id))) return false;
+    if (!kw) return true;
+    return [r.rider_name, r.rider_id].some(v => String(v || '').toLowerCase().includes(kw));
+  });
+  return sortRiderRows(rows, sortField.value, sortOrder.value);
+});
 </script>
 
 <style src="./attend-period.css" scoped></style>
