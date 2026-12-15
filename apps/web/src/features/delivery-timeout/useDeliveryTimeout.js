@@ -1,4 +1,4 @@
-// 配送超时看板的数据层：站点目录 / 展示站点配置 / 站点计算结果的并发拉取与刷新。
+// 配送超时看板的数据层：站点目录 / 站点计算结果的并发拉取与刷新。
 // 只有本看板使用（2026-10-21 从 DeliveryTimeoutView.vue 剥离），改这里的请求编排不会波及别的看板。
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
@@ -6,7 +6,6 @@ import { fetchTeams } from '@shared/api/dashboards.js';
 import {
   fetchDeliveryTimeout,
   refreshDeliveryTimeout,
-  fetchDeliveryTimeoutTeams,
 } from '@shared/api/delivery-timeout.js';
 
 const REFRESH_COOLDOWN_SEC = 60;
@@ -14,13 +13,8 @@ const REFRESH_COOLDOWN_SEC = 60;
 export function useDeliveryTimeout() {
   const route = useRoute();
 
-  /* 站点目录 + 展示站点配置 */
+  /* 站点目录（取权威站点名 + 无下钻时拉取全部站点的计算结果） */
   const teams = ref([]);
-  const teamsCfg = ref([]);
-  const teamSel = ref('__all__');
-  const teamOptions = computed(() =>
-    teams.value.filter((t) => !teamsCfg.value.length || teamsCfg.value.includes(String(t.id))),
-  );
 
   /* 站点 id → 名称（来自风神全量站点目录 GET /api/teams）。
      后端对未登记的站点会把 team_name 回退成 id，这里用权威名称覆盖，避免表格出现裸 id。 */
@@ -39,6 +33,8 @@ export function useDeliveryTimeout() {
   const loadErrMsg = ref('');
   const justRefreshed = ref(false);
   const activeTab = ref('station');
+  /** 考核看板下钻携带的站点：本看板已无站点筛选框，仅保留该隐式定位以保证下钻不失效。 */
+  const drillTeam = ref('');
   /** 运单明细过滤：'' = 全部 T8 超时；'gaobi' = 仅高比单 T8 超时（考核看板下钻时带入）。 */
   const orderTypeFilter = ref('');
 
@@ -77,12 +73,11 @@ export function useDeliveryTimeout() {
     }, 1000);
   }
 
-  /** 拉取所选站点（或全部展示站点）的计算结果；silent 用于刷新后重算不闪 loading。 */
+  /** 拉取下钻站点（无下钻时拉取全部站点）的计算结果；silent 用于刷新后重算不闪 loading。 */
   async function load(silent = false) {
     if (!silent) loading.value = true;
     try {
-      const ids =
-        teamSel.value === '__all__' ? teamOptions.value.map((t) => t.id) : [teamSel.value];
+      const ids = drillTeam.value ? [drillTeam.value] : teams.value.map((t) => t.id);
       attempted.value = ids.length;
       fetchedAt.value = '';
       const results = await Promise.all(
@@ -146,32 +141,21 @@ export function useDeliveryTimeout() {
     }
   }
 
-  function onTeamChange() {
-    justRefreshed.value = false;
-    return load();
-  }
-
   /** 应用考核看板下钻携带的 query；组件按 path 复用时由 watch 再次触发。 */
   function applyQuery() {
     const q = route.query || {};
-    if (q.team) teamSel.value = String(q.team);
+    if (q.team) drillTeam.value = String(q.team);
     if (q.tt === 'gaobi') orderTypeFilter.value = 'gaobi';
     if (q.tab === 'order') activeTab.value = 'order';
   }
 
-  /** 页面初始化：拉站点目录与展示站点配置，处理考核看板下钻携带的 query。 */
+  /** 页面初始化：拉站点目录，处理考核看板下钻携带的 query。 */
   async function init() {
     try {
       const t = await fetchTeams();
       teams.value = (t && t.teams) || [];
     } catch (e) {
-      /* 忽略：目录取不到则回落到计算返回的 id */
-    }
-    try {
-      const tc = await fetchDeliveryTimeoutTeams();
-      teamsCfg.value = (tc && tc.teams) || [];
-    } catch (e) {
-      /* 忽略：取不到配置则回落全部站点 */
+      /* 忽略：目录取不到则只保留下钻站点（若有） */
     }
     applyQuery();
     // 首屏加载的失败提示由调用方（页面）统一 ElMessage，故此处不吞。
@@ -196,11 +180,11 @@ export function useDeliveryTimeout() {
   }
 
   return {
-    teams, teamsCfg, teamSel, teamOptions,
+    teams,
     rows, loading, loaded, attempted, fetchedAt, loadErrMsg, justRefreshed,
     needRefresh, dataNote, activeTab, orderTypeFilter,
     bodyRef, bodyH, measureTabs,
     refreshing, cooldown, startCooldown,
-    load, onRefresh, onTeamChange, init, initMeasure, dispose,
+    load, onRefresh, init, initMeasure, dispose,
   };
 }

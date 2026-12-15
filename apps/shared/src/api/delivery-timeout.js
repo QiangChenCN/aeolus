@@ -1,6 +1,6 @@
 // 配送超时看板自有接口（2026-10-21 从共享的 dashboards.js 迁出）。
 //
-// 隔离约定：本看板只使用 `/api/delivery-timeout/*` 命名空间（/data · /refresh · /teams），
+// 隔离约定：本看板只使用 `/api/delivery-timeout/*` 命名空间（/data · /refresh），
 // 与其他看板不共用接口文件 —— 改这里的字段/超时/路径不会波及标准达成、考核、IM 电联。
 import { request } from './request.js';
 
@@ -23,14 +23,4 @@ export function fetchDeliveryTimeout({ team } = {}) {
    同步返回抓取+落盘结果，前端无需轮询；风神导出可能耗时，放宽超时。 */
 export function refreshDeliveryTimeout(body = {}) {
   return request('/delivery-timeout/refresh', { ...j(body), timeout: 120000 });
-}
-
-/* 「展示站点」配置（独立命名空间 /delivery-timeout/teams）：GET 返回
-   {teams: 已配置展示站点id, all: 全部可选站点{id,name}}；POST 保存展示站点（config:write）。
-   未配置任何站点时回落全部站点。 */
-export function fetchDeliveryTimeoutTeams() {
-  return request('/delivery-timeout/teams');
-}
-export function saveDeliveryTimeoutTeams(teams) {
-  return request('/delivery-timeout/teams', j({ teams }));
 }
