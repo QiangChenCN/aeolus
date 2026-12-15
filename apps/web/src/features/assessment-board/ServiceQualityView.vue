@@ -274,9 +274,26 @@ const teamSel = ref('__all__');
 const metricView = ref('score'); // 表格指标分组：得分 / 达成 / 订单
 /* 展示站点配置：teamsCfg = 已配置展示的站点 id；未配置任何站点时回落全部（teamOptions 兜底）。 */
 const teamsCfg = ref([]);
+const teamsLoadError = ref('');
+const teamsCfgLoadError = ref('');
 const teamOptions = computed(() =>
   teams.value.filter((t) => !teamsCfg.value.length || teamsCfg.value.includes(String(t.id)))
 );
+function currentTeamIds() {
+  return teamSel.value === '__all__'
+    ? teamOptions.value.map((t) => t.id)
+    : [teamSel.value];
+}
+function emptyTeamIdsMessage() {
+  const parts = [
+    `站点目录 ${teams.value.length} 个`,
+    `展示配置 ${teamsCfg.value.length} 个`,
+    `交集 ${teamOptions.value.length} 个`,
+  ];
+  if (teamsLoadError.value) parts.push(`站点目录读取失败：${teamsLoadError.value}`);
+  if (teamsCfgLoadError.value) parts.push(`展示配置读取失败：${teamsCfgLoadError.value}`);
+  return `站点列表为空：${parts.join('；')}。请检查 /api/teams 和 /api/assessment/teams`;
+}
 const rows = ref([]);          // 有数据的站点行（已过滤 need_refresh）
 const loading = ref(false);
 /* loading 改为「引用计数」：手动刷新（load）与等待新数据循环（waitForFresh，也可由 SSE 回读单独发起）
@@ -807,11 +824,15 @@ function applyStationRows(resp) {
  * 期间 loading 由引用计数维持为真、lastUpdated 不变——绝不在真实数据就绪前收起动画或让时间先行变动。
  */
 function waitForFresh(beforeFa, sinceMs = 0, didRefresh = false) {
+  const ids = currentTeamIds();
+  if (!ids.length) {
+    hasError.value = true;
+    errorMsg.value = emptyTeamIdsMessage();
+    loaded.value = true;
+    return Promise.resolve();
+  }
   refreshing = true;
   beginLoad();
-  const ids = teamSel.value === '__all__'
-    ? teamOptions.value.map((t) => t.id)
-    : [teamSel.value];
   const start = rangeStart();
   const end = rangeEnd();
   const beforeMs = beijingMs(beforeFa);
@@ -866,10 +887,15 @@ async function load(silent = false, fetch = false, manual = false) {
   refreshNote.value = ''; // 上次刷新失败提示不得残留到下次加载
   const start = rangeStart();
   const end = rangeEnd();
-  const ids = teamSel.value === '__all__'
-    ? teamOptions.value.map((t) => t.id)
-    : [teamSel.value];
+  const ids = currentTeamIds();
   attempted.value = ids.length;
+  if (!ids.length) {
+    hasError.value = true;
+    errorMsg.value = emptyTeamIdsMessage();
+    rows.value = [];
+    if (!silent) ElMessage.error(errorMsg.value);
+    return;
+  }
   let didRefresh = false;
   try {
     // 取数触发条件（fetch）：手动刷新（manual=true）与自动轮询都要「取数 + 计算」；
@@ -953,8 +979,10 @@ async function load(silent = false, fetch = false, manual = false) {
 onMounted(async () => {
   // 五项初始化互不依赖：并行拉取，避免串行 await 拖慢首屏。
   await Promise.all([
-    fetchTeams().then((t) => { teams.value = (t && t.teams) || []; }).catch(() => {}),
-    fetchAssessmentTeams().then((tc) => { teamsCfg.value = (tc && tc.teams) || []; }).catch(() => {}),
+    fetchTeams().then((t) => { teams.value = (t && t.teams) || []; teamsLoadError.value = ''; })
+      .catch((e) => { teamsLoadError.value = (e && e.message) || '站点目录接口失败'; }),
+    fetchAssessmentTeams().then((tc) => { teamsCfg.value = (tc && tc.teams) || []; teamsCfgLoadError.value = ''; })
+      .catch((e) => { teamsCfgLoadError.value = (e && e.message) || '展示配置接口失败'; }),
     loadSqTargets(todayYmd().slice(0, 7)),
     fetchRefreshCooldown().then((s) => {
       if (s && s.remaining_sec > 0) {
