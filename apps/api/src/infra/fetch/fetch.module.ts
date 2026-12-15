@@ -1,6 +1,7 @@
-import { forwardRef, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { AuthModule } from '../../modules/auth/auth.module';
 import { ComputeModule } from '../../modules/compute/compute.module';
+import { FetchInfraModule } from './fetch-infra.module';
 import { RefreshRunnerService } from './runners/refresh-runner.service';
 import { FetchPaceService } from './runners/fetch-pace.service';
 import { DeliveryQueryService } from './sources/delivery-query.service';
@@ -63,18 +64,15 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
  *     提供前端用的 `GET /api/teams` / `GET /api/cookies/status`
  */
 @Module({
-  imports: [forwardRef(() => AuthModule), ComputeModule],
+  imports: [AuthModule, ComputeModule, FetchInfraModule],
   controllers: [FetchController, SourceRegistryController, SourceConfigController],
   providers: [
     FetchCoordinatorService,
     FetchPaceService,
     DeliveryQueryService,
     DeliveryExportService,
-    AeolusCookieService,
-    AeolusLoginService,
-    AeolusCredentialsService,
-    CredentialVaultService,
-    UserCredentialStoreService,
+    // 凭证/站点目录/源配置基座已下沉到 FetchInfraModule（经 imports 提供），此处不再重复声明，
+    // 避免两个 cookie 缓存 / 两个源配置运行时缓存。exports 仍保留这些 token 供外部模块导入。
     OrdersFetchService,
     RefreshAllService,
     OrangeStormFetchService,
@@ -85,7 +83,6 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     QuarkCredsService,
     EquipmentFetchService,
     ContactImFetchService,
-    TeamsFetchService,
     CookieStatusService,
     ScheduleFetchService,
     ScheduleExportFetchService,
@@ -96,22 +93,18 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ViolationStoreService,
     RealtimeStoreService,
     ViolationSchedulerService,
-    SourceConfigStoreService,
     SourceConfigService,
     ConfiguredSourceRunnerService,
-    SourceConfigRuntimeService,
     StandardRawStoreService,
   ],
   exports: [
+    // 下沉到 FetchInfraModule 的 8 个 provider 通过「重导出模块」一次性透传：
+    // Nest 不允许本模块直接 export 不属于自己的 provider，只能重导出其来源模块。
+    FetchInfraModule,
     FetchCoordinatorService,
     FetchPaceService,
     DeliveryQueryService,
     DeliveryExportService,
-    AeolusCookieService,
-    AeolusLoginService,
-    AeolusCredentialsService,
-    CredentialVaultService,
-    UserCredentialStoreService,
     OrdersFetchService,
     RefreshAllService,
     OrangeStormFetchService,
@@ -122,7 +115,6 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     QuarkCredsService,
     EquipmentFetchService,
     ContactImFetchService,
-    TeamsFetchService,
     CookieStatusService,
     ScheduleFetchService,
     ScheduleExportFetchService,
@@ -135,7 +127,6 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ViolationSchedulerService,
     SourceConfigService,
     ConfiguredSourceRunnerService,
-    SourceConfigRuntimeService,
     StandardRawStoreService,
   ],
 })

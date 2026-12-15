@@ -1,6 +1,7 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { PgService } from '../pg/pg.service';
+import { DDL_CRON_KV } from '../pg/ddl';
 
 type Row = Record<string, unknown>;
 
@@ -73,10 +74,7 @@ CREATE TABLE IF NOT EXISTS cron_run (
   run_id      TEXT,
   message     TEXT    NOT NULL DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS cron_kv (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-);
+${DDL_CRON_KV}
 CREATE INDEX IF NOT EXISTS idx_item_list_status ON cron_item(list_id, status);
 CREATE INDEX IF NOT EXISTS idx_item_due ON cron_item(remind_at)
   WHERE auto_run=1 AND status='open';

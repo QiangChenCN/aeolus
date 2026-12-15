@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PgService } from '../pg/pg.service';
+import { beijingNowStr } from '../../common/date.util';
 
 /**
  * 通用操作日志（全项目级溯源）：记录「谁 + 时间 + 用什么代码 + 操作了什么」。
@@ -32,16 +33,6 @@ CREATE INDEX IF NOT EXISTS idx_operation_log_ts ON operation_log(ts);
 CREATE INDEX IF NOT EXISTS idx_operation_log_actor ON operation_log(actor);
 CREATE INDEX IF NOT EXISTS idx_operation_log_action ON operation_log(action);
 `;
-
-/** 北京时间 `YYYY-MM-DD HH:mm:ss`（与业务落库时间同口径，便于人工核对）。 */
-function beijingNowStr(now: Date = new Date()): string {
-  const d = new Date(now.getTime() + 8 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
-    `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
-  );
-}
 
 export interface OperationLogInput {
   /** 谁：登录用户名 / 'machine'(机器令牌) / 'system'(内部调度) / 'script:xxx' / 'anonymous'。 */

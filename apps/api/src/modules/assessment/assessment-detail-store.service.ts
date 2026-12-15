@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { violationId } from '@aeolus/shared';
 import { PgService } from '../pg/pg.service';
+import { DDL_DELIVERY_REALTIME, DDL_VIOLATION_REALTIME, DDL_VIOLATION } from '../pg/ddl';
 
 /**
  * 考核看板 —— 明细数据读写（PostgreSQL only，取代原先的落盘 JSON）。
@@ -21,32 +22,9 @@ import { PgService } from '../pg/pg.service';
  * 状态翻转时覆盖同一行。
  */
 const PG_DDL = `
-CREATE TABLE IF NOT EXISTS delivery_realtime (
-  id          SERIAL PRIMARY KEY,
-  stat_date   TEXT NOT NULL,
-  team_id     TEXT NOT NULL,
-  order_no    TEXT NOT NULL,
-  raw_json    TEXT NOT NULL,
-  created_at  TEXT,
-  UNIQUE(stat_date, order_no));
-CREATE INDEX IF NOT EXISTS idx_delivery_realtime_date_team ON delivery_realtime(stat_date, team_id);
-COMMENT ON TABLE delivery_realtime IS '实时运单明细';
-
-CREATE TABLE IF NOT EXISTS violation_realtime (
-  id           SERIAL PRIMARY KEY,
-  stat_date    TEXT NOT NULL,
-  violation_no TEXT NOT NULL,
-  raw_json     TEXT NOT NULL,
-  created_at   TEXT,
-  UNIQUE(stat_date, violation_no));
-
-CREATE TABLE IF NOT EXISTS violation (
-  id           SERIAL PRIMARY KEY,
-  stat_date    TEXT NOT NULL,
-  violation_no TEXT NOT NULL,
-  raw_json     TEXT NOT NULL,
-  created_at   TEXT,
-  UNIQUE(stat_date, violation_no));
+${DDL_DELIVERY_REALTIME}
+${DDL_VIOLATION_REALTIME}
+${DDL_VIOLATION}
 
 -- 历史回补水位：记录每个日期的运单 / 违规历史表是否已被回补任务完整落库（全天）。
 -- 读侧（Python period.py）据此决定历史日期是否可信 —— 未回补的日期宁可不给数据，

@@ -1,5 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PgService } from '../pg/pg.service';
+import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
+import { beijingNowStr } from '../../common/date.util';
+export { beijingNowStr } from '../../common/date.util';
 
 /**
  * 运单明细看板 —— 明细持久层（PostgreSQL only）。
@@ -12,37 +15,15 @@ import { PgService } from '../pg/pg.service';
  * 「运单明细只有一份」。本服务是**运单明细看板侧唯一的读写方**：与其它看板不共享代码
  * （见 `scripts/check-arch.mjs` 的看板隔离约定），只共享表。
  *
- * 建表语句与其它写入方逐字一致且幂等（`CREATE TABLE IF NOT EXISTS`），重复执行不会改写
- * 已存在的表 —— 谁先初始化都得到同一份结构。
+ * 建表语句取自共享契约 `modules/pg/ddl.ts` 的 DDL_DELIVERY_REALTIME，与其它写入方同源且幂等。
  */
-const PG_DDL = `
-CREATE TABLE IF NOT EXISTS delivery_realtime (
-  id          SERIAL PRIMARY KEY,
-  stat_date   TEXT NOT NULL,
-  team_id     TEXT NOT NULL,
-  order_no    TEXT NOT NULL,
-  raw_json    TEXT NOT NULL,
-  created_at  TEXT,
-  UNIQUE(stat_date, order_no));
-CREATE INDEX IF NOT EXISTS idx_delivery_realtime_date_team ON delivery_realtime(stat_date, team_id);
-COMMENT ON TABLE delivery_realtime IS '实时运单明细';
-`;
+const PG_DDL = DDL_DELIVERY_REALTIME;
 
 /** 运单号取值键（与 Python order_rules 同口径），用于行去重键 `UNIQUE(stat_date, order_no)`。
  * 风神真名 platformTrackingId / trackingId；旧数据可能带 orderNo / merchantOrderSerial。 */
 export const ORDER_NO_KEYS = ['trackingId', '运单id', 'platformTrackingId', '订单号', 'platformMerchantSeq', 'orderNo', 'merchantOrderSerial'];
 /** 站点 id 取值键。 */
 export const TEAM_KEYS = ['teamId', '站点id', '团队ID'];
-
-/** 北京时间 `YYYY-MM-DD HH:mm:ss`（历史明细落库时间与页面「入库时间」同口径）。 */
-export function beijingNowStr(now: Date = new Date()): string {
-  const d = new Date(now.getTime() + 8 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
-    `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
-  );
-}
 
 /** 按给定键序取第一个非空值（trim 后）；全空返回 ''。 */
 export function pickCell(r: Record<string, unknown>, keys: string[]): string {

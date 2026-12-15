@@ -1,0 +1,59 @@
+/**
+ * 共享表的唯一 DDL 来源。
+ *
+ * 背景：同一次迁移把 `delivery_realtime` / `violation` / `violation_realtime` / `cron_kv`
+ * 交给多个看板/进程各自 `OnModuleInit` 建表（CREATE TABLE IF NOT EXISTS 幂等）。
+ * 过去每个写入方各抄一份，且索引定义不一致（有的带 idx_、有的不带），
+ * 导致最终表结构取决于哪个模块先初始化 —— 改为集中在此处定义，所有方 import。
+ *
+ * 约定：
+ *  · 只收录「被 ≥2 处建表」的共享表；各模块独占表仍就近定义在本模块。
+ *  · 片段同时包含索引，任一模块先初始化都能得到完整结构（IF NOT EXISTS 幂等）。
+ *  · 表名/索引归属仍由 schema-map.ts 的 qualifyDdl() 自动加 Schema 前缀。
+ */
+
+/** 实时运单明细（配送超时 / 运单明细 / 考核三看板共用）。 */
+export const DDL_DELIVERY_REALTIME = `
+CREATE TABLE IF NOT EXISTS delivery_realtime (
+  id          SERIAL PRIMARY KEY,
+  stat_date   TEXT NOT NULL,
+  team_id     TEXT NOT NULL,
+  order_no    TEXT NOT NULL,
+  raw_json    TEXT NOT NULL,
+  created_at  TEXT,
+  UNIQUE(stat_date, order_no));
+CREATE INDEX IF NOT EXISTS idx_delivery_realtime_date_team ON delivery_realtime(stat_date, team_id);
+COMMENT ON TABLE delivery_realtime IS '实时运单明细';
+`;
+
+/** 违规处罚实时明细（违规处罚看板 / 考核看板共用）。 */
+export const DDL_VIOLATION_REALTIME = `
+CREATE TABLE IF NOT EXISTS violation_realtime (
+  id            SERIAL PRIMARY KEY,
+  stat_date     TEXT NOT NULL,
+  violation_no  TEXT NOT NULL,
+  raw_json      TEXT NOT NULL,
+  created_at    TEXT,
+  UNIQUE(stat_date, violation_no));
+CREATE INDEX IF NOT EXISTS idx_violation_realtime_date ON violation_realtime(stat_date);
+`;
+
+/** 违规处罚历史明细（违规处罚看板 / 考核看板共用）。 */
+export const DDL_VIOLATION = `
+CREATE TABLE IF NOT EXISTS violation (
+  id           SERIAL PRIMARY KEY,
+  stat_date    TEXT NOT NULL,
+  violation_no TEXT NOT NULL,
+  raw_json     TEXT NOT NULL,
+  created_at   TEXT,
+  UNIQUE(stat_date, violation_no));
+CREATE INDEX IF NOT EXISTS idx_violation_date ON violation(stat_date);
+`;
+
+/** 通用 KV（CronStore 与 worker 进程的标准 raw 缓存共用；worker 不加载 CronModule）。 */
+export const DDL_CRON_KV = `
+CREATE TABLE IF NOT EXISTS cron_kv (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+`;

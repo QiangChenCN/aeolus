@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PgService } from '../../../modules/pg/pg.service';
+import { DDL_CRON_KV } from '../../../modules/pg/ddl';
 
 /**
  * 标准达成三源（运单 / 排班 / 考勤）的 PostgreSQL 存储 —— 复用现有 `cron_kv` 表，不新建表。
@@ -14,15 +15,10 @@ import { PgService } from '../../../modules/pg/pg.service';
  * 输入端口，本服务是「落库」通道，供播报任务从数据库读回同一份三源，二者由 RefreshAllService
  * 在同一次取数成功后一起写入，内容逐字节一致。
  *
- * 幂等 DDL：`CREATE TABLE IF NOT EXISTS` 与 CronStoreService 里的定义逐字一致 —— worker 进程
+ * 幂等 DDL 取自共享契约 `modules/pg/ddl.ts` 的 DDL_CRON_KV —— worker 进程
  * 不加载 CronModule，启动时不会建表，故此处补一份幂等建表；表已存在时不会改写。
  */
-const PG_DDL = `
-CREATE TABLE IF NOT EXISTS cron_kv (
-  key   TEXT PRIMARY KEY,
-  value TEXT NOT NULL
-);
-`;
+const PG_DDL = DDL_CRON_KV;
 
 export type StandardRawKind = 'orders' | 'sched' | 'att';
 

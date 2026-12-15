@@ -32,6 +32,9 @@ Python 计算侧按此路径读取，与看板、机器人同源）：
 """
 
 from analytics.core.paths import ROOT, PY_HOME, _ROOT, dirs# noqa: E402,F401 <<<
+from analytics.core.assessment_rules import (
+    DEFAULT_LEVELS, DEFAULT_THRESHOLD, DEFAULT_CAP, DEFAULT_CARRY_HOURS,
+)
 
 
 import os
@@ -41,18 +44,8 @@ import datetime as _dt
 # 与 Nest ConfigService.stdDir 对齐：配置实际落盘于 <python>/dashboard/standard/
 _GLOBAL_PATH = dirs.computeStandard("standard_grade_settings.json")
 
-# 默认模板（首运行 / 新站点沿用），与「运力达成查询」机器人口径一致。
-DEFAULT_LEVELS = [
-    {"level": 1, "orders": 18, "hours": 6},
-    {"level": 2, "orders": 21, "hours": 6},
-    {"level": 3, "orders": 26, "hours": 6},
-    {"level": 4, "orders": 32, "hours": 7},
-    {"level": 5, "orders": 39, "hours": 8},
-]
-DEFAULT_THRESHOLD = 80.0
-DEFAULT_CAP = 100.0
-# 全天背单时长下限（小时）：配置未写该字段时沿用 4 小时。
-DEFAULT_CARRY_HOURS = 4.0
+# 默认模板来自跨语言契约 config/assessment-rules.json（经 assessment_rules 读取），
+# 与 Nest 侧 SG_DEFAULT_* 同源，不再各自硬编码。
 
 
 def _bj_now():

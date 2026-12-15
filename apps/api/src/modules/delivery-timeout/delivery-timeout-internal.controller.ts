@@ -1,7 +1,7 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { Controller, Get, Logger, Query } from '@nestjs/common';
 import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service';
-import { todayYmd } from '../../infra/fetch/storage/raw-cache.service';
+import { todayYmd } from '../../common/date.util';
 
 /**
  * 配送超时看板的**内部读端点**（给 Python 计算进程用，机器令牌鉴权）。

@@ -181,15 +181,19 @@ jobs:
           done
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "$ECS_USER@$ECS_HOST" 'cd /opt/aeolus && corepack pnpm install --frozen-lockfile --prod'
-          # Phase 5：BI 调度 worker 是独立 systemd 单元，首次部署需下发单元文件并 enable。
+          # Phase 5：下发全部 systemd 单元（4 个）并 daemon-reload。
+          # 之前只下发 aeolus-bi-worker.service：其余 3 个单元在仓库里的改动永远不会随
+          # Actions 生效（只有首次 setup.sh 拷过一次）。仓库即单元文件的唯一来源，故每次
+          # 部署统一同步；后端/worker/bi-worker 在此重启，compute 在本 job 的 Compute 阶段重启。
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
             "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/deploy'
           rsync -az \
             -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
-            deploy/aeolus-bi-worker.service \
-            "$ECS_USER@$ECS_HOST:/opt/aeolus/deploy/aeolus-bi-worker.service"
+            deploy/aeolus-backend.service deploy/aeolus-compute.service \
+            deploy/aeolus-worker.service deploy/aeolus-bi-worker.service \
+            "$ECS_USER@$ECS_HOST:/opt/aeolus/deploy/"
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "$ECS_USER@$ECS_HOST" 'cp /opt/aeolus/deploy/aeolus-bi-worker.service /etc/systemd/system/aeolus-bi-worker.service && systemctl daemon-reload && systemctl enable aeolus-bi-worker >/dev/null && systemctl restart aeolus-backend aeolus-worker aeolus-bi-worker'
+            "$ECS_USER@$ECS_HOST" 'cp /opt/aeolus/deploy/aeolus-*.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable aeolus-bi-worker >/dev/null && systemctl restart aeolus-backend aeolus-worker aeolus-bi-worker'
 
       # ---------- Web（静态由后端托管，仅同步 dist，无需重启）----------
       - name: Build & Deploy Web

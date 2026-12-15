@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PgService } from '../../../modules/pg/pg.service';
+import { DDL_VIOLATION } from '../../../modules/pg/ddl';
 import { violationId } from '@aeolus/shared';
 
 /**
@@ -10,16 +11,7 @@ import { violationId } from '@aeolus/shared';
  * 每行原始 JSON 整体落库（raw_json），按 (stat_date, violation_no) 去重覆盖。
  * 未配置 DATABASE_URL 时本服务方法会抛错（PgService 未启用）。
  */
-const PG_DDL = `
-CREATE TABLE IF NOT EXISTS violation (
-  id          SERIAL PRIMARY KEY,
-  stat_date   TEXT NOT NULL,
-  violation_no TEXT NOT NULL,
-  raw_json    TEXT NOT NULL,
-  created_at  TEXT,
-  UNIQUE(stat_date, violation_no));
-CREATE INDEX IF NOT EXISTS idx_violation_date ON violation(stat_date);
-`;
+const PG_DDL = DDL_VIOLATION;
 
 @Injectable()
 export class ViolationStoreService {

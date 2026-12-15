@@ -2,7 +2,14 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
 import { ComputeModule } from '../compute/compute.module';
 import { DingtalkModule } from '../dingtalk/dingtalk.module';
-import { BiController } from './bi.controller';
+import {
+  BiAlertController,
+  BiCoreController,
+  BiGovernanceController,
+  BiOpenApiAdminController,
+  BiQueryController,
+  BiVisualController,
+} from './bi.controller';
 import { BiSchemaService } from './bi-schema';
 import { BiAuditService } from './governance/bi-audit.service';
 import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
@@ -36,7 +43,17 @@ import { BiOpsController } from './ops/bi-ops.controller';
 
 @Module({
   imports: [AuthModule, ComputeModule, DingtalkModule],
-  controllers: [BiController, BiOpenApiController, BiAiController, BiOpsController],
+  controllers: [
+    BiCoreController,
+    BiQueryController,
+    BiVisualController,
+    BiAlertController,
+    BiGovernanceController,
+    BiOpenApiAdminController,
+    BiOpenApiController,
+    BiAiController,
+    BiOpsController,
+  ],
   providers: [
     BiSchemaService,
     BiAuditService,

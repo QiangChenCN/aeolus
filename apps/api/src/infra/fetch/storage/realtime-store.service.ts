@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { violationId } from '@aeolus/shared';
 import { PgService } from '../../../modules/pg/pg.service';
+import { DDL_VIOLATION_REALTIME } from '../../../modules/pg/ddl';
 
 /**
  * 实时看板（违规处罚明细）持久层 —— PostgreSQL only，不再保留 SQLite。
@@ -10,16 +11,7 @@ import { PgService } from '../../../modules/pg/pg.service';
  * 每行原始 JSON 整体落库（raw_json），按 (stat_date, violation_no) 去重覆盖。
  * 注意：PG 为异步驱动，本服务所有方法均为 async（调用方需 await）。
  */
-const PG_DDL = `
-CREATE TABLE IF NOT EXISTS violation_realtime (
-  id            SERIAL PRIMARY KEY,
-  stat_date     TEXT NOT NULL,
-  violation_no  TEXT NOT NULL,
-  raw_json      TEXT NOT NULL,
-  created_at    TEXT,
-  UNIQUE(stat_date, violation_no));
-CREATE INDEX IF NOT EXISTS idx_violation_realtime_date ON violation_realtime(stat_date);
-`;
+const PG_DDL = DDL_VIOLATION_REALTIME;
 
 @Injectable()
 export class RealtimeStoreService {

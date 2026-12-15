@@ -29,8 +29,12 @@ def test_route_tables_complete():
         assert fn is not None, "路由 %s 的 handler 为 None" % name
         assert callable(fn), "路由 %s 的 handler 不可调用" % name
     assert len(handlers.GET_ROUTES) > 0, "GET 路由表为空"
-    # 写端点已全部归 Nest；计算服务不再暴露任何 POST 写路由。
-    assert len(handlers.POST_ROUTES) == 0, "POST 路由表不应有写端点"
+    # 写端点已归 Nest；计算服务仅保留「纯计算」的 BI POST 路由（无副作用写库）。
+    # 若新增 POST 路由，须同步登记在此白名单，防止工作台写端点从后门回流。
+    BI_COMPUTE_POSTS = {"/api/bi/table-calc", "/api/bi/preagg"}
+    assert set(handlers.POST_ROUTES) == BI_COMPUTE_POSTS, (
+        "POST 路由表只能包含 BI 纯计算端点：%s" % sorted(handlers.POST_ROUTES)
+    )
 
 
 def test_key_routes_present():

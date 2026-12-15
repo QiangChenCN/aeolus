@@ -2,16 +2,13 @@
 name = "aeolus-compute"
 version = "0.0.1"
 description = "Aeolus 工作台：Python 计算服务（FastAPI + gunicorn/uvicorn worker）"
-# 下限由 numpy==2.5.4 决定：它要求 Python>=3.12。
-# 部署机必须提供 3.12+ 解释器，否则 uv sync 会直接报错（而非静默装出一个跑不起来的环境）。
+# 计算服务的 Python 版本下限统一约定为 3.12（部署解释器为 3.12+）。
+# 这是一条策略约定，不由某个依赖强行驱动；部署机须提供 3.12+ 解释器。
 requires-python = ">=3.12"
 dependencies = [
   "fastapi==0.143.2",
   "uvicorn==0.54.0",
   "gunicorn==23.0.0",
-  # analytics/* 聚合计算的硬依赖。此前靠手动装进 venv、未入版本库，
-  # 导致全新部署后计算服务起不来；现由 uv.lock 锁定，uv sync 保证可复现。
-  "numpy==2.5.4",
   # PostgreSQL 同步驱动（Python 计算侧读取端口，与 Nest PgService 同源）。
   # [binary] 自带 libpq，无需系统装 postgresql-client。
   "psycopg[binary]==3.2.13",

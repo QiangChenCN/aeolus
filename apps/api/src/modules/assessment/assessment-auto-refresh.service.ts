@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { VisitFetchService } from './visit-fetch.service';
 import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
+import { todayYmd } from '../../common/date.util';
 
 /**
  * 考核看板「服务端定时取数」—— 取代前端固定间隔盲轮询。
@@ -111,15 +112,11 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
     }
   }
 
-  private todayYmd(): string {
-    return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-  }
-
   /** 周期性触发：到点才取数（避免 @Interval 固定周期不支持动态间隔）。 */
   private async tick(): Promise<void> {
     this.loadPersisted(); // 感知其他实例写入的开关/间隔
     if (!this.enabled || this.refreshing) return;
-    const date = this.todayYmd();
+    const date = todayYmd();
     // 手动刷新 / 其他实例的刷新已在途：本轮直接跳过，避免两个全站导出并发。
     if (this.refresher.isRefreshing(date)) return;
     const now = Date.now();

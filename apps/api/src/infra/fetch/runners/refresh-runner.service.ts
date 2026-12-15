@@ -17,6 +17,7 @@ import { RefreshAllService } from './refresh-all.service';
 import { TeamsFetchService } from '../sources/teams-fetch.service';
 import { API as ORDERS_API } from '../sources/delivery-query.service';
 import { extractToken } from '../../../common/token.util';
+import { todayYmd } from '../../../common/date.util';
 import { probeRuntime } from '../../../common/net-error';
 import { PgService } from '../../../modules/pg/pg.service';
 import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service';
@@ -119,11 +120,6 @@ function nowStr(): string {
     `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ` +
     `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`
   );
-}
-
-/** 北京时间的今天（`YYYY-MM-DD`）。历史日期护栏用它判定。 */
-function todayYmd(): string {
-  return new Date(Date.now() + BJ_OFFSET_MS).toISOString().slice(0, 10);
 }
 
 /** 日志文件名时间戳 `YYYYmmdd_HHmmss`（与迁移前 `refresh_%Y%m%d_%H%M%S.log` 同格式）。 */

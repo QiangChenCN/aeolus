@@ -1,7 +1,7 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { Body, Controller, Get, Logger, Post, Query, Res } from '@nestjs/common';
 import { Response } from 'express';
-import { todayYmd } from '../../infra/fetch/storage/raw-cache.service';
+import { todayYmd } from '../../common/date.util';
 import { DeliveryStoreService } from './delivery-store.service';
 import { DeliveryRefreshService } from './delivery-refresh.service';
 import { DeliveryHistoryService } from './delivery-history.service';

@@ -10,15 +10,8 @@ export function str(v: unknown): string {
   return v == null ? '' : String(v).trim();
 }
 
-/** 北京时间（UTC+8）格式化 'YYYY-MM-DD HH:mm:ss'。 */
-export function beijingNowStr(now: Date = new Date()): string {
-  const d = new Date(now.getTime() + 8 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
-    `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
-  );
-}
+/** 北京时间格式化工具统一在 date.util.ts，此处重导出以兼容既有 import 路径。 */
+export { beijingNowStr } from './date.util';
 
 /** 转义 LIKE/ILIKE 通配符（% _ \），防止用户输入 % 变成全表匹配。 */
 export function escapeLike(kw: string): string {

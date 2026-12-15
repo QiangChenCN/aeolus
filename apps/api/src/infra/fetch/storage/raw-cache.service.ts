@@ -2,7 +2,10 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { dirs } from '../../../config/paths';
+import { nowStamp } from '../../../common/date.util';
 import { CacheGenerationService } from './cache-generation.service';
+// 兼容历史深导入（多个看板 controller 从本文件 import todayYmd）：统一由 common/date.util 提供。
+export { todayYmd, nowStamp } from '../../../common/date.util';
 
 /**
  * 原始数据落盘的**唯一写入方**（原 Python `dashboard/standard/cache.py::save_raw`）。
@@ -42,23 +45,6 @@ export type RawKind = (typeof RAW_KINDS)[number];
  */
 export interface RawWriteOptions {
   notify?: boolean;
-}
-
-/** 北京时间当天 `YYYY-MM-DD`（与 Python `cache.today_ymd` 同口径）。 */
-export function todayYmd(now: Date = new Date()): string {
-  const d = new Date(now.getTime() + 8 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())}`;
-}
-
-/** 北京时间 `YYYY-MM-DD HH:MM:SS`（与 Python `%Y-%m-%d %H:%M:%S` 同口径）。 */
-export function nowStamp(now: Date = new Date()): string {
-  const d = new Date(now.getTime() + 8 * 3600 * 1000);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return (
-    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
-    `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
-  );
 }
 
 function isEmpty(v: unknown): boolean {

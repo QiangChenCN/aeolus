@@ -275,8 +275,11 @@ async def compute_rider_dimension(req: Request):
     team = str(data.get("team") or "").strip()
     start = str(data.get("start") or "").strip()
     end = str(data.get("end") or start).strip()
-    if not team or not start:
-        return JSONResponse({"ok": False, "error": "缺少 team 或 start"}, 400)
+    # H3：请求体 schema 校验（复刻上面的手动判定语义，错误文案逐字一致，响应不变）。
+    from compute_api.schemas import RiderDimensionIn, validate_compute_in
+    bad = validate_compute_in(RiderDimensionIn, data)
+    if bad:
+        return JSONResponse({"ok": False, "error": bad}, 400)
 
     def _do():
         from analytics.domains.standard import rider_dimension as RD
@@ -304,8 +307,11 @@ async def compute_achievement(req: Request):
     team = str(data.get("team") or "").strip()
     start = str(data.get("start") or "").strip()
     end = str(data.get("end") or start).strip()
-    if not team or not start:
-        return JSONResponse({"ok": False, "error": "缺少 team 或 start"}, 400)
+    # H3：请求体 schema 校验（复刻上面的手动判定语义，错误文案逐字一致，响应不变）。
+    from compute_api.schemas import AchievementIn, validate_compute_in
+    bad = validate_compute_in(AchievementIn, data)
+    if bad:
+        return JSONResponse({"ok": False, "error": bad}, 400)
 
     def _do():
         from analytics.domains.standard import achievement as AC

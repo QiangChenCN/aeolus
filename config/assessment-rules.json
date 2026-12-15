@@ -1,0 +1,57 @@
+{
+  "note": "跨语言业务规则契约：apps/api(NestJS) 与 services/compute(Python) 共享的考核/标准达成口径常量。业务代码禁止再各自硬编码这些值；一律经 config/paths.json 同款机制从本文件读取。",
+  "version": 1,
+  "metrics": [
+    { "key": "delivery_rate", "name": "物流妥投率", "direction": "pos", "unit": "%" },
+    { "key": "ontime_rate", "name": "考核准时率", "direction": "pos", "unit": "%" },
+    { "key": "unsat_rate", "name": "不满意率", "direction": "neg", "unit": "%" },
+    { "key": "compound_overtime", "name": "复合超时时长", "direction": "neg", "unit": "s" },
+    { "key": "call_rate", "name": "电联率", "direction": "pos", "unit": "%" },
+    { "key": "im_reply_rate", "name": "IM及时回复率", "direction": "pos", "unit": "%" },
+    { "key": "visit_rate", "name": "新专送拜访", "direction": "pos", "unit": "%" }
+  ],
+  "dateTypes": [
+    { "key": "weekday", "name": "周中" },
+    { "key": "weekend", "name": "周末" }
+  ],
+  "weather": [
+    { "key": "normal", "name": "正常天" },
+    { "key": "light", "name": "轻微恶天" },
+    { "key": "moderate", "name": "一般恶天" },
+    { "key": "severe", "name": "严重恶天" }
+  ],
+  "kinds": [
+    { "key": "weight", "name": "权重项" },
+    { "key": "adjust", "name": "调分项" }
+  ],
+  "layering": [
+    { "key": "none", "name": "不分层" },
+    { "key": "date", "name": "日期分层" },
+    { "key": "weather", "name": "天气分层" },
+    { "key": "date_weather", "name": "日期天气分层" }
+  ],
+  "defaultLayering": "date_weather",
+  "weightSum": 100,
+  "weightSumTol": 0.1,
+  "gradeDefaults": {
+    "levels": [
+      { "level": 1, "orders": 18, "hours": 6 },
+      { "level": 2, "orders": 21, "hours": 6 },
+      { "level": 3, "orders": 26, "hours": 6 },
+      { "level": 4, "orders": 32, "hours": 7 },
+      { "level": 5, "orders": 39, "hours": 8 }
+    ],
+    "thresholdPct": 80,
+    "capPct": 100,
+    "carryMinHours": 4
+  },
+  "weatherGrades": [1, 2, 3, 4],
+  "weatherCmp": ["lte", "lt", "gte", "gt"],
+  "metricGrades": {
+    "r1234": [1, 2, 3, 4],
+    "r234": [2, 3, 4],
+    "r34": [3, 4],
+    "r4": [4]
+  },
+  "weatherKeys": ["normal", "light", "moderate", "severe"]
+}

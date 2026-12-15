@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { OrdersFetchService, OrderRow } from '../../infra/fetch/sources/orders-fetch.service';
-import { RawCacheService, todayYmd } from '../../infra/fetch/storage/raw-cache.service';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
+import { todayYmd } from '../../common/date.util';
 import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service';
 
 /**

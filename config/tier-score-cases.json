@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "note": "服务质量档位打分跨语言共享夹具。JS scoreOf 与 Python score_metric 必须对所有用例给出同一结果；不可打分的用例 expected=null。",
+  "cases": [
+    {
+      "name": "pos_below_low",
+      "direction": "pos",
+      "value": 50,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 0
+    },
+    {
+      "name": "pos_at_low",
+      "direction": "pos",
+      "value": 60,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 0
+    },
+    {
+      "name": "pos_interpolate_low",
+      "direction": "pos",
+      "value": 70,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 30
+    },
+    {
+      "name": "pos_at_second",
+      "direction": "pos",
+      "value": 80,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 60
+    },
+    {
+      "name": "pos_interpolate_high",
+      "direction": "pos",
+      "value": 90,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 80
+    },
+    {
+      "name": "pos_at_top",
+      "direction": "pos",
+      "value": 100,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 100
+    },
+    {
+      "name": "pos_above_top",
+      "direction": "pos",
+      "value": 110,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 100
+    },
+    {
+      "name": "pos_fractional_thresholds",
+      "direction": "pos",
+      "value": 70.375,
+      "cell": { "t0": 60.5, "t60": 80.25, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 30
+    },
+    {
+      "name": "neg_below_best",
+      "direction": "neg",
+      "value": 0,
+      "cell": { "t0": 10, "t60": 5, "t100": 1 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 100
+    },
+    {
+      "name": "neg_interpolate",
+      "direction": "neg",
+      "value": 7,
+      "cell": { "t0": 10, "t60": 5, "t100": 1 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 36
+    },
+    {
+      "name": "neg_at_worst",
+      "direction": "neg",
+      "value": 10,
+      "cell": { "t0": 10, "t60": 5, "t100": 1 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": 0
+    },
+    {
+      "name": "custom_tier_scores",
+      "direction": "pos",
+      "value": 90,
+      "cell": { "a": 60, "b": 80, "c": 100 },
+      "tier_scores": [{ "key": "a", "score": 0 }, { "key": "b", "score": 50 }, { "key": "c", "score": 90 }],
+      "expected": 70
+    },
+    {
+      "name": "four_tiers",
+      "direction": "pos",
+      "value": 77.5,
+      "cell": { "t0": 60, "t25": 70, "t60": 85, "t100": 100 },
+      "tier_scores": [
+        { "key": "t0", "score": 0 },
+        { "key": "t25", "score": 25 },
+        { "key": "t60", "score": 60 },
+        { "key": "t100", "score": 100 }
+      ],
+      "expected": 42.5
+    },
+    {
+      "name": "partial_threshold_not_scored",
+      "direction": "pos",
+      "value": 90,
+      "cell": { "t0": 60, "t60": 80 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": null
+    },
+    {
+      "name": "equal_adjacent_threshold_degenerate",
+      "direction": "pos",
+      "value": 80,
+      "cell": { "t0": 60, "t60": 60, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": null
+    },
+    {
+      "name": "no_tier_config_not_scored",
+      "direction": "pos",
+      "value": 90,
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [],
+      "expected": null
+    },
+    {
+      "name": "negative_threshold_not_scored",
+      "direction": "pos",
+      "value": 90,
+      "cell": { "t0": -1, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": null
+    },
+    {
+      "name": "non_numeric_value_not_scored",
+      "direction": "pos",
+      "value": "abc",
+      "cell": { "t0": 60, "t60": 80, "t100": 100 },
+      "tier_scores": [{ "key": "t0", "score": 0 }, { "key": "t60", "score": 60 }, { "key": "t100", "score": 100 }],
+      "expected": null
+    }
+  ]
+}

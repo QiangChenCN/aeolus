@@ -37,6 +37,11 @@
 """
 
 from analytics.core.paths import ROOT, PY_HOME, _ROOT, dirs# noqa: E402,F401 <<<
+from analytics.core.assessment_rules import (
+    SQ_METRICS, SQ_METRIC_DIR, SQ_METRIC_UNIT, SQ_DATE_TYPES, SQ_WEATHER,
+    SQ_LAYERING, _LAYERING_KEYS, DEFAULT_LAYERING,
+    WEATHER_GRADES, WEATHER_CMP, METRIC_GRADES, WEATHER_KEYS,
+)
 
 
 import os
@@ -47,37 +52,9 @@ import datetime as _dt
 # 与 Nest config.service.ts 同口径：后端本地状态统一落 apps/api/runtime/（带点前缀）
 SERVICE_QUALITY_FILE = dirs.runtime(".service_quality_targets.json")
 
-# 考核项 / 日期类型 / 天气：与 Nest ConfigService 的 RT_METRICS / RT_DATE_TYPES / RT_WEATHER 逐字对应。
-# 单一来源仍是 Nest（写入方）；此处仅为计算侧的只读目录，避免打分逻辑硬编码指标名。
-SQ_METRICS = [
-    {"key": "delivery_rate",     "name": "物流妥投率",   "direction": "pos", "unit": "%"},
-    {"key": "ontime_rate",       "name": "考核准时率",   "direction": "pos", "unit": "%"},
-    {"key": "unsat_rate",        "name": "不满意率",     "direction": "neg", "unit": "%"},
-    {"key": "compound_overtime", "name": "复合超时时长", "direction": "neg", "unit": "s"},
-    {"key": "call_rate",         "name": "电联率",       "direction": "pos", "unit": "%"},
-    {"key": "im_reply_rate",     "name": "IM及时回复率", "direction": "pos", "unit": "%"},
-    {"key": "visit_rate",        "name": "新专送拜访",   "direction": "pos", "unit": "%"},
-]
-SQ_METRIC_DIR = {m["key"]: m["direction"] for m in SQ_METRICS}
-SQ_METRIC_UNIT = {m["key"]: m["unit"] for m in SQ_METRICS}
-SQ_DATE_TYPES = [{"key": "weekday", "name": "周中"}, {"key": "weekend", "name": "周末"}]
-SQ_WEATHER = [
-    {"key": "normal",   "name": "正常天"},
-    {"key": "light",    "name": "轻微恶天"},
-    {"key": "moderate", "name": "一般恶天"},
-    {"key": "severe",   "name": "严重恶天"},
-]
-
-# 考核项是否分层：三档阈值在「日期类型 / 天气」两维上的区分粒度。
-#   none 不分层 / date 日期分层 / weather 天气分层 / date_weather 日期天气分层（默认）
-SQ_LAYERING = [
-    {"key": "none", "name": "不分层"},
-    {"key": "date", "name": "日期分层"},
-    {"key": "weather", "name": "天气分层"},
-    {"key": "date_weather", "name": "日期天气分层"},
-]
-_LAYERING_KEYS = set(x["key"] for x in SQ_LAYERING)
-DEFAULT_LAYERING = "date_weather"
+# 考核项 / 日期类型 / 天气 / 分层粒度 / 天气等级口径统一来自跨语言契约
+# config/assessment-rules.json（经 analytics.core.assessment_rules 读取），
+# 不再在本文件硬编码，避免与 Nest 侧逐字对齐的人肉约定漂移。
 
 # 天气分层：「考核设置 → 天气设置」页**按月份**维护分层判定链（Nest 写
 # months["<YYYY-MM>"].weather_layering.tiers，每层 {name, logic,
@@ -85,15 +62,6 @@ DEFAULT_LAYERING = "date_weather"
 # 里的 label，如 1级/2级…），value 为百分比 0~100，logic 为 and/or）。
 # **不做业务默认兜底**：该月未配置时返回空列表，看板不判定天气分层
 # （weather_level → None），评分按 normal 档取阈值。
-
-# 天气等级（运单 weatherGradeName，1~4 级）与比较符
-WEATHER_GRADES = (1, 2, 3, 4)
-WEATHER_CMP = ("lte", "lt", "gte", "gt")
-# 历史固定口径（metric 字符串）→ 等级组合，仅用于兼容旧数据
-METRIC_GRADES = {"r1234": [1, 2, 3, 4], "r234": [2, 3, 4], "r34": [3, 4], "r4": [4]}
-# 天气等级（按严重度升序）→ 服务质量配置 weather 键的映射（索引钳制到 0~3）
-WEATHER_KEYS = ("normal", "light", "moderate", "severe")
-
 
 def _norm_grades(v):
     """把等级组合归一化成升序去重的整数列表（只保留 1~4）；无效返回 []。"""

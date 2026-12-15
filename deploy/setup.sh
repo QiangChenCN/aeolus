@@ -139,18 +139,18 @@ echo "     —— 风神账号密码：部署后到「系统设置 → 风神设
 echo "     —— MinIO 图床：部署后到「系统设置 → MinIO 设置」页面填写保存（热生效）"
 echo "     —— cookie.txt 无需传输：后端用风神凭据自动 SSO 登录后自行生成，缺失会自动重登自愈"
 echo "     —— apps/api/runtime/jobs/delivery/db_config.json 按需（只影响对应取数模块，不影响启动）"
-echo "  3) 启用并启动三个服务："
-echo "       sudo cp deploy/aeolus-backend.service deploy/aeolus-compute.service deploy/aeolus-worker.service /etc/systemd/system/ \\"
+echo "  3) 启用并启动四个服务："
+echo "       sudo cp deploy/aeolus-backend.service deploy/aeolus-compute.service deploy/aeolus-worker.service deploy/aeolus-bi-worker.service /etc/systemd/system/ \\"
 echo "       && sudo systemctl daemon-reload \\"
-echo "       && sudo systemctl enable --now aeolus-backend aeolus-compute aeolus-worker"
-echo "       （旧架构的单体 server.py（8917）已整体删除，只需启用上面两个服务）"
+echo "       && sudo systemctl enable --now aeolus-backend aeolus-compute aeolus-worker aeolus-bi-worker"
+echo "       （旧架构的单体 server.py（8917）已整体删除；四个单元=后端/计算/任务worker/BI调度worker，缺一不可）"
 echo "       sudo journalctl -u aeolus-backend -n 30 --no-pager   # 确认无报错、看到 bootstrap"
 echo "  4) 配置 nginx 反代（只暴露 443，证书放 /etc/nginx/ssl/aeolus/）："
 echo "       sudo cp deploy/nginx-aeolus.conf /etc/nginx/sites-available/aeolus \\"
 echo "       && sudo ln -s /etc/nginx/sites-available/aeolus /etc/nginx/sites-enabled/ \\"
 echo "       && sudo nginx -t && sudo systemctl reload nginx"
 
-# ---- Alibaba Cloud Linux 3 替代步骤（默认 python3 是 3.8，而 numpy==2.5.4 需 >=3.12）----
+# ---- Alibaba Cloud Linux 3 替代步骤（默认 python3 是 3.8，不满足本服务 3.12+ 约定）----
 # dnf install -y python3.12 python3.12-pip nginx git curl fonts-noto-cjk
 # 然后显式指定解释器：
 #   (cd services/compute && uv sync --frozen --no-dev --python python3.12)

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { PgService } from '../pg/pg.service';
+import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
 
 /**
  * 配送超时看板 —— 实时运单明细持久层（PostgreSQL only）。
@@ -21,18 +22,7 @@ import { PgService } from '../pg/pg.service';
  * 写入方仍是本看板的 DeliveryTimeoutRefreshService）。
  * 表发现 deploy/DEPLOY.md 第 9 节：DATABASE_URL 就绪即自动建表，无需手工 DDL。
  */
-const PG_DDL = `
-CREATE TABLE IF NOT EXISTS delivery_realtime (
-  id          SERIAL PRIMARY KEY,
-  stat_date   TEXT NOT NULL,
-  team_id     TEXT NOT NULL,
-  order_no    TEXT NOT NULL,
-  raw_json    TEXT NOT NULL,
-  created_at  TEXT,
-  UNIQUE(stat_date, order_no));
-CREATE INDEX IF NOT EXISTS idx_delivery_realtime_date_team ON delivery_realtime(stat_date, team_id);
-COMMENT ON TABLE delivery_realtime IS '实时运单明细';
-`;
+const PG_DDL = DDL_DELIVERY_REALTIME;
 
 /** 运单号取值键：用于行去重键 `UNIQUE(stat_date, order_no)`。
  * 风神真名为 platformTrackingId（导出「订单号」）/ trackingId（运单id）；
