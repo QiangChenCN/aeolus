@@ -129,6 +129,26 @@ export class RiderEmploymentHistoryService {
     );
   }
 
+  /**
+   * 依据事件流判定骑手在职状态：active=在职、left=离职、none=无历史。
+   * 只认改变在职状态的事实事件（entry/rehire/leave）；leave_apply 仍算在职，
+   * transfer/correction 不改变状态。按业务生效时间优先、其次记录时间/自增ID 取最后一条。
+   */
+  async currentStatus(knightId: string): Promise<'active' | 'left' | 'none'> {
+    const kid = str(knightId);
+    if (!kid) return 'none';
+    const res = await this.pg.query<{ event_type: string }>(
+      `SELECT event_type FROM rider_employment_event
+       WHERE knight_id = $1 AND event_type IN ('entry', 'rehire', 'leave')
+       ORDER BY effective_from DESC NULLS LAST, recorded_at DESC, id DESC
+       LIMIT 1`,
+      [kid],
+    );
+    const type = res[0]?.event_type;
+    if (!type) return 'none';
+    return type === 'leave' ? 'left' : 'active';
+  }
+
   /** 骑手履历时间线：业务生效时间优先，其次系统记录时间。 */
   async list(opts: { knightId?: string; page?: number; pageSize?: number }) {
     const where: string[] = [];

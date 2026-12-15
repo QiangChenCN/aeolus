@@ -963,7 +963,7 @@ async function onSave() {
       ElMessage.error(submitError.value);
       return;
     }
-    const successText = isRehire.value ? '已复职' : (isEdit.value ? '已保存骑手' : '已新增骑手');
+    const successText = isRehire.value || res?.mode === 'rehire' ? '已复职' : (isEdit.value ? '已保存骑手' : '已新增骑手');
     submitSuccess.value = successText;
     formSnapshot.value = JSON.stringify(form);
     ElMessage.success(successText);

@@ -204,7 +204,10 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     if (!this.tableReady) throw new Error('rider_roster 不可用（PostgreSQL 未配置或初始化失败）');
   }
 
-  /** 手动新增：当前态与 entry 事件在同一事务写入。 */
+  /**
+   * 手动新增入职：先按入离职历史事件判定骑手状态。
+   * 在职 → 拒绝重复入职；离职 → 按复职更新；无历史 → 全新入职。
+   */
   async create(data: Record<string, unknown>, allowed: Set<string> | null = null, actor = '') {
     this.assertReady();
     const knightId = str(data.knightId ?? data.knight_id);
@@ -216,6 +219,82 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
       throw new BizError('该站点不在你的数据权限范围内');
     }
 
+    // 事件流是事实源；没有事件时退回当前态，兼容历史回填缺入职日期的老骑手。
+    const histStatus = await this.history.currentStatus(knightId);
+    const existing = await this.pg.queryOne<{ work_status: string; leave_date: Date | string | null }>(
+      'SELECT work_status, leave_date FROM rider_roster WHERE knight_id = $1',
+      [knightId],
+    );
+    let status: 'active' | 'left' | 'none';
+    if (histStatus !== 'none') status = histStatus;
+    else if (!existing) status = 'none';
+    else status = str(existing.work_status) === '2' && existing.leave_date ? 'left' : 'active';
+
+    if (status === 'active') throw new BizError(`骑手 ${knightId} 当前在职，不能重复入职`);
+
+    if (status === 'left') {
+      if (existing) {
+        // 已有离职记录：复用编辑路径，2→1 会自动追加 rehire 事件并清空离职字段。
+        const r = await this.update(
+          {
+            ...data,
+            knightId,
+            staffName,
+            workStatus: '1',
+            entryDate: str(data.entryDate ?? data.entry_date) || beijingNowStr().slice(0, 10),
+            leaveDate: '',
+            applyDate: '',
+            preLeaveDate: '',
+            dimissionMessage: '',
+            deleteAccountDate: '',
+            deleteOperator: '',
+          },
+          allowed,
+          actor,
+        );
+        return { ...r, mode: 'rehire' as const };
+      }
+      // 历史里有离职事件但当前态已无记录：补建在职记录，事件按复职记。
+      const values = this.createValues(data, knightId, staffName, departmentId);
+      return this.pg.tx(async (client) => {
+        await this.insertRow(client, values);
+        await this.history.append(client, {
+          knightId,
+          eventType: 'rehire',
+          effectiveFrom: ymd(values.entry_date) || str(values[REFRESHED]).slice(0, 10),
+          payload: { staffName, departmentId, departmentName: str(values.department_name) },
+          actor,
+          source: 'manual',
+        });
+        return { ok: true as const, knightId, mode: 'rehire' as const };
+      });
+    }
+
+    // 无历史：全新入职，当前态与 entry 事件在同一事务写入。
+    const values = this.createValues(data, knightId, staffName, departmentId);
+    return this.pg.tx(async (client) => {
+      const dup = await client.query('SELECT knight_id FROM rider_roster WHERE knight_id = $1', [knightId]);
+      if (dup.rows.length) throw new BizError(`骑手ID ${knightId} 已存在`);
+      await this.insertRow(client, values);
+      await this.history.append(client, {
+        knightId,
+        eventType: 'entry',
+        effectiveFrom: ymd(values.entry_date) || str(values[REFRESHED]).slice(0, 10),
+        payload: { staffName, departmentId, departmentName: str(values.department_name) },
+        actor,
+        source: 'manual',
+      });
+      return { ok: true as const, knightId, mode: 'create' as const };
+    });
+  }
+
+  /** 汇总新增/复职补建所需的当前态字段。 */
+  private createValues(
+    data: Record<string, unknown>,
+    knightId: string,
+    staffName: string,
+    departmentId: string,
+  ): Record<string, string | null> {
     const values: Record<string, string | null> = {};
     for (const [col, field] of DB_TO_FIELD) values[col] = dbVal(col, pickField(data, field));
     values.knight_id = knightId;
@@ -223,34 +302,23 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     values.department_id = departmentId;
     values.department_name = resolveDeptName(departmentId, data.departmentName ?? data.department_name);
     values.work_status = '1';
-    const now = beijingNowStr();
-    values[REFRESHED] = now;
+    values[REFRESHED] = beijingNowStr();
     for (const f of LOCAL_FIELDS) values[f.col] = dbVal(f.col, data[f.key]);
     // 证件类型录入默认「身份证」（API 直连/CSV 导入未带该字段时兜底）。
     if (!str(values.id_type)) values.id_type = '身份证';
+    return values;
+  }
 
-    return this.pg.tx(async (client) => {
-      const dup = await client.query('SELECT knight_id FROM rider_roster WHERE knight_id = $1', [knightId]);
-      if (dup.rows.length) throw new BizError(`骑手ID ${knightId} 已存在`);
-      await client.query(
-        `INSERT INTO rider_roster (${TABLE_COLS.join(', ')})
-         VALUES (${TABLE_COLS.map((_, i) => `$${i + 1}`).join(', ')})`,
-        TABLE_COLS.map((c) => values[c] ?? (DATE_COLS.has(c) ? null : '')),
-      );
-      await this.history.append(client, {
-        knightId,
-        eventType: 'entry',
-        effectiveFrom: ymd(values.entry_date) || now.slice(0, 10),
-        payload: {
-          staffName,
-          departmentId,
-          departmentName: str(values.department_name),
-        },
-        actor,
-        source: 'manual',
-      });
-      return { ok: true as const, knightId };
-    });
+  /** 整行写入 rider_roster（全新入职与复职补建共用）。 */
+  private async insertRow(
+    client: import('pg').PoolClient,
+    values: Record<string, string | null>,
+  ): Promise<void> {
+    await client.query(
+      `INSERT INTO rider_roster (${TABLE_COLS.join(', ')})
+       VALUES (${TABLE_COLS.map((_, i) => `$${i + 1}`).join(', ')})`,
+      TABLE_COLS.map((c) => values[c] ?? (DATE_COLS.has(c) ? null : '')),
+    );
   }
 
   /** 手动编辑：当前态更新与生命周期事件在同一事务写入。 */
