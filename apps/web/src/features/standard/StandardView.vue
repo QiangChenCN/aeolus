@@ -1,51 +1,41 @@
 <template>
   <div class="dv">
-    <div class="dv-bar">
-      <h1 class="v-title">标准达成</h1>
-    </div>
-    <div class="dv-filter-bar">
-      <el-select v-model="teamSel" size="small" style="width: 130px" placeholder="站点" @change="load">
-        <el-option label="全部站点" value="__all__" />
-        <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
-      </el-select>
-      <el-date-picker
-        v-model="date" type="date" value-format="YYYY-MM-DD"
-        placeholder="选择日期" size="small" clearable @change="load"
-      />
+    <div v-if="hints.length" class="dv-filter-bar">
       <el-tooltip v-for="h in hints" :key="h.key" :content="h.text" placement="bottom" :show-after="100">
         <span class="dv-inline-hint" :class="{ 'is-warning': h.type === 'warning' }">
           <el-icon><component :is="h.type === 'info' ? 'InfoFilled' : 'WarningFilled'" /></el-icon>
           {{ h.label }}
         </span>
       </el-tooltip>
-      <div class="dv-refresh-group">
-        <span
-          class="dv-data-time"
-          :class="{
-            'is-stale': dataStale && !refreshState,
-            'is-success': refreshState === 'success',
-            'is-error': refreshState === 'error',
-          }"
-          :title="refreshTitle"
-        >
-          <el-icon><component :is="refreshIcon" /></el-icon> {{ refreshLabel }}
-        </span>
-        <el-button
-          type="primary"
-          size="small"
-          :loading="refreshing"
-          :disabled="refreshing || cooldown > 0"
-          :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒（与后端限时一致）` : ''"
-          @click="onRefresh"
-        >
-          <el-icon><Refresh /></el-icon>
-          <span v-if="refreshing">刷新中…</span>
-          <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
-          <span v-else>刷新</span>
-        </el-button>
-      </div>
     </div>
 
+  <div class="dv-tabs-wrap">
+    <div class="dv-tab-actions">
+      <span
+        class="dv-data-time"
+        :class="{
+          'is-stale': dataStale && !refreshState,
+          'is-success': refreshState === 'success',
+          'is-error': refreshState === 'error',
+        }"
+        :title="refreshTitle"
+      >
+        <el-icon><component :is="refreshIcon" /></el-icon> {{ refreshLabel }}
+      </span>
+      <el-button
+        type="primary"
+        size="small"
+        :loading="refreshing"
+        :disabled="refreshing || cooldown > 0"
+        :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒（与后端限时一致）` : ''"
+        @click="onRefresh"
+      >
+        <el-icon><Refresh /></el-icon>
+        <span v-if="refreshing">刷新中…</span>
+        <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
+        <span v-else>刷新</span>
+      </el-button>
+    </div>
     <el-tabs v-model="tab" class="dv-tabs">
       <el-tab-pane label="站点看板" name="station">
         <div class="dv-table-wrap">
@@ -90,6 +80,10 @@
 
       <el-tab-pane label="骑手看板" name="rider">
           <div class="dv-filter">
+            <el-select v-model="teamSel" size="small" style="width: 130px" placeholder="站点" @change="load">
+              <el-option label="全部站点" value="__all__" />
+              <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
+            </el-select>
             <el-input v-model="riderFilter" clearable placeholder="筛选骑手姓名" size="small" style="width: 180px">
               <template #prefix><el-icon><Search /></el-icon></template>
             </el-input>
@@ -172,6 +166,7 @@
       </el-tab-pane>
     </el-tabs>
   </div>
+  </div>
 </template>
 
 <script setup>
@@ -203,9 +198,9 @@ function todayStr() {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
-const date = ref(todayStr());
-const effDate = computed(() => date.value || todayStr());
-function monthOf() { return effDate.value.slice(0, 7); }
+/* 看板固定按打开当天取数：日期选择已移除，但保留原默认日期口径 */
+const queryDate = todayStr();
+function monthOf() { return queryDate.slice(0, 7); }
 const data = ref(null);
 const loading = ref(false);
 const refreshing = ref(false);
@@ -273,7 +268,7 @@ function startCooldown(sec) {
 const rows = computed(() => (data.value && data.value.rows) || []);
 const needRefresh = computed(() => rows.value.some((r) => r.need_refresh) || (data.value && data.value.need_refresh));
 const dataNote = computed(() => (data.value && data.value.data_note) || '');
-/* 取数时间：原始数据最近一次落盘时间；若早于所选日期则视为过期 */
+/* 取数时间：原始数据最近一次落盘时间；若早于当天则视为过期 */
 const dataTime = computed(() => (data.value && data.value.data_time) || '');
 /* 右侧操作组只展示「月-日 时:分」，完整时间放到 title 提示 */
 const dataTimeShort = computed(() => {
@@ -284,7 +279,7 @@ const dataTimeShort = computed(() => {
 const dataStale = computed(() => {
   const t = dataTime.value;
   if (!t) return true;                       // 无取数时间 → 视为过期/未知
-  return t.slice(0, 10) < effDate.value;       // 取数日期 < 所选日期 → 过期
+  return t.slice(0, 10) < queryDate;            // 取数日期 < 当天 → 过期
 });
 const refreshIcon = computed(() =>
   refreshState.value === 'success' ? 'CircleCheckFilled'
@@ -295,7 +290,7 @@ const refreshLabel = computed(() =>
 const refreshTitle = computed(() =>
   refreshState.value === 'error' ? refreshMsg.value
     : refreshState.value === 'success' ? `刷新完成，数据刷新时间：${dataTime.value || '未知'}`
-      : (dataStale.value ? '数据刷新时间早于所选日期，数据可能已过期，请点「刷新」' : `数据刷新时间：${dataTime.value || '未知'}`));
+      : (dataStale.value ? '数据刷新时间早于当天，数据可能已过期，请点「刷新」' : `数据刷新时间：${dataTime.value || '未知'}`));
 /* 提示改为筛选行内紧凑标签：不占垂直空间，完整文案走 tooltip */
 const hints = computed(() => {
   const list = [];
@@ -660,7 +655,7 @@ function fcType(label) {
 async function loadRiders() {
   riderLoading.value = true;
   try {
-    const res = await fetchStandardRiders({ team: teamSel.value, start: start(), end: end(), month: monthOf() });
+    const res = await fetchStandardRiders({ team: teamSel.value, start: queryDate, end: queryDate, month: monthOf() });
     riderRows.value = (res && res.rows) || [];
     riderLoaded.value = true;
   } catch (e) {
@@ -670,9 +665,6 @@ async function loadRiders() {
     riderLoading.value = false;
   }
 }
-
-function start() { return effDate.value; }
-function end() { return effDate.value; }
 
 /* 当前月份的参与考核站点（来自「标准达成设置」，有配置即参与），驱动站点下拉与看板联动 */
 async function refreshParticipating() {
@@ -701,7 +693,7 @@ async function refreshParticipating() {
 async function load() {
   loading.value = true;
   try {
-    const res = await fetchStandardStationReport({ team: teamSel.value, start: start(), end: end(), month: monthOf() });
+    const res = await fetchStandardStationReport({ team: teamSel.value, start: queryDate, end: queryDate, month: monthOf() });
     data.value = res || {};
   } catch (e) {
     ElMessage.error(e.message || '加载失败');
@@ -711,17 +703,13 @@ async function load() {
   }
 }
 
-/* 切到骑手看板且未加载过 → 拉取；站点/日期变化时若正在看骑手则重新拉 */
+/* 切到骑手看板且未加载过 → 拉取；站点变化时若正在看骑手则重新拉 */
 watch(tab, (v) => {
   if (v === 'rider' && !riderLoaded.value) loadRiders();
 });
-watch([teamSel, date], () => {
+watch(teamSel, () => {
   riderLoaded.value = false;
   if (tab.value === 'rider') loadRiders();
-});
-/* 日期（月份）变化 → 重新拉取参与考核站点，驱动下拉与看板联动 */
-watch(date, async () => {
-  await refreshParticipating();
 });
 
 async function onRefresh() {
@@ -731,7 +719,7 @@ async function onRefresh() {
   loading.value = true;          // 覆盖「后端刷新计算 + 轮询等待」这段最长空窗，使表格全程有 loading 反馈
   riderLoading.value = true;
   try {
-    const body = { start: start(), end: end() };
+    const body = { start: queryDate, end: queryDate };
     if (teamSel.value !== '__all__') body.teams = [teamSel.value];
     const res = await refreshStandard(body);
     if (res && res.already_running) {
@@ -862,14 +850,8 @@ onUnmounted(() => {
 <style scoped>
 /* 整页 flex 列布局，占满 app-main 高度，使表格区域可弹性填充视口、底部贴合边缘 */
 .dv { --dv-fs-caption: 11px; padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; overflow: hidden; }
-.dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-12); flex-wrap: wrap; }
-/* 站点/日期筛选独占一行，整体下移到标题行下方 */
+/* 状态提示独占一行 */
 .dv-filter-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
-/* 数据刷新时间 + 刷新按钮组成右侧操作组 */
-.dv-refresh-group { margin-left: auto; display: flex; align-items: center; gap: var(--sp-8); }
-.v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
-/* 需自定义宽度的输入组件用模板内联 style（EP 透传 $attrs.style，优先级最高）；
-   日期框按 EP 默认宽度，不在此声明，避免两套宽度来源。 */
 /* 字号：从 EP extra-small(12px) 再降两级 → 10px；灰度仍用 EP secondary 阶 */
 .dv-data-time { display: inline-flex; align-items: center; gap: 4px; font-size: var(--dv-fs-caption); color: var(--el-text-color-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .dv-data-time.is-stale { color: var(--el-color-warning); font-weight: var(--fw-semibold); }
@@ -891,6 +873,9 @@ onUnmounted(() => {
 .dv-pager { flex: none; padding: var(--sp-12) 0 0; display: flex; justify-content: flex-end; flex-wrap: wrap; row-gap: var(--sp-8); min-width: 0; }
 
 /* tabs 占满 dv 剩余高度，内容区弹性填充，确保激活的表格填满可视区 */
+.dv-tabs-wrap { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+/* EP Tabs 无 extra 插槽：用同级操作区贴到标签栏右侧，放刷新时间与按钮，不占用任何 tab 位 */
+.dv-tab-actions { position: absolute; top: 0; right: 0; z-index: 5; height: var(--el-tabs-header-height); display: flex; align-items: center; gap: var(--sp-8); }
 .dv-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dv-tabs :deep(.el-tabs__header) { margin-bottom: var(--sp-12); flex: none; }
 .dv-tabs :deep(.el-tabs__content) { flex: 1; min-height: 0; }
