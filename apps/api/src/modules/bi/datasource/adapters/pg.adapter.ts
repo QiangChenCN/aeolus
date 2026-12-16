@@ -19,6 +19,7 @@ import {
  * scan 仍受 config.schema 约束（缺省 current_schema()=biz），白名单按表名匹配。
  */
 const ANALYZABLE_TABLES = [
+  'attendance_realtime',
   'attend_period_feedback',
   'delivery_history',
   'delivery_realtime',

@@ -6,6 +6,10 @@ import { TaskHandler, TaskRunContext, TaskStage } from '../task-handler';
 import { Pipeline } from '../pipeline';
 import { TaskHandlersService } from '../task-handlers.service';
 import { AttendanceFetchService } from '../../../infra/fetch/sources/attendance-fetch.service';
+import {
+  AttendanceRealtimeStoreService,
+  buildAttendancePayload,
+} from '../../../infra/fetch/storage/attendance-realtime-store.service';
 import { AeolusCookieService } from '../../../infra/fetch/creds/aeolus-cookie.service';
 import { ReportRenderService, TeamItem } from '../../render/report-render.service';
 import { MinioService } from '../../media/minio.service';
@@ -108,6 +112,8 @@ function filterDetail(
 }
 
 interface Summary {
+  /** 快照归属日期（北京时间 YYYY-MM-DD）；render 从表读回时按它定位。 */
+  date: string;
   query_time: string;
   slot_code: number;
   slot_name: string;
@@ -127,11 +133,11 @@ export class AttendancePipeline implements TaskHandler {
     { id: 'send', name: '发送消息到钉钉' },
   ];
   private readonly outDir: string;
-  private readonly rawDir: string;
 
   constructor(
     private readonly handlers: TaskHandlersService,
     private readonly fetchSvc: AttendanceFetchService,
+    private readonly attStore: AttendanceRealtimeStoreService,
     private readonly cookies: AeolusCookieService,
     private readonly render: ReportRenderService,
     private readonly minio: MinioService,
@@ -145,7 +151,6 @@ export class AttendancePipeline implements TaskHandler {
       config.get<string>('PROJECT_ROOT') || path.resolve(process.cwd(), '..'),
     );
     this.outDir = path.join(root, 'apps', 'api', 'runtime', 'jobs', 'attendance', 'out');
-    this.rawDir = path.join(this.outDir, 'attendance_raw');
   }
 
   private get imgPath(): string {
@@ -268,7 +273,11 @@ export class AttendancePipeline implements TaskHandler {
     const p = new Pipeline(ctx, state);
 
     p.stage('fetch', '拉取实时考勤', async () => {
+      if (!this.attStore.ready) throw new Error('数据库未启用，实时考勤快照表不可用');
       const [queryCode, queryName, rangeStr] = this.currentTimeSlot();
+      const bj = new Date(Date.now() + 8 * 3600 * 1000);
+      const pp = (n: number) => String(n).padStart(2, '0');
+      const statDate = `${bj.getUTCFullYear()}-${pp(bj.getUTCMonth() + 1)}-${pp(bj.getUTCDate())}`;
       const cookie = await this.cookies.ensure();
 
       let teamItems: TeamItem[];
@@ -285,7 +294,6 @@ export class AttendancePipeline implements TaskHandler {
         }
       }
       this.saveLastTeams(teamItems);
-      fs.mkdirSync(this.rawDir, { recursive: true });
       ctx.log(`[fetch] 时段：${queryName}（${queryCode}，${rangeStr}），站点 ${teamItems.length} 个：`);
       for (const [tid, nm] of teamItems) ctx.log(`    - ${nm} (${tid})`);
 
@@ -328,11 +336,10 @@ export class AttendancePipeline implements TaskHandler {
           );
         }
         allRows.push(...rows);
-        fs.writeFileSync(
-          path.join(this.rawDir, `team_${teamId}_${queryCode}.json`),
-          JSON.stringify(data, null, 2),
-          'utf-8',
+        const saved = await this.attStore.replaceSnapshot(
+          String(teamId), statDate, buildAttendancePayload(data, queryCode),
         );
+        if (!saved) ctx.log(`  ⚠ [${name}] 快照写入跳过（payload 为空）`);
       }
       ctx.log(`[fetch] 汇总：明细 ${allRows.length} 人（小休+下线）`);
       // 全部站点都查不到（多半登录态失效）→ 显式失败，避免渲染空图还标记成功
@@ -369,9 +376,8 @@ export class AttendancePipeline implements TaskHandler {
         tOffDeliv += offDeliv;
         tRestDeliv += restDeliv;
       }
-      const bj = new Date(Date.now() + 8 * 3600 * 1000);
-      const pp = (n: number) => String(n).padStart(2, '0');
       const summary: Summary = {
+        date: statDate,
         query_time: `${bj.getUTCFullYear()}-${pp(bj.getUTCMonth() + 1)}-${pp(bj.getUTCDate())} ${pp(bj.getUTCHours())}:${pp(bj.getUTCMinutes())}:${pp(bj.getUTCSeconds())}`,
         slot_code: queryCode,
         slot_name: queryName,
@@ -397,9 +403,9 @@ export class AttendancePipeline implements TaskHandler {
       state.summary = summary;
     });
 
-    p.stage('render', '渲染图片', () => {
+    p.stage('render', '渲染图片', async () => {
       const summary = this.loadSummary();
-      const { allRows, teamItems, stats } = this.rebuild(summary);
+      const { allRows, teamItems, stats } = await this.rebuild(summary, ctx);
       ctx.log(`[render] 节点数：${allRows.length} | 站点数：${teamItems.length}`);
       const out = this.render.renderAllTeams(
         allRows as never,
@@ -442,7 +448,7 @@ export class AttendancePipeline implements TaskHandler {
       // ── 按站点精准 @：哪个站点有未上线骑手就 @ 哪个站点的负责人 ──
       // 明细行（小休+下线）按站点聚合；站点名 = 图片里的站点名（团队名），
       // 负责人映射来自「系统设置 → 站点负责人设置」（runtime JSON 热生效）。
-      const rows = state.allRows || this.rebuild(summary).allRows;
+      const rows = state.allRows || (await this.rebuild(summary, ctx)).allRows;
       const siteCounts = new Map<string, number>();
       for (const r of rows) siteCounts.set(r.site, (siteCounts.get(r.site) || 0) + 1);
 
@@ -509,12 +515,13 @@ export class AttendancePipeline implements TaskHandler {
     return JSON.parse(fs.readFileSync(this.summaryPath, 'utf-8')) as Summary;
   }
 
-  /** render 单独跑时从磁盘重建 all_rows / team_items / stats。 */
-  private rebuild(summary: Summary): {
+  /** render/send 单独跑时从快照表重建明细；slot 以写入时的 payload.tc 为准。 */
+  private async rebuild(summary: Summary, ctx?: TaskRunContext): Promise<{
     allRows: DetailRow[];
     teamItems: TeamItem[];
     stats: Record<string, TeamStat>;
-  } {
+  }> {
+    if (!this.attStore.ready) throw new Error('数据库未启用，无法从快照表重建明细');
     const teamsSummary = summary.teams || [];
     const teamItems: TeamItem[] = teamsSummary.map((t) => [String(t.team_id), String(t.name)]);
     const stats: Record<string, TeamStat> = {};
@@ -529,11 +536,20 @@ export class AttendancePipeline implements TaskHandler {
       ];
     }
     const allRows: DetailRow[] = [];
+    const statDate = summary.date || summary.query_time.slice(0, 10);
     for (const [tid, name] of teamItems) {
-      const rawPath = path.join(this.rawDir, `team_${tid}_${summary.slot_code}.json`);
-      if (!fs.existsSync(rawPath)) continue;
-      const data = JSON.parse(fs.readFileSync(rawPath, 'utf-8'));
-      allRows.push(...filterDetail(data, summary.slot_code, name, tid));
+      const payload = await this.attStore.loadSnapshot(tid, statDate);
+      if (!payload) {
+        ctx?.log(`  ⚠ [${name}] 快照表无 ${statDate} 记录，跳过明细重建`);
+        continue;
+      }
+      if (Number(payload.tc) !== Number(summary.slot_code)) {
+        ctx?.log(`  ⚠ [${name}] 快照时段 ${payload.tc} 与汇总时段 ${summary.slot_code} 不一致，跳过明细重建`);
+        continue;
+      }
+      // 现有 filterDetail 接收完整信封，这里用 payload.rows 还原同形输入。
+      const data = { result: { data: payload.rows } };
+      allRows.push(...filterDetail(data as never, payload.tc as number, name, tid));
     }
     return { allRows, teamItems, stats };
   }

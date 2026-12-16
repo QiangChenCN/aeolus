@@ -10,6 +10,7 @@ import { MinioService } from '../../media/minio.service';
 import { DingtalkService } from '../../dingtalk/dingtalk.service';
 import { RefreshAllService } from '../../../infra/fetch/runners/refresh-all.service';
 import { StandardRawStoreService } from '../../../infra/fetch/storage/standard-raw-store.service';
+import { AttendanceRealtimeStoreService } from '../../../infra/fetch/storage/attendance-realtime-store.service';
 import { StationManagersService } from '../../notify/station-managers.service';
 import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
 import {
@@ -106,6 +107,7 @@ export class StandardBroadcastPipeline implements TaskHandler {
     private readonly dingtalk: DingtalkService,
     private readonly refresh: RefreshAllService,
     private readonly stdStore: StandardRawStoreService,
+    private readonly attStore: AttendanceRealtimeStoreService,
     private readonly stationManagers: StationManagersService,
     private readonly dingtalkIds: DingtalkIdBaseService,
     config: ConfigService,
@@ -179,7 +181,9 @@ export class StandardBroadcastPipeline implements TaskHandler {
         teams = configuredTeams(cfgText, month).map((id) => [id, names.get(id) || id]);
       }
       if (!teams.length) throw new Error(`月份 ${month} 未配置任何参与考核站点，也没有通过 --teams 指定站点`);
-      if (!this.stdStore.ready) throw new Error('数据库未启用（DATABASE_URL 缺失），无法拉新数据落库');
+      if (!this.stdStore.ready || !this.attStore.ready) {
+        throw new Error('数据库未启用（DATABASE_URL 缺失），无法拉新数据落库');
+      }
 
       const ids = teams.map(([id]) => id);
       ctx.log(`  拉取最新三源并落库：${date} · ${ids.length} 个站点`);
@@ -188,7 +192,7 @@ export class StandardBroadcastPipeline implements TaskHandler {
       const ord = await this.refresh.refreshOrders(ids, date);
       ctx.log(`  运单：全量 ${ord.total} 条，命中 ${ord.hit} 条，落库 ${ord.perTeam.filter((x) => x.saved).length}/${ids.length} 站`);
 
-      // 2) 排班 + 考勤：逐站拉取（同样写 raw JSON + PG）
+      // 2) 排班 + 考勤：逐站拉取（排班写 raw JSON + cron_kv；考勤清空重写入专用表）
       for (const [tid, tname] of teams) {
         if (ctx.isStopped()) throw new TaskStop('已请求终止');
         const sc = await this.refresh.fetchSchedule(tid, date);
@@ -200,7 +204,7 @@ export class StandardBroadcastPipeline implements TaskHandler {
       const ordersMap = await this.stdStore.loadMany<Record<string, any>[]>('orders', ids, date);
       const schedMap = await this.stdStore.loadMany<Record<string, any>[]>('sched', ids, date);
       const attMap = new Map<string, any>();
-      for (const tid of ids) attMap.set(tid, await this.stdStore.loadRaw<any>('att', tid, date));
+      for (const tid of ids) attMap.set(tid, await this.attStore.loadSnapshot(tid, date));
       ctx.log(`  读回三源：运单 ${ordersMap.size}/${ids.length} 站 · 排班 ${schedMap.size}/${ids.length} 站 · 考勤 ${[...attMap.values()].filter(Boolean).length}/${ids.length} 站`);
 
       fs.mkdirSync(this.outDir, { recursive: true });

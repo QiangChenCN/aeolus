@@ -265,7 +265,7 @@ def _station_achieved_for_date(team_id, date):
     """
     sched = CACHE.load_raw("sched", team_id, date)
     orders = CACHE.load_raw("orders", team_id, date)
-    att = CACHE.load_raw("att", team_id, date)
+    att = CACHE.load_attendance(team_id, date)
     if sched is None or orders is None or att is None:
         return None
     day_rows = AC._day_target_rows(sched)

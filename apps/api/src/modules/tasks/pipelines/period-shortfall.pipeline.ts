@@ -6,6 +6,10 @@ import { TaskHandler, TaskRunContext, TaskStage } from '../task-handler';
 import { Pipeline } from '../pipeline';
 import { TaskHandlersService } from '../task-handlers.service';
 import { AttendanceFetchService } from '../../../infra/fetch/sources/attendance-fetch.service';
+import {
+  AttendanceRealtimeStoreService,
+  buildAttendancePayload,
+} from '../../../infra/fetch/storage/attendance-realtime-store.service';
 import { ScheduleFetchService } from '../../../infra/fetch/sources/schedule-fetch.service';
 import { AeolusCookieService } from '../../../infra/fetch/creds/aeolus-cookie.service';
 import { ReportRenderService, TeamItem, ShortfallStat } from '../../render/report-render.service';
@@ -183,6 +187,8 @@ interface Requirement {
 }
 
 interface Summary {
+  /** 快照归属日期（北京时间 YYYY-MM-DD）；render 从表读回时按它定位。 */
+  date: string;
   query_time: string;
   slot_code: number;
   slot_name: string;
@@ -205,11 +211,11 @@ export class PeriodShortfallPipeline implements TaskHandler {
     { id: 'send', name: '发送消息到钉钉' },
   ];
   private readonly outDir: string;
-  private readonly rawDir: string;
 
   constructor(
     private readonly handlers: TaskHandlersService,
     private readonly fetchSvc: AttendanceFetchService,
+    private readonly attStore: AttendanceRealtimeStoreService,
     private readonly scheduleSvc: ScheduleFetchService,
     private readonly cookies: AeolusCookieService,
     private readonly render: ReportRenderService,
@@ -224,7 +230,6 @@ export class PeriodShortfallPipeline implements TaskHandler {
       config.get<string>('PROJECT_ROOT') || path.resolve(process.cwd(), '..'),
     );
     this.outDir = path.join(root, 'apps', 'api', 'runtime', 'jobs', 'period_shortfall', 'out');
-    this.rawDir = path.join(this.outDir, 'period_shortfall_raw');
   }
 
   private get imgPath(): string {
@@ -425,8 +430,12 @@ export class PeriodShortfallPipeline implements TaskHandler {
     const p = new Pipeline(ctx, state);
 
     p.stage('fetch', '拉取实时考勤并判定未达标', async () => {
+      if (!this.attStore.ready) throw new Error('数据库未启用，实时考勤快照表不可用');
       const { slot, elapsedMin } = this.currentSlot();
       const req = this.resolveRequirement(slot, elapsedMin, (s) => ctx.log(s));
+      const bj = new Date(Date.now() + 8 * 3600 * 1000);
+      const pp = (n: number) => String(n).padStart(2, '0');
+      const statDate = `${bj.getUTCFullYear()}-${pp(bj.getUTCMonth() + 1)}-${pp(bj.getUTCDate())}`;
       const cookie = await this.cookies.ensure();
 
       let teamItems: TeamItem[];
@@ -443,17 +452,6 @@ export class PeriodShortfallPipeline implements TaskHandler {
         }
       }
       this.saveLastTeams(teamItems, (s) => ctx.log(s));
-      fs.mkdirSync(this.rawDir, { recursive: true });
-      // 清理本时段旧 raw：否则某站点本轮取数失败时，rebuild 会拿上一轮的同 slot 文件充数
-      for (const f of fs.readdirSync(this.rawDir)) {
-        if (f.startsWith('team_') && f.endsWith(`_${slot.code}.json`)) {
-          try {
-            fs.unlinkSync(path.join(this.rawDir, f));
-          } catch {
-            /* ignore */
-          }
-        }
-      }
       ctx.log(`[fetch] 时段：${slot.name}（${slot.code}，${slot.range}），站点 ${teamItems.length} 个：`);
       for (const [tid, nm] of teamItems) ctx.log(`    - ${nm} (${tid})`);
 
@@ -461,9 +459,6 @@ export class PeriodShortfallPipeline implements TaskHandler {
       const allRows: DetailRow[] = [];
       const failedTeams: { team_id: string; name: string; reason: string }[] = [];
       let totalRiders = 0;
-      const nowBj = new Date(Date.now() + 8 * 3600 * 1000);
-      const p2 = (n: number) => String(n).padStart(2, '0');
-      const dateStr = `${nowBj.getUTCFullYear()}-${p2(nowBj.getUTCMonth() + 1)}-${p2(nowBj.getUTCDate())}`;
       const results = await Promise.all(
         teamItems.map(async ([teamId, name]) => {
           let data: any = null;
@@ -484,8 +479,8 @@ export class PeriodShortfallPipeline implements TaskHandler {
           let target = 0;
           if (!err) {
             try {
-              const days = await this.scheduleSvc.query(teamId, dateStr, dateStr, 4);
-              target = extractPredictNum(days, dateStr, slot.code);
+              const days = await this.scheduleSvc.query(teamId, statDate, statDate, 4);
+              target = extractPredictNum(days, statDate, slot.code);
             } catch (e) {
               ctx.log(`  ⚠ [${name}] 排班目标取数失败，应排记 0：${(e as Error).message}`);
             }
@@ -515,11 +510,10 @@ export class PeriodShortfallPipeline implements TaskHandler {
           );
         }
         allRows.push(...rows);
-        fs.writeFileSync(
-          path.join(this.rawDir, `team_${teamId}_${slot.code}.json`),
-          JSON.stringify(data, null, 2),
-          'utf-8',
+        const saved = await this.attStore.replaceSnapshot(
+          String(teamId), statDate, buildAttendancePayload(data, slot.code),
         );
+        if (!saved) ctx.log(`  ⚠ [${name}] 快照写入跳过（payload 为空）`);
       }
       ctx.log(
         `[fetch] 汇总：未达标明细 ${allRows.length} 人 | 成功站点 ${Object.keys(stats).length}/${teamItems.length} | 骑手总数 ${totalRiders}`,
@@ -559,9 +553,8 @@ export class PeriodShortfallPipeline implements TaskHandler {
         tPredicted += predicted;
         tNoCatchUp += noCatchUp;
       }
-      const bj = new Date(Date.now() + 8 * 3600 * 1000);
-      const pp = (n: number) => String(n).padStart(2, '0');
       const summary: Summary = {
+        date: statDate,
         query_time: `${bj.getUTCFullYear()}-${pp(bj.getUTCMonth() + 1)}-${pp(bj.getUTCDate())} ${pp(bj.getUTCHours())}:${pp(bj.getUTCMinutes())}:${pp(bj.getUTCSeconds())}`,
         slot_code: slot.code,
         slot_name: slot.name,
@@ -589,7 +582,7 @@ export class PeriodShortfallPipeline implements TaskHandler {
 
     p.stage('render', '渲染图片', async () => {
       const summary = this.loadSummary();
-      const { allRows, teamItems, stats } = this.rebuild(summary);
+      const { allRows, teamItems, stats } = await this.rebuild(summary, ctx);
       ctx.log(`[render] 未达标节点数：${allRows.length} | 站点数：${teamItems.length}`);
       const out = this.render.renderAllTeams(
         allRows as never,
@@ -650,7 +643,7 @@ export class PeriodShortfallPipeline implements TaskHandler {
       const req = summary.requirement;
       const reqText = `≥${req.req_orders} 单 且 有效在线 ≥${fmtDuration(req.req_sec)}`;
 
-      const rows = state.allRows || this.rebuild(summary).allRows;
+      const rows = state.allRows || (await this.rebuild(summary, ctx)).allRows;
       const siteCounts = new Map<string, number>();
       for (const r of rows) siteCounts.set(r.site, (siteCounts.get(r.site) || 0) + 1);
 
@@ -716,7 +709,7 @@ export class PeriodShortfallPipeline implements TaskHandler {
       let targets = state.dmTargets;
       if (!targets) {
         // 从 send 节点起跑（--begin send）时现场兜底拆分
-        const rebuilt = this.rebuild(summary);
+        const rebuilt = await this.rebuild(summary, ctx);
         const built = await this.buildDmTargets(summary, rows, rebuilt.teamItems, rebuilt.stats, ctx);
         targets = built;
         state.dmTargets = built;
@@ -827,12 +820,13 @@ export class PeriodShortfallPipeline implements TaskHandler {
     return out;
   }
 
-  /** render/send 单独跑时从磁盘重建 all_rows / team_items / stats。 */
-  private rebuild(summary: Summary): {
+  /** render/send 单独跑时从快照表重建明细；slot 以写入时的 payload.tc 为准。 */
+  private async rebuild(summary: Summary, ctx?: TaskRunContext): Promise<{
     allRows: DetailRow[];
     teamItems: TeamItem[];
     stats: Record<string, ShortfallStat>;
-  } {
+  }> {
+    if (!this.attStore.ready) throw new Error('数据库未启用，无法从快照表重建明细');
     const teamsSummary = summary.teams || [];
     const teamItems: TeamItem[] = teamsSummary.map((t) => [String(t.team_id), String(t.name)]);
     const stats: Record<string, ShortfallStat> = {};
@@ -841,11 +835,19 @@ export class PeriodShortfallPipeline implements TaskHandler {
     }
     const allRows: DetailRow[] = [];
     const req = summary.requirement;
+    const statDate = summary.date || summary.query_time.slice(0, 10);
     for (const [tid, name] of teamItems) {
-      const rawPath = path.join(this.rawDir, `team_${tid}_${summary.slot_code}.json`);
-      if (!fs.existsSync(rawPath)) continue;
-      const data = JSON.parse(fs.readFileSync(rawPath, 'utf-8'));
-      allRows.push(...filterShortfall(data, summary.slot_code, name, req));
+      const payload = await this.attStore.loadSnapshot(tid, statDate);
+      if (!payload) {
+        ctx?.log(`  ⚠ [${name}] 快照表无 ${statDate} 记录，跳过明细重建`);
+        continue;
+      }
+      if (Number(payload.tc) !== Number(summary.slot_code)) {
+        ctx?.log(`  ⚠ [${name}] 快照时段 ${payload.tc} 与汇总时段 ${summary.slot_code} 不一致，跳过明细重建`);
+        continue;
+      }
+      const data = { result: { data: payload.rows } };
+      allRows.push(...filterShortfall(data as never, payload.tc as number, name, req));
     }
     return { allRows, teamItems, stats };
   }

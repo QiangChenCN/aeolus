@@ -105,7 +105,7 @@ def valid_all(teams, date):
         ps = sched_map.get(tid) or []
         qtc = ps[0]["time_code"] if ps else "120"
         try:
-            data = AP.fetch_attendance(tid, qtc)
+            data = AP.fetch_attendance(tid, qtc, date)
             riders = (data.get("result") or {}).get("data") or []
             return tid, riders, None
         except Exception as e:

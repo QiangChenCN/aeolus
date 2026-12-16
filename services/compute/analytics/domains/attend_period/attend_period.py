@@ -4,7 +4,7 @@
 
 数据源（复用 sources 公共取数模块）：
   · fetch_schedule    当天排班目标（站×日期×时段，每时段含 predict_num/actual_num）
-  · fetch_attendance  实时考勤（单站点一次请求，返回全站骑手列表；每位骑手 timeCode 为排班时段列表、
+  · fetch_attendance  实时考勤（经 Nest 取数并清空重写 attendance_realtime；返回全站骑手列表；每位骑手 timeCode 为排班时段列表、
                      timeAttendanceVos 含全时段明细：各时段 timeFinishOrder / timeValidOnlineTime。
                      顶层 timeFinishOrder / timeValidOnlineTime 仅对应 queryTimeCode，各时段真实值须读 timeAttendanceVos）
 
@@ -166,7 +166,7 @@ def compute_valid(team_id, date):
     _att_err = None
     _att_riders = []
     try:
-        _data = fetch_attendance(team_id, _query_tc)
+        _data = fetch_attendance(team_id, _query_tc, date)
         _att_riders = (_data.get("result") or {}).get("data") or []
     except Exception as e:
         _log("站点 %s 实时考勤拉取失败: %s" % (team_id, e))

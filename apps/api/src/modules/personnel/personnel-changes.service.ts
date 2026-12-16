@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS personnel_changes (
   operator    TEXT DEFAULT '',
   created_at  TEXT);
 CREATE INDEX IF NOT EXISTS idx_personnel_changes_target ON personnel_changes(target_type, target_id);
+COMMENT ON TABLE personnel_changes IS '人事异动记录';
 `;
 
 /** 异动记录保留天数（超出部分启动时静默清理）。 */

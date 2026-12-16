@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS rider_employment_event (
 );
 CREATE INDEX IF NOT EXISTS idx_ree_knight
   ON rider_employment_event(knight_id, effective_from DESC, id DESC);
+COMMENT ON TABLE rider_employment_event IS '骑手入离职事件';
 `;
 
 export type EmploymentEventType =

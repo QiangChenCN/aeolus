@@ -864,7 +864,7 @@ def compute(team_id, time_code=None, start=None, end=None, month=None,
         # 取数（考勤 / 运单）都在 NestJS；这里不再需要本地会话对象。
         # 考勤已由 Nest 刷新落盘（RefreshAllService.fetchAttendance），这里只读取、
         # 不再自行拉取或回写；缺失即视为尚未刷新，返回 need_refresh。
-        att_payload = CACHE.load_raw("att", team_id, s)
+        att_payload = CACHE.load_attendance(team_id, s)
         if att_payload is None:
             return _empty(team_id, s, e, "none", need_refresh=True,
                           month=month, time_code=time_code)
@@ -906,7 +906,7 @@ def recompute(team_id, time_code=None, start=None, end=None, month=None):
     if cached is not None:
         return cached
     orders = CACHE.load_raw("orders", team_id, s)
-    att = CACHE.load_raw("att", team_id, s)
+    att = CACHE.load_attendance(team_id, s)
     if orders is None or att is None:
         return _empty(team_id, s, e, "none", need_refresh=True, month=month)
     riders_raw = att.get("rows") or []

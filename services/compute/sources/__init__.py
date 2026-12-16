@@ -14,14 +14,14 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
   由上层作为失败上报即可，重登由 Nest 侧 `AeolusCookieService` 完成
 
 成员：
-- attendance : 实时考勤 → `POST /api/fetch/attendance-raw`
+- attendance : 实时考勤 → `POST /api/fetch/attendance-snapshot`（Nest 取数并落快照表）
 - schedule   : 排班统计 → `POST /api/fetch/sched-raw`
 - session    : 统一会话失效异常类型（与 _http 共用）
 - _http      : 转发 Nest 的薄封装（内部，包外勿直接引用）
 """
 # ===== 直接引用本包内已有的对应功能（无重复实现） =====
 from .schedule import query as _sched_query
-from .attendance import fetch_team as fetch_attendance          # 签名一致，直接别名
+from .attendance import fetch_team as fetch_attendance          # 直接别名；第三参 date 可选
 # 站点名唯一兜底源（与 analytics.core.teams_config.TEAM_NAMES 同源，避免散落硬编码）
 from analytics.core.teams_config import TEAM_NAMES
 

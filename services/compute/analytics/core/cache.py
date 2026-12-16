@@ -4,9 +4,9 @@
 
 2026-09-23 职责拆分（与「Python 只做大计算」一致）：
 
-  · **读** —— 本进程直接读文件，这是计算的**输入端口**：
-        load_raw / raw_exists / latest_cache_time
-    计算的输入就在本地磁盘上，绕一圈 HTTP 没有收益。
+  · **读** —— 本进程直接读取输入端口：orders/sched/violation 读本地 JSON，
+        att（实时考勤）只读 PG 专用表 `biz.attendance_realtime`（2026-12-16 起）。
+        load_attendance / latest_cache_time；原始 JSON 层不再包含考勤。
 
   · **写** —— 全部在 NestJS（`RawCacheService`）：取数已归 Nest，原始层落盘时机即取数成功
     瞬间，格式（路径 / 非空判定 / 违规明细的 `fetch_ok` 包装）只写在 Nest 一侧。
@@ -24,7 +24,8 @@
   也不读这些文件），是 write-only 死物。若将来需要结果级快照，应走 Nest 侧并提供读取方。
 
 缓存键：(kind, team_id, date)，date 默认 = 北京时间当天。
-落盘文件：`apps/api/runtime/raw/{kind}_{team}_{date}.json`（四类原始数据同目录同生命周期）。
+落盘文件：`apps/api/runtime/raw/{kind}_{team}_{date}.json`（orders/sched/violation）。
+实时考勤：`biz.attendance_realtime`，每个 (stat_date, team_id) 一行 payload JSONB（清空重写）。
 
 触发约定（2026-09-09 用户明确，仍然有效）：
   · 切站点 / 切维度  → 只读本地原始层重算，绝不实时拉取
@@ -42,6 +43,8 @@ import json
 import datetime
 import threading
 
+from common.pg import connect
+
 BJ = datetime.timezone(datetime.timedelta(hours=8))
 
 # 目录约定（2026-09-11 重构：原始数据外迁到项目级共享目录，供多个看板复用）。
@@ -55,7 +58,8 @@ _DATA_DIR = dirs.runtime("raw")
 
 # 原始数据种类（落盘到 apps/api/runtime/raw）。
 # 2026-09-19 增加 violation：实时看板的「违规处罚明细」（投诉/差评/索赔口径数据源）。
-RAW_KINDS = ("orders", "sched", "att", "violation")
+# 实时考勤不在此列：它只读 biz.attendance_realtime，不走原始 JSON。
+RAW_KINDS = ("orders", "sched", "violation")
 
 
 def today_ymd():
@@ -73,16 +77,14 @@ def _path(kind, team, date):
 # kind 取值：
 #   orders  运单明细原始行            list[dict]
 #   sched   排班目标展平行            list[dict]   （当天不变，每天只拉一次）
-#   att     实时考勤原始快照          dict {"tc": <int>, "rows": [...], "fetched_at": ...}
 #   violation 违规处罚明细            dict {"date":..., "team_id":..., "fetched_at":...,
 #                                            "fetch_ok":..., "fetch_error":..., "rows": [...]}
 #                                     （包一层 dict 使「已刷新但 0 条」与「未刷新」可区分）
+# 实时考勤单独走 load_attendance() → PG 专用表，不属于这里的 kind。
 
 
-def load_raw(kind, team, date=None):
-    """读取原始数据；不存在 / 损坏返回 None。"""
-    if date is None:
-        date = today_ymd()
+def _load_raw_file(kind, team, date):
+    """读取原始 JSON（orders/sched/violation）。"""
     p = _path(kind, team, date)
     if not os.path.exists(p):
         return None
@@ -93,23 +95,96 @@ def load_raw(kind, team, date=None):
         return None
 
 
+def load_attendance(team, date=None):
+    """实时考勤快照（PG 专用表唯一数据源）；无记录 / 查询失败返回 None。
+
+    返回形状固定为 {"tc": <int|None>, "rows": [...], "fetched_at": ...}。
+    """
+    if date is None:
+        date = today_ymd()
+    con = connect()
+    if con is None:
+        return None
+    try:
+        with con.cursor() as cur:
+            cur.execute(
+                "SELECT payload FROM biz.attendance_realtime"
+                " WHERE stat_date = %s AND team_id = %s",
+                (str(date), str(team)),
+            )
+            row = cur.fetchone()
+        if row is None:
+            return None
+        payload = row[0]
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        return payload if isinstance(payload, dict) else None
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
+def load_raw(kind, team, date=None):
+    """读取原始 JSON（仅 orders/sched/violation）；不存在 / 损坏返回 None。
+
+    实时考勤请直接用 load_attendance()，本函数不再接受 att kind。
+    """
+    if date is None:
+        date = today_ymd()
+    return _load_raw_file(kind, team, date)
+
+
 def raw_exists(kind, team, date=None):
     if date is None:
         date = today_ymd()
     return os.path.exists(_path(kind, team, date))
 
 
-def latest_cache_time(team, date=None):
-    """取原始层各源（orders/sched/att/violation）中最近一次文件落盘的时间，
-    北京时间，格式 `YYYY-MM-DD HH:MM:SS`（如 `2026-09-09 20:45:15`）。
+def _parse_db_fetched_at(value):
+    """把 PG 里的北京时间字符串（2026-12-16T18:28:24）转成可比较的 datetime。"""
+    if not value:
+        return None
+    try:
+        return datetime.datetime.strptime(str(value)[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ)
+    except Exception:
+        return None
 
-    用于前端展示「实时数据未刷新 · 缓存：{时间} · 点查询按钮实时数据已刷新」。
-    各源均无时返回 None（缓存未建立）。
+
+def _att_db_time(team, date, all_teams=False):
+    """实时考勤专用表里的取数时间；无连接/无记录返回 None。"""
+    con = connect()
+    if con is None:
+        return None
+    try:
+        with con.cursor() as cur:
+            if all_teams:
+                cur.execute(
+                    "SELECT MAX(fetched_at) FROM biz.attendance_realtime WHERE stat_date = %s",
+                    (str(date),),
+                )
+            else:
+                cur.execute(
+                    "SELECT fetched_at FROM biz.attendance_realtime"
+                    " WHERE stat_date = %s AND team_id = %s",
+                    (str(date), str(team)),
+                )
+            row = cur.fetchone()
+        return _parse_db_fetched_at(row[0] if row else None)
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
+def latest_cache_time(team, date=None):
+    """各源最近一次取数时间（北京 `YYYY-MM-DD HH:MM:SS`）：att 取专用表 fetched_at，
+    其余源取 JSON mtime；全无返回 None。
     """
     if date is None:
         date = today_ymd()
-    latest = None
-    for kind in RAW_KINDS:
+    latest = _att_db_time(team, date)
+    for kind in ("orders", "sched", "violation"):
         p = _path(kind, team, date)
         if not os.path.exists(p):
             continue
@@ -124,35 +199,30 @@ def latest_cache_time(team, date=None):
 
 
 def latest_cache_time_all(date=None):
-    """所有站点、各源原始文件中最近一次落盘时间（北京时间，`YYYY-MM-DD HH:MM:SS`）。
-
-    用于「全部站点」报表展示统一的取数时间；无文件返回 None。
+    """所有站点最近一次取数时间（北京 `YYYY-MM-DD HH:MM:SS`）：att 取专用表，
+    其余源取 JSON mtime；全无返回 None。
     """
     if date is None:
         date = today_ymd()
-    if not os.path.isdir(_DATA_DIR):
-        return None
-    latest = None
-    suffix = "_%s.json" % date
-    try:
-        for fn in os.listdir(_DATA_DIR):
-            if not fn.endswith(suffix):
-                continue
-            try:
+    latest = _att_db_time(None, date, all_teams=True)
+    if os.path.isdir(_DATA_DIR):
+        suffix = "_%s.json" % date
+        try:
+            for fn in os.listdir(_DATA_DIR):
+                if not fn.endswith(suffix):
+                    continue
                 mt = os.path.getmtime(os.path.join(_DATA_DIR, fn))
                 dt = datetime.datetime.fromtimestamp(mt, BJ).replace(microsecond=0)
                 if latest is None or dt > latest:
                     latest = dt
-            except Exception:
-                pass
-    except Exception:
-        pass
+        except Exception:
+            pass
     return latest.strftime("%Y-%m-%d %H:%M:%S") if latest else None
 
 
 # ===================== 原始数据层：写 —— 已迁 NestJS（RawCacheService）=====================
-# Python 不再写原始层；落盘由 Nest 的刷新编排（RefreshAllService.fetchSchedule /
-# fetchAttendance）与配送超时刷新（DeliveryTimeoutRefreshService）统一完成，本模块只保留读。
+# Python 不再写原始层；落盘由 Nest 的刷新编排统一完成：运单/排班写 JSON，
+# 实时考勤写 `attendance_realtime`（RefreshAllService.fetchAttendance），本模块只保留读。
 
 
 # ===================== 进程内结果缓存 =====================

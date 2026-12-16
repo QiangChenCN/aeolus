@@ -511,7 +511,7 @@ def compute(team_id, start, end, reuse_orders=False, reuse_att=False,
         _log("运单明细复用已落盘 %d 条" % len(orders))
 
         # 3) 实时考勤（已由 Nest 刷新落盘；reuse_att 仅作语义保留，实际都从原始层读）
-        att_payload = CACHE.load_raw("att", team_id, date)
+        att_payload = CACHE.load_attendance(team_id, date)
         if att_payload is None:
             return _empty(team_id, start, end, "none", need_refresh=True)
     except Exception as e:
@@ -539,7 +539,7 @@ def recompute(team_id, start, end):
         return cached
     sched_rows = CACHE.load_raw("sched", team_id, date)
     orders = CACHE.load_raw("orders", team_id, date)
-    att_payload = CACHE.load_raw("att", team_id, date)
+    att_payload = CACHE.load_attendance(team_id, date)
     if sched_rows is None or orders is None:
         return _empty(team_id, start, end, "none", need_refresh=True)
     _log("本地重算 排班%d行 运单%d条 考勤%s" % (

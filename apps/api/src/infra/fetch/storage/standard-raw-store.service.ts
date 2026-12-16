@@ -3,7 +3,8 @@ import { PgService } from '../../../modules/pg/pg.service';
 import { DDL_CRON_KV } from '../../../modules/pg/ddl';
 
 /**
- * 标准达成三源（运单 / 排班 / 考勤）的 PostgreSQL 存储 —— 复用现有 `cron_kv` 表，不新建表。
+ * 标准达成两源（运单 / 排班）的 PostgreSQL 存储 —— 复用现有 `cron_kv` 表，不新建表。
+ * 考勤已独立落到 `attendance_realtime`（见 AttendanceRealtimeStoreService），不再走本表。
  *
  * 为什么选 cron_kv：
  *   · 现有表里 `delivery_realtime` 是「一行一单」明细表，且被配送超时/考核看板 `replaceDay`
@@ -12,17 +13,17 @@ import { DDL_CRON_KV } from '../../../modules/pg/ddl';
  *     用 `std_raw:` 前缀做命名空间，与 cron 模块自己的 meta key 完全隔离。
  *
  * 与 `RawCacheService`（写 apps/api/runtime/raw/*.json）**并存**：raw JSON 仍是 Python 计算层的
- * 输入端口，本服务是「落库」通道，供播报任务从数据库读回同一份三源，二者由 RefreshAllService
- * 在同一次取数成功后一起写入，内容逐字节一致。
+ * 运单/排班输入端口，本服务是这两源的「落库」通道，供播报任务从数据库读回；考勤则由
+ * AttendanceRealtimeStoreService 在同一次取数成功后单独写入专用表。
  *
  * 幂等 DDL 取自共享契约 `modules/pg/ddl.ts` 的 DDL_CRON_KV —— worker 进程
  * 不加载 CronModule，启动时不会建表，故此处补一份幂等建表；表已存在时不会改写。
  */
 const PG_DDL = DDL_CRON_KV;
 
-export type StandardRawKind = 'orders' | 'sched' | 'att';
+export type StandardRawKind = 'orders' | 'sched';
 
-const KINDS: readonly StandardRawKind[] = ['orders', 'sched', 'att'];
+const KINDS: readonly StandardRawKind[] = ['orders', 'sched'];
 
 /** `std_raw:{kind}:{date}:{team}`，与 cron meta key 不冲突。 */
 function rawKey(kind: StandardRawKind, team: string, date: string): string {
@@ -37,7 +38,7 @@ export class StandardRawStoreService implements OnModuleInit {
 
   async onModuleInit(): Promise<void> {
     if (!this.pg.isEnabled) {
-      this.logger.warn('DATABASE_URL 未配置，标准达成三源落库不可用');
+      this.logger.warn('DATABASE_URL 未配置，标准达成两源落库不可用');
       return;
     }
     await this.pg.query(PG_DDL);
@@ -47,7 +48,7 @@ export class StandardRawStoreService implements OnModuleInit {
     return this.pg.isEnabled;
   }
 
-  /** 写一份三源数据（非空才写；同键覆盖）。 */
+  /** 写一份两源数据（非空才写；同键覆盖）。 */
   async saveRaw(
     kind: StandardRawKind,
     team: string,
@@ -55,7 +56,7 @@ export class StandardRawStoreService implements OnModuleInit {
     payload: unknown,
   ): Promise<boolean> {
     if (!(KINDS as readonly string[]).includes(kind)) {
-      throw new Error(`未知三源类型: ${kind}（可用 ${KINDS.join('/')}）`);
+      throw new Error(`未知两源类型: ${kind}（可用 ${KINDS.join('/')}）`);
     }
     if (payload == null) return false;
     if (Array.isArray(payload) && payload.length === 0) return false;
@@ -84,7 +85,7 @@ export class StandardRawStoreService implements OnModuleInit {
     return n;
   }
 
-  /** 读一份三源数据；不存在 / 损坏返回 null。 */
+  /** 读一份两源数据；不存在 / 损坏返回 null。 */
   async loadRaw<T = any>(
     kind: StandardRawKind,
     team: string,
@@ -130,7 +131,7 @@ export class StandardRawStoreService implements OnModuleInit {
     return out;
   }
 
-  /** 三源是否齐全（用于播报前判断该站是否已有新落库数据）。 */
+  /** 两源是否齐全（用于播报前判断该站是否已有新落库数据）。 */
   async hasAll(team: string, date: string): Promise<boolean> {
     for (const k of KINDS) {
       if ((await this.loadRaw(k, team, date)) == null) return false;

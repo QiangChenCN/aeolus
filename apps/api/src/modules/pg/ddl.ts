@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS violation_realtime (
   created_at    TEXT,
   UNIQUE(stat_date, violation_no));
 CREATE INDEX IF NOT EXISTS idx_violation_realtime_date ON violation_realtime(stat_date);
+COMMENT ON TABLE violation_realtime IS '违规处罚实时明细';
 `;
 
 /** 违规处罚历史明细（违规处罚看板 / 考核看板共用）。 */
@@ -48,6 +49,29 @@ CREATE TABLE IF NOT EXISTS violation (
   created_at   TEXT,
   UNIQUE(stat_date, violation_no));
 CREATE INDEX IF NOT EXISTS idx_violation_date ON violation(stat_date);
+COMMENT ON TABLE violation IS '违规处罚明细';
+`;
+
+/**
+ * 实时考勤快照一行一个（站点 × 日期）。
+ *
+ * 写入语义固定为「清空重写」：先 DELETE 同 stat_date/team_id 的旧快照，再 INSERT 新快照，
+ * 由 AttendanceRealtimeStoreService 在单个事务中完成，不保留历史版本。
+ * payload 原样保存 {tc, rows, fetched_at}，任何消费方取到的都是同一次取数的完整快照。
+ */
+export const DDL_ATTENDANCE_REALTIME = `
+CREATE TABLE IF NOT EXISTS attendance_realtime (
+  id           BIGSERIAL PRIMARY KEY,
+  stat_date    TEXT NOT NULL,
+  team_id      TEXT NOT NULL,
+  tc           INTEGER,
+  fetched_at   TEXT,
+  rider_count  INTEGER NOT NULL DEFAULT 0,
+  payload      JSONB NOT NULL,
+  created_at   TEXT,
+  UNIQUE(stat_date, team_id));
+CREATE INDEX IF NOT EXISTS idx_attendance_realtime_date ON attendance_realtime(stat_date);
+COMMENT ON TABLE attendance_realtime IS '实时考勤明细';
 `;
 
 /** 通用 KV（CronStore 与 worker 进程的标准 raw 缓存共用；worker 不加载 CronModule）。 */

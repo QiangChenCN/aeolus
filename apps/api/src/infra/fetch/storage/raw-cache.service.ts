@@ -21,16 +21,15 @@ export { todayYmd, nowStamp } from '../../../common/date.util';
  * kind 语义（与 Python `cache.RAW_KINDS` 一致）：
  *   · orders    运单明细原始行        list[dict]
  *   · sched     排班目标展平行        list[dict]
- *   · att       实时考勤原始快照      {tc, rows, fetched_at}
- *                 （tc 随数据一起落盘，重算时复用拉取时的时段，避免「拉的是午高峰、
- *                   重算按晚高峰算」的口径漂移）
  *   · violation 违规处罚明细          {date, team_id, fetched_at, fetch_ok, fetch_error, rows}
  *                 （包一层 dict，使「已刷新但 0 条」与「未刷新」可区分）
+ *
+ * 实时考勤不在此列：它只写 `biz.attendance_realtime`，本服务不再具备落该 JSON 的能力。
  *
  * 注意：**结果层**（`dashboard/standard/cache/{rider,ach}_*.json`）已**删除**——
  * 全仓无任何读取方（Python 无 `CACHE.load(` 调用、前端/Nest 亦不读），是 write-only 死物。
  */
-export const RAW_KINDS = ['orders', 'sched', 'att', 'violation'] as const;
+export const RAW_KINDS = ['orders', 'sched', 'violation'] as const;
 export type RawKind = (typeof RAW_KINDS)[number];
 
 /**

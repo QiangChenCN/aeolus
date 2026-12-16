@@ -1,7 +1,7 @@
 /**
  * 标准达成播报 —— 独立取数与计算（不复用「标准达成看板」的任何代码 / 接口）。
  *
- * 直接读三源落盘 JSON（apps/api/runtime/raw/{sched,orders,att}_<team>_<date>.json）
+ * 由 pipeline 从 PG 读回三源（运单/排班 cron_kv + 考勤 attendance_realtime payload JSONB）
  * 与「标准达成设置」（standard_grade_settings.json），自行实现口径：
  *   · 有效单 = 配送成功 + 非逆向 + 非改派 + 骑手接单时间归属当日 + trackingId 去重
  *   · 骑手集合 = 当日排班(考勤 status==2) ∪ 当日有完成单的骑手

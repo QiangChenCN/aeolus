@@ -55,6 +55,7 @@ CREATE INDEX IF NOT EXISTS idx_rider_roster_department ON rider_roster(departmen
 CREATE INDEX IF NOT EXISTS idx_rider_roster_staff_name ON rider_roster(staff_name);
 CREATE INDEX IF NOT EXISTS idx_rider_roster_work_status ON rider_roster(work_status);
 CREATE INDEX IF NOT EXISTS idx_rider_roster_updated ON rider_roster(updated_at);
+COMMENT ON TABLE rider_roster IS '骑手花名册';
 `;
 
 /** 有效在职状态：填了离职但没填实际离职日期，仍算在职。 */

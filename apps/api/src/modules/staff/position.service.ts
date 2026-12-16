@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS position_dict (
   created_at TEXT,
   updated_at TEXT);
 CREATE UNIQUE INDEX IF NOT EXISTS uniq_position_dict_name ON position_dict(name);
+COMMENT ON TABLE position_dict IS '岗位字典';
 `;
 
 /** 未登记岗位的排序占位（压到已登记岗位之后，列表尾部按名称排）。 */

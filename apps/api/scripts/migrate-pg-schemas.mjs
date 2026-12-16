@@ -37,6 +37,7 @@ const TABLES = {
     'rider_roster',
     'rider_employment_event',
     'personnel_changes',
+    'attendance_realtime',
   ],
   platform: [
     'fetch_request',

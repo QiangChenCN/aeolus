@@ -33,6 +33,7 @@ import { ScheduleFetchService } from './sources/schedule-fetch.service';
 import { ScheduleExportFetchService } from './sources/schedule-export.service';
 import { RawCacheService } from './storage/raw-cache.service';
 import { StandardRawStoreService } from './storage/standard-raw-store.service';
+import { AttendanceRealtimeStoreService } from './storage/attendance-realtime-store.service';
 import { CacheGenerationService } from './storage/cache-generation.service';
 import { SourceConfigController } from './source-config/source-config.controller';
 import { SourceConfigStoreService } from './source-config/source-config-store.service';
@@ -49,7 +50,8 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
  *     → 本模块（Node）
  *   · 风神 SSO 登录 / 重登 → 本模块（AeolusLoginService + AeolusCookieService）——
  *     2026-09-23 已从 Python `aeolus_sdk` 迁来，取数不再依赖 Python 运行时
- *   · 原始层落盘 → 本模块（RawCacheService，唯一写入方）
+ *   · 原始层落盘 → 本模块（RawCacheService 负责 orders/sched/violation；att 由
+ *     AttendanceRealtimeStoreService 清空重写入专用表）
  *   · 大数据计算 → 仍走 Python（ComputePort 委托接口保留）
  *
  * 对外出口：
@@ -96,6 +98,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     SourceConfigService,
     ConfiguredSourceRunnerService,
     StandardRawStoreService,
+    AttendanceRealtimeStoreService,
   ],
   exports: [
     // 下沉到 FetchInfraModule 的 8 个 provider 通过「重导出模块」一次性透传：
@@ -128,6 +131,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     SourceConfigService,
     ConfiguredSourceRunnerService,
     StandardRawStoreService,
+    AttendanceRealtimeStoreService,
   ],
 })
 export class FetchModule {}

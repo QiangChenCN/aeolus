@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS im_contact_records (
   fetched_at  TEXT,
   UNIQUE(stat_date, rider_id));
 CREATE INDEX IF NOT EXISTS idx_ic_date ON im_contact_records(stat_date);
+COMMENT ON TABLE im_contact_records IS 'IM 电联记录';
 CREATE TABLE IF NOT EXISTS im_contact_meta (
   k TEXT PRIMARY KEY,
   v TEXT

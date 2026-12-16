@@ -215,7 +215,7 @@ def compute(team_id, date):
     # 单次考勤取数（任意 tc 即可触发返回，timeAttendanceVos 含全时段）；登录态由 Nest 自行补齐。
     _query_tc = periods[0]["time_code"] if periods else "120"
     try:
-        _att_raw = fetch_attendance(team_id, _query_tc)
+        _att_raw = fetch_attendance(team_id, _query_tc, date)
         att_riders = (_att_raw.get("result") or {}).get("data") or []
     except Exception as _e:
         _log("站点 %s 实时考勤拉取失败: %s" % (team_id, _e))

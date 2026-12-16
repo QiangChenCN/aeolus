@@ -55,9 +55,9 @@ describe('RawCacheService（原始层唯一写入方）', () => {
   });
 
   it('非空 payload 会覆盖旧文件', () => {
-    svc.saveRaw('att', 't', { tc: '1', rows: [1, 2] }, '2026-09-21');
-    svc.saveRaw('att', 't', { tc: '2', rows: [3] }, '2026-09-21');
-    expect(read('att', 't', '2026-09-21')).toEqual({ tc: '2', rows: [3] });
+    svc.saveRaw('sched', 't', [{ tc: '1', rows: [1, 2] }], '2026-09-21');
+    svc.saveRaw('sched', 't', [{ tc: '2', rows: [3] }], '2026-09-21');
+    expect(read('sched', 't', '2026-09-21')).toEqual([{ tc: '2', rows: [3] }]);
   });
 
   it('落盘会递增共享 cache generation（替代旧的 HTTP 失效回调）', async () => {

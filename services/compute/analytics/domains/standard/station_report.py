@@ -116,7 +116,7 @@ def build_one(team_id, start, end, month, source="cache"):
         return cached
     sched = CACHE.load_raw("sched", team_id, date)
     orders = CACHE.load_raw("orders", team_id, date)
-    att = CACHE.load_raw("att", team_id, date)
+    att = CACHE.load_attendance(team_id, date)
     if sched is None or orders is None or att is None:
         return {
             "team_id": team_id,

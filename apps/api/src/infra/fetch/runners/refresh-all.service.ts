@@ -3,6 +3,10 @@ import { OrdersFetchService, OrderRow } from '../sources/orders-fetch.service';
 import { FetchPaceService } from './fetch-pace.service';
 import { RawCacheService } from '../storage/raw-cache.service';
 import { StandardRawStoreService } from '../storage/standard-raw-store.service';
+import {
+  AttendanceRealtimeStoreService,
+  buildAttendancePayload,
+} from '../storage/attendance-realtime-store.service';
 import { ScheduleFetchService } from '../sources/schedule-fetch.service';
 import { AttendanceFetchService } from '../sources/attendance-fetch.service';
 
@@ -87,6 +91,7 @@ export class RefreshAllService {
     private readonly pace: FetchPaceService,
     private readonly raw: RawCacheService,
     private readonly stdStore: StandardRawStoreService,
+    private readonly attStore: AttendanceRealtimeStoreService,
     private readonly sched: ScheduleFetchService,
     private readonly att: AttendanceFetchService,
   ) {}
@@ -175,7 +180,12 @@ export class RefreshAllService {
     }
   }
 
-  /** 实时考勤取数 + 落盘（原 Python `rider_dimension.compute`/`achievement.fetch_attendance` 内 `_att_fetch`+`save_raw`，现迁 Nest）。 */
+  /**
+   * 实时考勤取数 + 落专用表（清空重写）。
+   *
+   * 唯一写入通道是 `attendance_realtime`（不写 JSON / cron_kv）：Nest 播报与 Python 计算都从该表
+   * 读取同一份 payload。写表成功后递增共享 generation，让 Python 进程内结果缓存失效。
+   */
   async fetchAttendance(
     team: string,
     date: string,
@@ -183,20 +193,15 @@ export class RefreshAllService {
     try {
       const tc = currentSlotCode();
       const json = await this.att.fetchTeam(team, tc);
-      const riders = (json?.result?.data) || [];
-      const fetchedAt = new Date(Date.now() + 8 * 3600 * 1000)
-        .toISOString()
-        .slice(0, 19);
-      const attPayload = { tc, rows: riders, fetched_at: fetchedAt };
-      const saved = this.raw.saveRaw('att', team, attPayload, date);
+      const attPayload = buildAttendancePayload(json, tc);
+      const riders = attPayload.rows;
+      const saved = await this.attStore.replaceSnapshot(team, date, attPayload);
       if (saved) {
-        try {
-          await this.stdStore.saveRaw('att', team, date, attPayload);
-        } catch (e) {
-          this.logger.warn(`考勤落库失败（不影响看板）站点 ${team}：${(e as Error).message}`);
-        }
+        await this.raw.invalidateResults([String(team)], String(date));
       }
-      this.logger.log(`实时考勤 站点 ${team} 时段 ${tc} 共 ${riders.length} 人`);
+      this.logger.log(
+        `实时考勤 站点 ${team} 时段 ${tc} 共 ${riders.length} 人${saved ? '（已清空重写入表）' : '（落表跳过）'}`,
+      );
       return { ok: saved, tc, rows: riders.length };
     } catch (e) {
       this.logger.error(`实时考勤取数失败 站点 ${team}：${(e as Error).message}`);

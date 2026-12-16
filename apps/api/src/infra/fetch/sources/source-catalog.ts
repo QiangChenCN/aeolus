@@ -125,11 +125,13 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     service: 'AttendanceFetchService',
     file: 'apps/api/src/infra/fetch/sources/attendance-fetch.service.ts',
     trigger: '内部调用',
-    endpoints: ['POST /api/fetch/attendance-raw'],
+    endpoints: [
+      'POST /api/fetch/attendance-raw',
+      'POST /api/fetch/attendance-snapshot（取数并清空重写快照表）',
+    ],
     dependsOn: 'aeolus',
-    storage: ['runtime/raw/att_*'],
+    storage: ['biz.attendance_realtime（payload JSONB，清空重写）'],
     linked: ['标准达成'],
-    rawKinds: ['att'],
   },
   {
     id: 'schedule',

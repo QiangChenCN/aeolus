@@ -23,6 +23,12 @@ import { ViolationStoreService } from './storage/violation-store.service';
 import { RealtimeStoreService } from './storage/realtime-store.service';
 import { ViolationSchedulerService } from './runners/violation-scheduler.service';
 import { DELIVERY_COLUMNS } from '../../modules/delivery/delivery-normalize';
+import { todayYmd } from '../../common/date.util';
+import {
+  AttendanceRealtimeStoreService,
+  buildAttendancePayload,
+} from './storage/attendance-realtime-store.service';
+import { RawCacheService } from './storage/raw-cache.service';
 
 /** 北京时间（UTC+8）某天的 [00:00:00.000, 23:59:59.999] 毫秒区间。 */
 function dayRangeMs(date: string): [number, number] {
@@ -40,6 +46,8 @@ export class FetchController {
     private readonly quark: QuarkCredsService,
     private readonly teams: TeamsFetchService,
     private readonly attendance: AttendanceFetchService,
+    private readonly attStore: AttendanceRealtimeStoreService,
+    private readonly raw: RawCacheService,
     private readonly aeolusCookie: AeolusCookieService,
     private readonly aeolusCreds: AeolusCredentialsService,
     private readonly schedule: ScheduleFetchService,
@@ -287,6 +295,48 @@ export class FetchController {
     try {
       const raw = await this.attendance.fetchTeam(this.scopedTeam(b.team_id, req)!, b.time_code, b.cookie);
       return { ok: true, raw };
+    } catch (e) {
+      return this.fail(e);
+    }
+  }
+
+  /**
+   * 单站实时考勤：取数 + 清空重写 `attendance_realtime`（排班出勤看板刷新链路）。
+   *
+   * 返回值在原 `raw` 之外只追加落库元信息，Python 转发层仍按 `raw` 取原始 JSON，
+   * 调用方无需改解析；快照表与标准达成刷新共用同一份形状，避免多端口径漂移。
+   */
+  @RequirePerm('view')
+  @Post('attendance-snapshot')
+  async attendanceSnapshot(
+    @Req() req: Request,
+    @Body()
+    b: {
+      team_id?: string | number;
+      time_code?: string | number;
+      date?: string;
+      cookie?: string;
+    },
+  ) {
+    if (b?.team_id == null || b?.time_code == null) {
+      return { ok: false, error: 'team_id / time_code 必填' };
+    }
+    const team = this.scopedTeam(b.team_id, req);
+    if (!team) return { ok: false, error: '缺少 team_id' };
+    const date = String(b.date || todayYmd());
+    try {
+      const raw = await this.attendance.fetchTeam(team, b.time_code, b.cookie);
+      const payload = buildAttendancePayload(raw, b.time_code);
+      const saved = await this.attStore.replaceSnapshot(team, date, payload);
+      if (saved) await this.raw.invalidateResults([team], date);
+      return {
+        ok: true,
+        raw,
+        saved,
+        date,
+        tc: payload.tc,
+        rows: payload.rows.length,
+      };
     } catch (e) {
       return this.fail(e);
     }

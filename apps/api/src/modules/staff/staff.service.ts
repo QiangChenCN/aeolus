@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS staff_roster (
   updated_by  TEXT);
 CREATE INDEX IF NOT EXISTS idx_staff_roster_team ON staff_roster(team_id);
 CREATE INDEX IF NOT EXISTS idx_staff_roster_status ON staff_roster(status);
+COMMENT ON TABLE staff_roster IS '员工花名册';
 `;
 /** 兼容既有部署：幂等补列，并清理已废弃的通知扩展列（钉钉ID 由取数基座缓存承接，花名册不存）。 */
 const PG_MIGRATE = `

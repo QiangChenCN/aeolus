@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS visit_history (
   visited TEXT, total TEXT, payload TEXT NOT NULL,
   PRIMARY KEY (main_task_id, team_id, date));
 CREATE INDEX IF NOT EXISTS idx_visit_date         ON visit_history (date);
+COMMENT ON TABLE visit_history IS '拜访历史记录';
 `;
 
 @Injectable()

@@ -3,6 +3,10 @@ import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { RefreshRunnerService } from '../../infra/fetch/runners/refresh-runner.service';
 import { RawCacheService, RAW_KINDS, RawKind } from '../../infra/fetch/storage/raw-cache.service';
+import {
+  AttendanceRealtimeStoreService,
+  ATTENDANCE_KIND,
+} from '../../infra/fetch/storage/attendance-realtime-store.service';
 
 /**
  * 全量刷新入口（`/api/standard/refresh-all` + `-status`）。
@@ -20,6 +24,7 @@ export class RefreshController {
   constructor(
     private readonly runner: RefreshRunnerService,
     private readonly raw: RawCacheService,
+    private readonly attStore: AttendanceRealtimeStoreService,
   ) {}
 
   @RequirePerm('data:refresh')
@@ -39,12 +44,12 @@ export class RefreshController {
 
   /**
    * 标准达成看板原始层写端点（Nest 调用方直接落盘，不再经 Python 回调）。
-   * 支持通用 payload 与 violation 的 rows 形态（后者由 `RawCacheService.saveViolation`
-   * 组装 `fetch_ok` 包装，使「已刷新但 0 条」与「未刷新」可区分）。
+   * `kind=att` 走实时考勤专用表（清空重写，不经 RawCacheService），其余 kind 落 JSON；
+   * violation 的 rows 形态由 `RawCacheService.saveViolation` 组装 `fetch_ok` 包装。
    */
   @RequirePerm('view')
   @Post('standard/raw')
-  saveRaw(
+  async saveRaw(
     @Body()
     body: {
       kind?: string;
@@ -59,15 +64,23 @@ export class RefreshController {
     const kind = String(body?.kind || '');
     const team = String(body?.team ?? '').trim();
     const date = String(body?.date ?? '').trim();
-    if (!(RAW_KINDS as readonly string[]).includes(kind)) {
-      return { ok: false, error: `kind 非法：${body?.kind}（可用 ${RAW_KINDS.join('/')}）` };
+    // att 不是 JSON raw kind，但保留入口做手动回填：直接路由到专用表。
+    const accepted: string[] = [...RAW_KINDS, ATTENDANCE_KIND];
+    if (!accepted.includes(kind)) {
+      return { ok: false, error: `kind 非法：${body?.kind}（可用 ${accepted.join('/')}）` };
     }
     if (!team || !date) return { ok: false, error: '缺少 team 或 date' };
     try {
-      const saved =
-        kind === 'violation' && body?.rows !== undefined
-          ? this.raw.saveViolation(team, date, body.rows ?? [], body.ok !== false, body.error)
-          : this.raw.saveRaw(kind as RawKind, team, body?.payload, date);
+      let saved: boolean;
+      if (kind === ATTENDANCE_KIND) {
+        // 考勤手动回填走专用表（清空重写），不经过 RawCacheService。
+        saved = await this.attStore.replaceSnapshot(team, date, body?.payload);
+        if (saved) await this.raw.invalidateResults([team], date);
+      } else if (kind === 'violation' && body?.rows !== undefined) {
+        saved = this.raw.saveViolation(team, date, body.rows ?? [], body.ok !== false, body.error);
+      } else {
+        saved = this.raw.saveRaw(kind as RawKind, team, body?.payload, date);
+      }
       return { ok: true, saved, skipped: !saved ? 'payload 为空，按约定不写' : null };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
