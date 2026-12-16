@@ -192,13 +192,15 @@ export function fetchAssessmentAutoConfig() {
 export function saveAssessmentAutoConfig({ enabled, intervalSec } = {}) {
   return request('/assessment-fetch/auto', j({ enabled, intervalSec }));
 }
-export function fetchAssessmentStation({ team, teams, start, end } = {}) {
+export function fetchAssessmentStation({ team, teams, start, end, groupBy } = {}) {
   const p = [];
   if (team) p.push('team=' + enc(team));
   // 批量：teams 为站点 id 数组，拼成逗号分隔一次性取回（替代前端逐站 N 次请求）。
   if (teams && teams.length) p.push('teams=' + enc(teams.join(',')));
   if (start) p.push('start=' + enc(start));
   if (end) p.push('end=' + enc(end));
+  // 历史看板分组：month=自然月、day=逐日、layer=日期类型×天气；缺省为原「一站一行」。
+  if (groupBy) p.push('group_by=' + enc(groupBy));
   // 首刷后全站 cache miss 会触发整批重算（9 站一次），耗时明显，故设 30s 超时避免被误判「请求超时」。
   return request('/assessment/station' + (p.length ? '?' + p.join('&') : ''), { timeout: 30000 });
 }

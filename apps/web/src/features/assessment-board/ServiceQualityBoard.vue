@@ -139,6 +139,11 @@
         class="dv-table"
         :empty-text="isHistory ? '该区间暂无历史数据（历史明细自启用日起按日落库累积）' : '暂无实时数据'"
       >
+        <el-table-column v-if="props.groupBy" :prop="groupColumnProp" :label="groupColumnLabel" min-width="112" fixed sortable className="dv-col-group">
+          <template #default="{ row }">
+            <span class="dv-group-cell">{{ row.group_label || '—' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column prop="team_name" label="站点" :min-width="teamNameMinWidth" fixed sortable className="dv-col-team" />
         <el-table-column prop="pushed_order_volume" label="推配送单量" sortable className="dv-hd-theme">
           <template #default="{ row }">
@@ -324,6 +329,8 @@ const props = defineProps({
   initialMode: { type: String, default: 'today' },
   // 实时入口按既定决定不展示电联率/IM 回复率/商家拜访率三列；历史入口保留。
   showExtendedMetrics: { type: Boolean, default: true },
+  // 历史看板分组粒度：month=自然月、day=逐日、layer=日期类型×天气；空=一站一行（实时入口）。
+  groupBy: { type: String, default: '' },
 });
 
 const router = useRouter();
@@ -648,6 +655,10 @@ const cards = computed(() => {
   ];
 });
 
+/* 分组列的字段名与表头：分组行由后端在每行回出 group_key / group_label。 */
+const groupColumnLabel = computed(() => ({ month: '月份', day: '日期', layer: '分层' }[props.groupBy] || '分组'));
+const groupColumnProp = computed(() => (props.groupBy === 'day' ? 'stat_date' : 'group_key'));
+
 const teamNameMinWidth = computed(() => {
   let max = 0;
   for (const r of (rows.value || [])) {
@@ -856,7 +867,7 @@ function waitForFresh(beforeFa, sinceMs = 0, didRefresh = false) {
   const deadline = Date.now() + 45000;
   const run = async () => {
     while (Date.now() < deadline) {
-      const r = await fetchAssessmentStation({ teams: ids, start, end }).catch(() => null);
+      const r = await fetchAssessmentStation({ teams: ids, start, end, groupBy: props.groupBy }).catch(() => null);
       finalResp = r;
       if (r && r.ok) applyStationRows(r, false); // 渐进展示，但不在此更新更新时间
       const faMs = beijingMs(r && r.fetched_at);
@@ -972,7 +983,7 @@ async function load(silent = false, fetch = false, manual = false) {
     // 不再走 waitForFresh 的 45s 循环 —— 它自己清掉时戳后，600ms 的 SSE 防抖定时器
     // 仍会用 sinceMs=0 再起一个空循环，表现即「数据闪一下又转 10 多秒」。
     // refreshCycleActive 在本函数 finally 前一直为真，期间到达的 SSE 只会攒着，随后统一清掉。
-    const resp = await fetchAssessmentStation({ teams: ids, start, end }).catch((e) => {
+    const resp = await fetchAssessmentStation({ teams: ids, start, end, groupBy: props.groupBy }).catch((e) => {
       // 请求层异常（网络/超时/5xx）：显式进入错误态，不再静默吞成「空表」或误判「未落盘」。
       hasError.value = true;
       errorMsg.value = (e && e.message) || '读取考核数据失败（网络或超时），请稍后重试';
@@ -1034,6 +1045,9 @@ watch(dateRange, () => {
   }
   load(false, false, false);
 });
+
+/* 历史 tab 切换：只改分组粒度，不重置站点/日期筛选，重新只读取数。 */
+watch(() => props.groupBy, () => { void load(false, false, false); });
 
 onUnmounted(() => {
   if (es) { es.close(); es = null; }
@@ -1232,6 +1246,14 @@ onUnmounted(() => {
 .dv-table :deep(.dv-col-team .cell) {
   text-align: left;
 }
+/* 历史分组列（月份/日期/分层）：左侧固定，表头主题色，内容居中不换行 */
+.dv-table :deep(.el-table__header-wrapper th.el-table__cell.dv-col-group),
+.dv-table :deep(.el-table__fixed-header-wrapper th.el-table__cell.dv-col-group) {
+  background-color: var(--el-color-primary-light-9);
+}
+.dv-table :deep(th.el-table__cell.dv-col-group .cell) { color: var(--el-color-primary); }
+.dv-table :deep(.dv-col-group .cell) { text-align: center; }
+.dv-group-cell { white-space: nowrap; font-weight: var(--fw-semibold); }
 /* 新增列：长表头允许强制换行（中文按字断行） */
 .dv-table :deep(.dv-col-fake .cell) {
   white-space: normal;

@@ -583,6 +583,24 @@ def _get_ap_dataset(self, qs):
 
 # ---------------- 实时数据：站点概览（推配送单量 / 配送完成单） ----------------
 # 计算逻辑已迁至 analytics/assessment/board.py；此处仅做站点权限闸门 + 转发。
+def _station_month_windows(start, end, today):
+    """[start, end] 与自然月的交集窗口（裁到昨天）：月度达成按月分别走 build_period。"""
+    from datetime import date as _date, timedelta
+    yesterday = (_date.fromisoformat(today) - timedelta(days=1)).isoformat()
+    clamped_end = min(end, yesterday)
+    if start > clamped_end:
+        return []
+    windows = []
+    cur = _date.fromisoformat(start)
+    while cur.isoformat() <= clamped_end:
+        m_start = cur.replace(day=1)
+        nxt = _date(m_start.year + 1, 1, 1) if m_start.month == 12 else m_start.replace(month=m_start.month + 1)
+        m_end = min((nxt - timedelta(days=1)).isoformat(), clamped_end)
+        windows.append((m_start.isoformat(), m_end))
+        cur = nxt
+    return windows
+
+
 def _get_assessment_station(self, qs):
     from analytics.domains.assessment import board as RTB
     from analytics.domains.assessment import period as PERIOD
@@ -591,8 +609,14 @@ def _get_assessment_station(self, qs):
     today = CACHE.today_ymd()
     start = (qs.get("start") or [None])[0] or today
     end = (qs.get("end") or [None])[0] or today
+    # 分组模式（历史看板三个 tab）：month=自然月一行、day=逐日一行、layer=日期类型×天气一行。
+    # 白名单校验，未知值回落默认（一站一行），避免外部参数影响计算路径。
+    group_by = (qs.get("group_by") or [None])[0] or ""
+    if group_by not in ("month", "day", "layer"):
+        group_by = ""
     # 单日且为今天 → 实时（build_one，+15 假设）；其余 → 历史区间（build_range 分层加权）。
-    is_realtime = (start == end == today)
+    # 分组模式一律走历史口径（今天仍在累积，不参与历史分组）。
+    is_realtime = (start == end == today and not group_by)
     basis = "day" if is_realtime else "period"
     mode = "realtime" if is_realtime else "period"
     key = today if is_realtime else "%s~%s" % (start, end)
@@ -616,13 +640,29 @@ def _get_assessment_station(self, qs):
         # 违规明细是全站单份：一次 station 请求只打 Nest 一次，各站点本地按团队 ID 过滤。
         # 旧实现每站至少 2 次（指标 + 文案）全站拉取，9 站即 18 次跨进程往返。
         violation_payload = RV._fetch_day_payload(today) if is_realtime else RV.UNSET
+        month_windows = _station_month_windows(start, end, today) if group_by == "month" else []
         for team in team_ids:
             try:
-                row = (RTB.build_one(team, today, violation_payload) if is_realtime
-                       else PERIOD.build_range(team, start, end))
+                if group_by == "day":
+                    team_rows = PERIOD.build_day_rows(team, start, end)
+                elif group_by == "layer":
+                    team_rows = PERIOD.build_layer_rows(team, start, end)
+                elif group_by == "month":
+                    team_rows = []
+                    for m_start, m_end in month_windows:
+                        r = PERIOD.build_range(team, m_start, m_end)
+                        r["group_key"] = m_start[:7]
+                        r["group_label"] = m_start[:7]
+                        team_rows.append(r)
+                    if not team_rows:
+                        # 区间只含今天：保留 build_period 的「查看今天请用实时模式」提示。
+                        team_rows = [PERIOD.build_range(team, start, end)]
+                else:
+                    team_rows = [RTB.build_one(team, today, violation_payload) if is_realtime
+                                 else PERIOD.build_range(team, start, end)]
             except Exception:
                 continue  # 单站计算异常不拖垮整批，该站不出现于结果
-            rows.append(row)
+            rows.extend(team_rows)
         # 顶层状态：任一站 no_data（含本次拉取失败）→ no_data（前端弹「未落盘」横幅）；
         # 否则任一站 partial → partial；否则 ok。data_note 取首个 no_data 站的说明。
         any_no_data = any((r.get("need_refresh") or r.get("data_status") == "no_data") for r in rows)
@@ -644,6 +684,7 @@ def _get_assessment_station(self, qs):
             "ok": True,
             "teams": team_ids,
             "start": start, "end": end, "basis": basis, "mode": mode,
+            "group_by": group_by,
             "rows": rows,
             # 不能写死 ok：行里可能是 partial（违规明细不可用，运单指标仍有效）。
             "data_status": data_status,

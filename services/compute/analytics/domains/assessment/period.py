@@ -242,6 +242,173 @@ def _cell_tiers(settings, date_type, weather):
 # ----------------------------------------------------------------------------
 # 区间聚合
 # ----------------------------------------------------------------------------
+def _period_context(team_id: str, start: str, end: str):
+    """历史区间公共装载：裁剪到昨天、取目标配置、回补闸门、逐日运单/违规分格。
+
+    返回 (ctx, early)：early 非空表示已可直接返回（无历史日 / 未回补 / 无明细）；
+    ctx 供 build_period 与 build_day_rows / build_layer_rows 共用，避免三处各抄一遍
+    装载口径导致数字对不上。
+    """
+    today = RTB.CACHE.today_ymd()
+    yesterday = (_date.fromisoformat(today) - timedelta(days=1)).isoformat()
+    clamped_end = min(end, yesterday)
+    settings = SQ.quality_settings(SQ.month_of(clamped_end))
+    if start > clamped_end:
+        r = _empty_period(
+            team_id, start, end, settings,
+            {"call_rate": None, "im_reply_rate": None, "visit_rate": None},
+        )
+        r["data_note"] = "所选区间不含历史日期（今天为实时数据、不参与历史聚合；查看今天请用实时模式）"
+        return None, r
+    end = clamped_end
+
+    # 三项真实值（电联/IM 按区间从 im_contact.db 聚合；拜访从历史库读）
+    call_rate, im_reply_rate = _im_rates(team_id, start, end)
+    visit_rate = VS.fetch_visit_rate_period(team_id, start, end)
+    extra_values = {
+        "call_rate": call_rate,
+        "im_reply_rate": im_reply_rate,
+        "visit_rate": visit_rate,
+    }
+
+    # 回补水位闸门：未完整回补的日期不参与（详见 build_period 原注释）。
+    state = _backfill_state(start, end)
+    all_days = list(_date_iter(start, end))
+    missing = [
+        d for d in all_days
+        if not (state.get(d) or (False, False))[0]
+        or not (state.get(d) or (False, False))[1]
+    ]
+    if len(missing) >= len(all_days):
+        r = _empty_period(team_id, start, end, settings, extra_values)
+        r["data_status"] = "no_data"
+        r["need_refresh"] = False
+        r["data_note"] = (
+            f"历史数据尚未回补完成（{missing[0]} ~ {missing[-1]} 缺完整全天回补），"
+            "为避免展示残缺口径暂不提供数据；可在服务端调 "
+            "POST /api/assessment-fetch/backfill-history 手动回补，或等待每日 04:00 定时回补"
+        )
+        return None, r
+    missing_set = set(missing)
+
+    # 逐日装载运单（完成口径），按 (date_type, weather_label) 分格池化；
+    # day_orders / day_violations 另存一份供「日达成」按日直出（不再按天重复查库）。
+    cells: dict[tuple, dict] = {}
+    day_key: dict[str, tuple] = {}
+    day_orders: dict[str, list] = {}
+    waybill_date: dict[str, str] = {}
+    for d in _date_iter(start, end):
+        if d in missing_set:
+            continue
+        delivery_rows = _read_history_rows("delivery_history", team_id, d)
+        if delivery_rows is None:
+            delivery_rows = DS.load_delivery_orders(team_id) if d == today else []
+        if not delivery_rows:
+            continue
+        day_orders[d] = delivery_rows
+        for o in delivery_rows:
+            w = str(OR.order_val(o, RV.WAYBILL_JOIN_KEYS) or "").strip()
+            if w:
+                waybill_date[w] = d
+
+        date_type = SQ.resolve_date_type(d, settings.get("date_overrides"))
+        wx_label = RTB.weather_level(delivery_rows, d)
+        key = (date_type, wx_label)
+        day_key[d] = key
+        cells.setdefault(key, {"orders": [], "violations": []})["orders"].extend(
+            delivery_rows
+        )
+
+    # 违规按「运单号」JOIN 完成日归属，晚到违规读延伸到今天。
+    vio_pairs = _read_violation_history_range(team_id, start, today) or []
+    day_violations: dict[str, list] = {}
+    for sd, r in vio_pairs:
+        w = str(r.get("运单号", "") or "").strip()
+        day = waybill_date.get(w) or str(r.get("违规时间", "") or "")[:10] or sd
+        if day not in day_key:
+            continue
+        day_violations.setdefault(day, []).append(r)
+    for d, lst in day_violations.items():
+        cells[day_key[d]]["violations"].extend(lst)
+
+    if not cells:
+        return None, _empty_period(team_id, start, end, settings, extra_values)
+
+    return {
+        "settings": settings,
+        "extra_values": extra_values,
+        "missing": missing,
+        "cells": cells,
+        "day_key": day_key,
+        "day_orders": day_orders,
+        "day_violations": day_violations,
+        "start": start,
+        "end": end,
+    }, None
+
+
+def _row_from_cell(team_id, start, end, settings, agg, dominant, extra_values, data_note,
+                   backfill_missing=None):
+    """把「计数求和 + 率值/得分」组装成看板行；build_period 与分组行共用同一组装口径。
+
+    agg 需含 COUNTS / RATES 全部键；dominant 提供日期类型 / 天气 / 命中目标线（取主格）。
+    """
+    weather_level = dominant["weather_label"] if dominant else None
+    adverse = (agg["gaobi_cancel_liable"] + agg["false_report_slow_unfinished"])
+    adverse_ratio = round(adverse / agg["pushed"] * 100, 2) if agg["pushed"] else 0.0
+    fulfillment_rate = (
+        RV.fulfillment_rate(agg["completed"], agg["cancel_liable"], agg["early_delivered"])
+    )
+    tiers = (dominant or {}).get("tiers") or {}
+
+    result = {
+        "team_id": team_id,
+        "team_name": TC.TEAM_NAMES.get(team_id, team_id),
+        "pushed_order_volume": agg["pushed"],
+        "delivery_completed": agg["completed"],
+        "t8": agg["t8"],
+        "t8_timeout": agg["t8"],
+        "gaobi": agg["gaobi"],
+        "gaobi_order": agg["gaobi"],
+        "weather_level": weather_level,
+        "adverse_ratio": adverse_ratio,
+        "complaint": agg["complaint"],
+        "bad_review": agg["bad_review"],
+        "claim": agg["claim"],
+        "cancel_liable": agg["cancel_liable"],
+        "early_delivered": agg["early_delivered"],
+        "gaobi_cancel_liable": agg["gaobi_cancel_liable"],
+        "false_report_slow_unfinished": agg["false_report_slow_unfinished"],
+        "t8_ontime_rate": agg["ontime_rate"],
+        "unsat_rate": agg["unsat_rate"],
+        "fulfillment_rate": fulfillment_rate,
+        "avg_compound_overtime_sec": agg["compound_overtime"],
+        "t8_ontime_score": agg["t8_ontime_score"],
+        "fulfillment_score": agg["fulfillment_score"],
+        "unsat_score": agg["unsat_score"],
+        "compound_overtime_score": agg["compound_overtime_score"],
+        "total_score": agg["total_score"],
+        "t8_ontime_tiers": tiers.get("t8_ontime_tiers", {}),
+        "fulfillment_tiers": tiers.get("fulfillment_tiers", {}),
+        "unsat_tiers": tiers.get("unsat_tiers", {}),
+        "compound_tiers": tiers.get("compound_tiers", {}),
+        "tiers": tiers,
+        "score_settings": settings,
+        "need_refresh": False,
+        "data_status": "ok",
+        "data_note": data_note,
+        "backfill_missing": backfill_missing or [],
+        "data_refreshed_at": None,
+        "teams": [team_id],
+        "meta": {"mode": "period", "start": start, "end": end},
+    }
+    # 三项无实时数据指标：补率值 + 得分 + tiers（复用已算的 extra_values，不重复查库）。
+    _dt = dominant["date_type"] if dominant else SQ.resolve_date_type(end, settings.get("date_overrides"))
+    _wx = dominant["weather"] if dominant else RTB.weather_key(None)
+    RTB.attach_extra_metrics(result, team_id, start, end, settings, _dt, _wx, rates=extra_values)
+    return result
+
+
 def build_period(team_id: str, start: str, end: str) -> dict:
     today = RTB.CACHE.today_ymd()
     # 历史区间**不含今天**：今日数据仍在实时累积、尚未完结，若并入会把未定态的今日
@@ -442,6 +609,74 @@ def build_period(team_id: str, start: str, end: str) -> dict:
     _wx = dominant["weather"] if dominant else RTB.weather_key(None)
     RTB.attach_extra_metrics(result, team_id, start, end, settings, _dt, _wx, rates=extra_values)
     return result
+
+
+def build_day_rows(team_id: str, start: str, end: str) -> list:
+    """「日达成」：区间内逐日一行（一站一天一行）。
+
+    与 build_period 共用 _period_context 的装载 / 回补闸门 / 违规归属，
+    每格用 _cell_scores 按当日日期类型 × 当日天气打分，不逐日重复查库。
+    """
+    ctx, early = _period_context(team_id, start, end)
+    if early is not None:
+        return [early]
+    settings = ctx["settings"]
+    rows = []
+    for d in sorted(ctx["day_orders"]):
+        date_type = ctx["day_key"][d][0]
+        c = _cell_scores(
+            ctx["day_orders"][d], ctx["day_violations"].get(d, []),
+            team_id, date_type, settings, ctx["extra_values"],
+        )
+        if not c["pushed"]:
+            continue
+        # 与 build_period 一致：三项附加指标贡献先并入总分并封顶。
+        c["total_score"] = min(100.0, (c["total_score"] or 0) + c["extra_score"])
+        row = _row_from_cell(
+            team_id, d, d, settings, c, c, ctx["extra_values"],
+            f"日达成 {d}（当日明细，未回补日不计入）", ctx["missing"],
+        )
+        row["group_key"] = d
+        row["group_label"] = d
+        row["stat_date"] = d
+        row["date_type"] = date_type
+        rows.append(row)
+    return rows
+
+
+def build_layer_rows(team_id: str, start: str, end: str) -> list:
+    """「分层达成」：按 日期类型 × 天气档 分格，一站一格一行。
+
+    分格口径与 build_period 内部的 cells 完全一致（同为 _period_context + _cell_scores），
+    只是不再跨格加权折叠成一行，便于逐层看达成。
+    """
+    ctx, early = _period_context(team_id, start, end)
+    if early is not None:
+        return [early]
+    settings = ctx["settings"]
+    rows = []
+    for key, bucket in ctx["cells"].items():
+        date_type, _wx_label = key
+        c = _cell_scores(
+            bucket["orders"], bucket["violations"], team_id, date_type,
+            settings, ctx["extra_values"],
+        )
+        if not c["pushed"]:
+            continue
+        c["total_score"] = min(100.0, (c["total_score"] or 0) + c["extra_score"])
+        date_name = "周末" if date_type == "weekend" else "周中"
+        weather_name = c["weather_label"] or "未分层"
+        row = _row_from_cell(
+            team_id, ctx["start"], ctx["end"], settings, c, c, ctx["extra_values"],
+            f"分层达成 {date_name} · {weather_name}（{ctx['start']}~{ctx['end']} 池化）",
+            ctx["missing"],
+        )
+        row["group_key"] = "%s|%s" % (date_type, c["weather"] or "normal")
+        row["group_label"] = "%s · %s" % (date_name, weather_name)
+        row["date_type"] = date_type
+        row["weather"] = c["weather"]
+        rows.append(row)
+    return rows
 
 
 def _empty_period(team_id, start, end, settings, extra_values):
