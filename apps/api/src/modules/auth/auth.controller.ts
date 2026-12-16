@@ -76,6 +76,8 @@ export class AuthController {
       email: this.auth.getUser(s.user)?.email ?? null,
       dingtalk_bound: !!this.auth.getUser(s.user)?.dingtalk_unionid,
       perms: [...this.auth.effectivePerms(s.role)],
+      // 菜单级可见性结果（已与权限码取交集），前端只据此收敛侧栏/路由，不做安全判断
+      menus: this.auth.visibleMenuKeys(s.role),
       perms_sig: this.auth.permsSignature(s.role),
       catalog: PERM_CATALOG,
       must_change: !!this.auth.getUser(s.user)?.must_change,

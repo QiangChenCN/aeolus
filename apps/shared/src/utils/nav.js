@@ -29,6 +29,7 @@ export function navTo(it) {
     case 'assess': return '/assess';
     case 'rbac-users': return '/settings/rbac/users';
     case 'rbac-roles': return '/settings/rbac/roles';
+    case 'rbac-menus': return '/settings/rbac/menus';
     case 'rbac-policy': return '/settings/rbac/policy';
     case 'rbac-pw': return '/settings/rbac/pw';
     case 'rbac': return '/settings/rbac';

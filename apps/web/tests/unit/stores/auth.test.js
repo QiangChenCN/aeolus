@@ -63,6 +63,17 @@ describe('auth store 401 失效处理', () => {
     expect(redirect).toHaveBeenCalledTimes(1);
   });
 
+  it('hasMenu 按后端下发的菜单 key 判定，admin 直通', () => {
+    const s = useAuthStore();
+    s.role = 'viewer';
+    s.menus = ['home', 'dash:timeout'];
+    expect(s.hasMenu('home')).toBe(true);
+    expect(s.hasMenu('dash:timeout')).toBe(true);
+    expect(s.hasMenu('sys:rbac')).toBe(false);
+    s.role = 'admin';
+    expect(s.hasMenu('sys:rbac')).toBe(true);
+  });
+
   it('401 后重新 bootstrap 不会被旧用户态复活', async () => {
     const s = useAuthStore();
     setLoginRedirector(vi.fn());

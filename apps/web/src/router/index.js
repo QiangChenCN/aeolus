@@ -43,6 +43,7 @@ import BiOpsView from '../features/bi/OpsView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
+import MenuPermView from '../features/rbac/MenuPermView.vue';
 import PolicyView from '../features/policy/PolicyView.vue';
 import SystemSettingsView from '../features/system-settings/SystemSettingsView.vue';
 import SettingsTabShell from '../features/system-settings/SettingsTabShell.vue';
@@ -231,6 +232,7 @@ const routes = [
         children: [
           { path: 'users', name: 'rbac-users', component: UsersView, meta: { title: '账号管理', kind: 'rbac-users', perm: 'admin:users' } },
           { path: 'roles', name: 'rbac-roles', component: RolesView, meta: { title: '角色管理', kind: 'rbac-roles', perm: 'admin:roles' } },
+          { path: 'menus', name: 'rbac-menus', component: MenuPermView, meta: { title: '菜单权限', kind: 'rbac-menus', perm: 'admin:roles' } },
           { path: 'policy', name: 'rbac-policy', component: PolicyView, meta: { title: '密码策略', kind: 'rbac-policy', perm: 'admin:policy' } },
         ],
       },
@@ -245,6 +247,55 @@ const routes = [
   // 兜底：未知路径（含拼写错误/已删除路由）渲染 404 页面，而非空白或静默跳首页
   { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFoundView, meta: { title: '页面不存在' } },
 ];
+
+// 菜单级权限：路由 → 菜单 key 的集中映射（key 与后端 menu-catalog.ts 逐项对齐）。
+// 按 name 统一挂载而非逐条写 meta.menuKey：新增页面只在此补一行，避免漏挂导致守卫形同虚设。
+// 子路由会继承父级 meta，故 parent 上的 key 同时覆盖其 tab/详情子页；子页自身声明则覆盖父级。
+const MENU_KEY_BY_ROUTE = {
+  home: 'home',
+  'tasks-all': 'work:hub',
+  history: 'work:history',
+  schedules: 'work:cron',
+  'cron-runs': 'work:cron-runs',
+  assess: 'dash:assess',
+  standard: 'dash:standard',
+  'attend-period': 'dash:attendPeriod',
+  'service-quality': 'dash:serviceQuality',
+  'service-quality-history': 'history:serviceQuality',
+  'weather-forecast': 'dash:weatherForecast',
+  delivery: 'dash:delivery',
+  timeout: 'dash:timeout',
+  'im-contact': 'dash:imContact',
+  unsatisfied: 'dash:unsatisfied',
+  'bi-workbench': 'bi',
+  'operation-log': 'sys:operationLog',
+  'photo-rectify': 'tools:photoRectify',
+  'ai-assistant': 'aiAssistant',
+  'integrations-settings': 'sys:integrations',
+  'bot-assembly': 'bot:assembly',
+  'bot-credentials': 'bot:credentials',
+  'bot-instances': 'bot:instances',
+  'credentials-settings': 'sys:credentials',
+  sources: 'sys:sources',
+  rbac: 'sys:rbac',
+  'rbac-users': 'sys:rbac-users',
+  'rbac-roles': 'sys:rbac-roles',
+  'rbac-menus': 'sys:rbac-menus',
+  'rbac-policy': 'sys:rbac-policy',
+  profile: 'sys:profile',
+  riders: 'hr:riders',
+  staff: 'hr:staff',
+  'hr-org': 'hr:org',
+  'hr-org-positions': 'hr:positions',
+};
+(function attachMenuKeys(list) {
+  for (const r of list) {
+    if (r.name && MENU_KEY_BY_ROUTE[r.name]) {
+      r.meta = { ...(r.meta || {}), menuKey: MENU_KEY_BY_ROUTE[r.name] };
+    }
+    if (r.children) attachMenuKeys(r.children);
+  }
+})(routes);
 
 // History 模式（无 #）：深链接需服务端回退到 index.html。
 //   · 开发环境：Vite(appType='spa') 自带 history 回退，且会把 index.html 里的相对资源
@@ -289,6 +340,11 @@ router.beforeEach(async (to) => {
     return { path: '/' };
   }
   if (to.meta && Array.isArray(to.meta.perms) && to.meta.perms.length && !to.meta.perms.some((p) => auth.hasPerm(p))) {
+    return { path: '/' };
+  }
+  // 菜单级守卫：手输 URL 也要遵守菜单授权；同样是体验层，不替代后端 AccessGuard。
+  // 后端下发的 menus 已与权限码取交集，这里无需重复判断 perm。
+  if (to.meta && to.meta.menuKey && !auth.hasMenu(to.meta.menuKey)) {
     return { path: '/' };
   }
   return true;

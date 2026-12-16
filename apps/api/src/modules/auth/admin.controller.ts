@@ -5,6 +5,7 @@ import { AuthService } from './auth.service';
 import { AuthStoreService } from './auth-store.service';
 import { DataPermService, DEFAULT_SCOPE } from './data-perm.service';
 import { PERM_CATALOG, ALL_PERMS } from './permissions';
+import { MENU_CATALOG, ALL_MENU_KEYS } from './menu-catalog';
 import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service';
 import { extractToken } from '../../common/token.util';
 
@@ -110,14 +111,23 @@ export class AdminController {
       roles: this.auth.listRoles(),
       catalog: PERM_CATALOG,
       all_perms: [...ALL_PERMS].sort(),
+      // 菜单权限页据此渲染勾选树与校验叶子 key
+      menu_catalog: MENU_CATALOG,
+      all_menu_keys: [...ALL_MENU_KEYS].sort(),
     };
+  }
+  /** 菜单目录单独暴露，供菜单权限页刷新；与 /admin/roles 的 menu_catalog 同源。 */
+  @RequirePerm('admin:roles')
+  @Get('admin/menus')
+  menus() {
+    return { ok: true, catalog: MENU_CATALOG, all_menu_keys: [...ALL_MENU_KEYS].sort() };
   }
   @RequirePerm('admin:roles')
   @Post('admin/role')
   createRole(@Body() b: Record<string, any>, @Req() req: Request) {
-    const note = `role=${b.name}; perms=${(b.perms || []).join(',')}; parents=${(b.parents || []).join(',')}`;
+    const note = `role=${b.name}; perms=${(b.perms || []).join(',')}; parents=${(b.parents || []).join(',')}; menus=${(b.menus || []).join(',')}`;
     try {
-      this.auth.createRole(b.name, b.perms || [], b.parents || []);
+      this.auth.createRole(b.name, b.perms || [], b.parents || [], b.menus);
       this.logRoleChange(req, 'role.create', note);
       return { ok: true };
     } catch (e) {
@@ -128,9 +138,9 @@ export class AdminController {
   @RequirePerm('admin:roles')
   @Post('admin/role/update')
   updateRole(@Body() b: Record<string, any>, @Req() req: Request) {
-    const note = `role=${b.name}; perms=${(b.perms || []).join(',')}; parents=${(b.parents || []).join(',')}`;
+    const note = `role=${b.name}; perms=${b.perms === undefined ? '(unchanged)' : b.perms.join(',')}; parents=${b.parents === undefined ? '(unchanged)' : b.parents.join(',')}; menus=${b.menus === undefined ? '(unchanged)' : b.menus.join(',')}`;
     try {
-      this.auth.updateRole(b.name, b.perms, b.parents);
+      this.auth.updateRole(b.name, b.perms, b.parents, b.menus);
       this.logRoleChange(req, 'role.update', note);
       return { ok: true };
     } catch (e) {

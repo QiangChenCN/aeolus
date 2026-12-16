@@ -13,6 +13,8 @@ describe('机器人与三方集成路由结构', () => {
     expect(r.meta.title).toBe('三方集成');
     expect(r.meta.kind).toBe('sys-integrations');
     expect(r.meta.perm).toBe('admin:bot');
+    // 菜单级权限：路由集中映射必须挂上 menuKey，否则菜单守卫拦不住手输 URL
+    expect(r.meta.menuKey).toBe('sys:integrations');
     // 旧钉钉地址仅作兼容重定向
     expect(routeByPath('/settings/dingtalk').redirect.name).toBe('integrations-settings');
   });
@@ -55,6 +57,7 @@ describe('机器人与三方集成路由结构', () => {
       expect(r).toBeTruthy();
       expect(r.meta.perm).toBe('admin:bot');
       expect(r.meta.kind).toBe('botcfg');
+      expect(r.meta.menuKey).toBe(`bot:${p.split('/').pop()}`);
     }
     expect(routeByPath('/bot/assembly').meta.title).toBe('全局配置');
   });

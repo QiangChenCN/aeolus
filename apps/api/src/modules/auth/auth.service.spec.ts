@@ -69,6 +69,70 @@ describe('AuthService 会话寿命', () => {
   });
 });
 
+describe('AuthService 菜单级可见性', () => {
+  function makeService() {
+    const config = { get: jest.fn(() => undefined) };
+    const store = { deleteSession: jest.fn(async () => {}) };
+    const service = new AuthService(config as any, store as any);
+    jest.spyOn(service as any, 'saveRoles').mockImplementation(() => {});
+    return service;
+  }
+  function setRoles(service: AuthService, roles: Record<string, any>) {
+    (service as any).roles = roles;
+  }
+
+  it('旧角色未配置 menus 时保持既有行为：全部菜单按权限码收敛', () => {
+    const service = makeService();
+    setRoles(service, { viewer: { perms: ['view'], parents: [], builtin: true } });
+    const keys = service.visibleMenuKeys('viewer');
+    expect(keys).toContain('home');
+    expect(keys).toContain('dash:timeout');
+    expect(keys).toContain('sys:profile');
+    expect(keys).toContain('sys:sources'); // perm: view
+    expect(keys).not.toContain('bi'); // 需 bi:view
+    expect(keys).not.toContain('sys:rbac'); // 需 admin:users
+    expect(keys).not.toContain('aiAssistant'); // 需 task:run
+  });
+
+  it('显式绑定菜单后只显示已绑定且权限码满足的菜单（勾了没权限也不显示）', () => {
+    const service = makeService();
+    setRoles(service, {
+      custom: {
+        perms: ['view'],
+        parents: [],
+        menus: ['dash:timeout', 'sys:rbac', 'bi'],
+      },
+    });
+    const keys = service.visibleMenuKeys('custom');
+    expect(keys).toEqual(['dash:timeout']);
+  });
+
+  it('显式空菜单表示全部隐藏，与未配置的旧角色语义不同', () => {
+    const service = makeService();
+    setRoles(service, { custom: { perms: ['view'], parents: [], menus: [] } });
+    expect(service.visibleMenuKeys('custom')).toEqual([]);
+  });
+
+  it('菜单绑定随角色继承合并', () => {
+    const service = makeService();
+    setRoles(service, {
+      parent: { perms: ['view'], parents: [], menus: ['dash:timeout'] },
+      custom: { perms: ['view'], parents: ['parent'], menus: ['dash:delivery'] },
+    });
+    expect(service.visibleMenuKeys('custom')).toEqual(['dash:delivery', 'dash:timeout']);
+  });
+
+  it('admin 角色始终可见全部菜单，且权限签名随菜单配置变化', () => {
+    const service = makeService();
+    setRoles(service, { custom: { perms: ['view'], parents: [], menus: ['home'] } });
+    const sig1 = service.permsSignature('custom');
+    expect(service.visibleMenuKeys('admin').length).toBeGreaterThan(10);
+
+    (service as any).roles.custom.menus = ['home', 'dash:timeout'];
+    expect(service.permsSignature('custom')).not.toBe(sig1);
+  });
+});
+
 describe('AuthController 会话 Cookie', () => {
   it('signin 下发的 Cookie 不带 Max-Age / Expires', () => {
     const auth = {

@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'crypto';
 import { ALL_PERMS } from './permissions';
+import { ALL_MENU_KEYS, MENU_LEAVES } from './menu-catalog';
 import { AuthStoreService } from './auth-store.service';
 import type { DingtalkNonceRec } from './auth-store.service';
 
@@ -59,6 +60,12 @@ export interface RoleRecord {
   builtin?: boolean;
   locked?: boolean;
   all?: boolean;
+  /**
+   * 菜单级可见性：授权的最小粒度是叶子菜单 key。
+   * undefined = 旧角色/内置角色未配置菜单，沿用「全部菜单 + 权限码交集」的既有行为；
+   * [] = 显式不显示任何菜单（与 undefined 语义不同，不可混用）。
+   */
+  menus?: string[];
 }
 
 export interface Session {
@@ -392,6 +399,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         builtin: !!r.builtin,
         locked: !!r.locked,
         all: !!r.all,
+        // 未配置的角色不写该字段，保持「旧角色不收敛菜单」的兼容语义
+        ...(r.menus === undefined ? {} : { menus: [...r.menus].sort() }),
       };
     }
     this.roles = out;
@@ -438,13 +447,57 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return this.effectivePerms(role).has(perm);
   }
 
+  /** 菜单节点的权限要求是否满足（与 router meta.perm / meta.perms 同口径）。 */
+  private menuNodePermOk(role: string, node: { perm?: string; perms?: string[] }): boolean {
+    if (node.perm && !this.hasPerm(role, node.perm)) return false;
+    if (node.perms && node.perms.length && !node.perms.some((p) => this.hasPerm(role, p))) return false;
+    return true;
+  }
+
+  /**
+   * 角色绑定的菜单 key（含全部父角色的传递继承，含环检测）。
+   * 旧角色与内置角色未配置 menus 时返回全集 —— 保持改造前行为，只靠权限码收敛菜单。
+   */
+  effectiveMenuKeys(role: string): string[] {
+    const roles = this.loadRoles();
+    const r = roles[role];
+    if (!r) return [];
+    if (role === 'admin' || r.all || r.menus === undefined) return [...ALL_MENU_KEYS];
+    const out = new Set<string>();
+    const expanded = new Set<string>();
+    const stack = [role];
+    while (stack.length) {
+      const nm = stack.pop() as string;
+      if (expanded.has(nm)) continue;
+      expanded.add(nm);
+      const rr = roles[nm];
+      if (!rr) continue;
+      for (const k of rr.menus || []) if (ALL_MENU_KEYS.has(k)) out.add(k);
+      for (const par of rr.parents || []) if (!expanded.has(par)) stack.push(par);
+    }
+    return [...out];
+  }
+
+  /**
+   * 最终可见菜单 = 角色菜单绑定 ∩ 权限码交集。
+   * 前端只消费这个结果：给角色勾了菜单却没给对应 API 权限时，菜单自动隐藏，
+   * 不会出现「点进去全是 403」。前端收敛同样只是体验层，安全边界仍是 AccessGuard。
+   */
+  visibleMenuKeys(role: string): string[] {
+    const allowed = new Set(this.effectiveMenuKeys(role));
+    return MENU_LEAVES
+      .filter((n) => allowed.has(n.key) && this.menuNodePermOk(role, n))
+      .map((n) => n.key)
+      .sort();
+  }
+
   /**
    * 权限快照签名：前端据此判断角色权限是否被管理员改动。
-   * 后端 hasPerm 每次读内存角色表，改完即时生效；但前端 perms 是登录时缓存的，
+   * 后端 hasPerm 每次读内存角色表，改完即时生效；但前端 perms/menus 是登录时缓存的，
    * 没有签名就会在权限被收紧后继续显示旧菜单/按钮（点了才 403）。
    */
   permsSignature(role: string): string {
-    const raw = `${role}|${[...this.effectivePerms(role)].sort().join(',')}`;
+    const raw = `${role}|${[...this.effectivePerms(role)].sort().join(',')}|${this.visibleMenuKeys(role).join(',')}`;
     return createHash('sha1').update(raw).digest('hex').slice(0, 16);
   }
 
@@ -458,6 +511,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       builtin: !!r.builtin,
       locked: !!r.locked,
       all: !!r.all,
+      // explicit_menus = 角色自身绑定的 key（null 表示旧角色未配置，编辑时不冒充「一个都没勾」）
+      explicit_menus: r.menus === undefined ? null : [...r.menus].sort(),
+      effective_menus: this.visibleMenuKeys(name),
     }));
   }
 
@@ -481,7 +537,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return false;
   }
 
-  createRole(name: string, perms: string[], parents: string[]): void {
+  createRole(name: string, perms: string[], parents: string[], menus?: string[]): void {
     name = (name || '').trim();
     if (!name) throw new Error('角色名不能为空');
     if (/[\s/\\]/.test(name)) throw new Error('角色名不能含空格或 / \\');
@@ -490,11 +546,18 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const cleanPerms = (perms || []).filter((p) => ALL_PERMS.has(p));
     const cleanParents = (parents || []).filter((p) => roles[p] && p !== name);
     if (this.wouldCycle(name, cleanParents, roles)) throw new Error('角色继承会形成环，已拒绝');
-    roles[name] = { perms: cleanPerms, parents: cleanParents, builtin: false, locked: false, all: false };
+    roles[name] = {
+      perms: cleanPerms,
+      parents: cleanParents,
+      builtin: false,
+      locked: false,
+      all: false,
+      ...(menus === undefined ? {} : { menus: (menus || []).filter((k) => ALL_MENU_KEYS.has(k)) }),
+    };
     this.saveRoles(roles);
   }
 
-  updateRole(name: string, perms?: string[], parents?: string[]): void {
+  updateRole(name: string, perms?: string[], parents?: string[], menus?: string[]): void {
     const roles = this.loadRoles();
     const r = roles[name];
     if (!r) throw new Error('角色不存在：' + name);
@@ -508,6 +571,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       const clean = parents.filter((p) => roles[p] && p !== name);
       if (this.wouldCycle(name, clean, roles)) throw new Error('角色继承会形成环，已拒绝');
       r.parents = clean;
+    }
+    // 只传菜单时 perms/parents 为 undefined，保持原值不变（见上方 !== undefined 判断）
+    if (menus !== undefined) {
+      r.menus = menus.filter((k) => ALL_MENU_KEYS.has(k));
     }
     roles[name] = r;
     this.saveRoles(roles);

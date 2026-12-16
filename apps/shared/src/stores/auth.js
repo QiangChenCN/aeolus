@@ -52,6 +52,8 @@ export const useAuthStore = defineStore('auth', {
     perms: [],
     /** 后端权限快照签名，用于发现角色权限被改而前端缓存未刷新的情况。 */
     permsSig: '',
+    /** /auth/me 下发的可见菜单 key（后端已与权限码取交集）；前端仅用于界面收敛。 */
+    menus: [],
     lastPermsCheck: 0,
     /** 会话校验（bootstrap）是否已完成；uni-app 的 onLaunch 不阻塞渲染，页面据此门控首屏。 */
     booted: false,
@@ -61,6 +63,8 @@ export const useAuthStore = defineStore('auth', {
     isAdmin: (s) => s.role === 'admin',
     /** 与后端 hasPerm 同口径：admin 角色直通，其余按权限点判定。 */
     hasPerm: (s) => (perm) => s.role === 'admin' || (Array.isArray(s.perms) && s.perms.includes(perm)),
+    /** 与后端 visibleMenuKeys 同口径：菜单收敛用 key，admin 直通。 */
+    hasMenu: (s) => (key) => s.role === 'admin' || (Array.isArray(s.menus) && s.menus.includes(key)),
   },
   actions: {
     // 启动时：调 /auth/me 校验会话 Cookie；有效则填充用户信息，无效则保持未登录（由路由守卫跳登录页）。
@@ -82,6 +86,7 @@ export const useAuthStore = defineStore('auth', {
               this.mustChange = !!data.must_change;
               this.dingtalkBound = !!data.dingtalk_bound;
               this.perms = Array.isArray(data.perms) ? data.perms : [];
+              this.menus = Array.isArray(data.menus) ? data.menus : [];
               this.permsSig = data.perms_sig || '';
             }
           } catch (e) { /* 未登录 / 网络异常：保持 user=null，等待守卫重定向 */ }
@@ -116,6 +121,7 @@ export const useAuthStore = defineStore('auth', {
         const data = await apiMe();
         if (data && data.authenticated) {
           this.perms = Array.isArray(data.perms) ? data.perms : [];
+          this.menus = Array.isArray(data.menus) ? data.menus : [];
           this.permsSig = data.perms_sig || '';
         }
       } catch (e) { /* ignore */ }
@@ -133,6 +139,7 @@ export const useAuthStore = defineStore('auth', {
         const data = await apiMe();
         if (data && data.authenticated && data.perms_sig !== this.permsSig) {
           this.perms = Array.isArray(data.perms) ? data.perms : [];
+          this.menus = Array.isArray(data.menus) ? data.menus : [];
           this.permsSig = data.perms_sig || '';
         }
       } catch (e) { /* ignore */ }
@@ -146,6 +153,7 @@ export const useAuthStore = defineStore('auth', {
       this.mustChange = false;
       this.dingtalkBound = false;
       this.perms = [];
+      this.menus = [];
       this.permsSig = '';
       this.lastPermsCheck = 0;
       // 丢弃旧的 bootstrap 结果并重置 booted：下次进入任何页面都会重新向 /auth/me
@@ -175,6 +183,7 @@ export const useAuthStore = defineStore('auth', {
         this.mustChange = !!data.must_change;
         this.dingtalkBound = !!data.dingtalk_bound;
         this.perms = Array.isArray(data.perms) ? data.perms : [];
+        this.menus = Array.isArray(data.menus) ? data.menus : [];
         this.permsSig = data.perms_sig || '';
         return true;
       }
@@ -194,6 +203,7 @@ export const useAuthStore = defineStore('auth', {
       this.mustChange = false;
       this.dingtalkBound = false;
       this.perms = [];
+      this.menus = [];
       this.permsSig = '';
       this.lastPermsCheck = 0;
       // 丢弃旧引导结果：下一次导航必须重新向 /auth/me 校验真实 Cookie 状态。
