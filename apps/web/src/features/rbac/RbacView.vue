@@ -4,7 +4,6 @@
       <el-menu :default-active="activePath" mode="horizontal" router class="rbac-menu">
         <el-menu-item index="/settings/rbac/users">账号管理</el-menu-item>
         <el-menu-item index="/settings/rbac/roles">角色管理</el-menu-item>
-        <el-menu-item index="/settings/rbac/menus">菜单权限</el-menu-item>
         <el-menu-item index="/settings/rbac/policy">密码策略</el-menu-item>
       </el-menu>
     </div>
@@ -23,7 +22,6 @@ const activePath = computed(() => {
   const p = route.path;
   if (p.startsWith('/settings/rbac/users')) return '/settings/rbac/users';
   if (p.startsWith('/settings/rbac/roles')) return '/settings/rbac/roles';
-  if (p.startsWith('/settings/rbac/menus')) return '/settings/rbac/menus';
   if (p.startsWith('/settings/rbac/policy')) return '/settings/rbac/policy';
   return '/settings/rbac/users';
 });

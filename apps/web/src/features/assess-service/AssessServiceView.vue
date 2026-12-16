@@ -9,7 +9,7 @@
       <span class="sp" />
       <span v-if="savedInfo" class="asq-saved">已保存</span>
       <span v-if="updatedAt" class="asq-updated">最后更新：{{ updatedAt }}（{{ updatedBy || '—' }}）</span>
-      <el-button type="primary" :loading="saving" @click="save">保存设置</el-button>
+      <el-button v-perm="'config:write'" type="primary" :loading="saving" @click="save">保存设置</el-button>
     </div>
 
     <el-card class="asq-card" shadow="never">
@@ -30,6 +30,7 @@
             <div class="asq-metric">
               <span class="asq-metric-name">{{ row.name }}</span>
               <el-button
+                v-perm="'config:write'"
                 size="small" text type="primary" class="asq-metric-add"
                 @click="addTier(row.metricKey)"
               >+ 档位</el-button>
@@ -93,7 +94,8 @@
               />
               <span class="asq-unit">分档</span>
               <el-button
-                v-if="tiersOf(row.metricKey).length > 2" size="small" text type="danger"
+                v-if="tiersOf(row.metricKey).length > 2"
+                v-perm="'config:write'" size="small" text type="danger"
                 class="asq-tier-del" @click="removeTier(row.metricKey, row.tier)"
               >删除</el-button>
             </div>
@@ -165,10 +167,10 @@
             <el-option label="按周中算" value="weekday" />
             <el-option label="按周末算" value="weekend" />
           </el-select>
-          <el-button size="small" text type="danger" @click="removeOverride(i)">删除</el-button>
+          <el-button v-perm="'config:write'" size="small" text type="danger" @click="removeOverride(i)">删除</el-button>
         </div>
         <div class="asq-sp-actions">
-          <el-button type="primary" size="small" @click="addOverride">+ 添加特殊日期</el-button>
+          <el-button v-perm="'config:write'" type="primary" size="small" @click="addOverride">+ 添加特殊日期</el-button>
           <span v-if="!dateOverrides.length" class="asq-tip">暂无特殊日期</span>
         </div>
       </div>

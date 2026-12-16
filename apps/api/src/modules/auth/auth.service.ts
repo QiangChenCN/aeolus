@@ -15,7 +15,7 @@ import type { DingtalkNonceRec } from './auth-store.service';
 /**
  * RBAC 核心服务（端口自 core/auth.py，纯标准库实现，零第三方依赖）；
  * 原 Python 实现已删除，本服务是唯一入口。
- * 职责：用户库 / 会话（内存表 + 持久化，滑动 TTL）/ 角色（支持继承+环检测）/
+ * 职责：用户库 / 会话（内存表 + 持久化，滑动 TTL）/ 角色（扁平权限集合）/
  * 密码策略（NIST 800-63B）/ 路由→权限 / 审计。
  *
  * 持久层：账号、角色、密码策略、会话、审计五份状态已迁到 PostgreSQL（见 AuthStoreService，
@@ -56,7 +56,6 @@ export interface UserRecord {
 
 export interface RoleRecord {
   perms: string[];
-  parents: string[];
   builtin?: boolean;
   locked?: boolean;
   all?: boolean;
@@ -67,6 +66,9 @@ export interface RoleRecord {
    */
   menus?: string[];
 }
+
+/** 仅用于启动时迁移旧数据：parents 不再参与运行期模型。 */
+type LegacyRoleRecord = RoleRecord & { parents?: string[] };
 
 export interface Session {
   user: string;
@@ -131,16 +133,16 @@ const DUMMY_KEY = scryptSync('not-a-real-password', DUMMY_SALT, SCRYPT_DKLEN, {
 });
 const DUMMY_HASH = DUMMY_SALT.toString('hex') + '$' + DUMMY_KEY.toString('hex');
 
+/** 初始化种子：仅 admin 是内置角色；operator/viewer 是可编辑、可删除的普通角色，权限均显式写全。 */
 const ROLES_SEED: Record<string, RoleRecord> = {
-  admin: { perms: [], parents: [], builtin: true, locked: true, all: true },
+  admin: { perms: [], builtin: true, locked: true, all: true },
   operator: {
-    perms: ['view', 'file:read', 'task:run', 'data:refresh', 'feedback:write', 'cron:write', 'groups:write', 'config:write'],
-    parents: ['viewer'],
-    builtin: true,
+    perms: ['view', 'file:read', 'task:run', 'data:refresh', 'data:auto-refresh', 'feedback:write', 'cron:write', 'groups:write', 'config:write'],
+    builtin: false,
     locked: false,
     all: false,
   },
-  viewer: { perms: ['view'], parents: [], builtin: true, locked: false, all: false },
+  viewer: { perms: ['view'], builtin: false, locked: false, all: false },
 };
 
 const PW_POLICY_DEFAULT: Policy = {
@@ -353,6 +355,86 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /**
+   * 一次性迁移：把旧角色 parents 的权限并回自身，然后丢弃 parents。
+   * 先按旧模型给所有角色拍快照，避免边删边算导致后面的角色少继承一层。
+   * 幂等：没有 parents 时只负责清掉残留字段。
+   */
+  private flattenLegacyInheritance(roles: Record<string, RoleRecord>): boolean {
+    const legacy = roles as Record<string, LegacyRoleRecord>;
+    const names = Object.keys(legacy);
+    const perms = new Map(names.map((n) => [n, this.legacyEffectivePerms(n, legacy)]));
+    const menus = new Map(
+      names
+        .filter((n) => legacy[n].menus !== undefined)
+        .map((n) => [n, this.legacyEffectiveMenuKeys(n, legacy)]),
+    );
+
+    let changed = false;
+    for (const name of names) {
+      const r = legacy[name];
+      if (!r.all) {
+        const flat = perms.get(name)!;
+        if (JSON.stringify([...(r.perms || [])].sort()) !== JSON.stringify(flat)) {
+          r.perms = flat;
+          changed = true;
+        }
+      }
+      if (r.menus !== undefined) {
+        const flat = menus.get(name)!;
+        if (JSON.stringify([...r.menus].sort()) !== JSON.stringify(flat)) {
+          r.menus = flat;
+          changed = true;
+        }
+      }
+      if ('parents' in r) {
+        delete r.parents;
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /** 迁移专用：按旧的父角色链计算权限，运行期 effectivePerms 不再遍历继承。 */
+  private legacyEffectivePerms(role: string, roles: Record<string, LegacyRoleRecord>): string[] {
+    const r = roles[role];
+    if (!r) return [];
+    if (r.all) return [...ALL_PERMS].sort();
+    const out = new Set<string>();
+    const expanded = new Set<string>();
+    const stack = [role];
+    while (stack.length) {
+      const nm = stack.pop() as string;
+      if (expanded.has(nm)) continue;
+      expanded.add(nm);
+      const rr = roles[nm];
+      if (!rr) continue;
+      for (const p of rr.perms || []) out.add(p);
+      for (const par of rr.parents || []) if (!expanded.has(par)) stack.push(par);
+    }
+    return [...out].sort();
+  }
+
+  /** 迁移专用：按旧的父角色链计算菜单绑定；undefined 仍保留“跟随权限点”语义。 */
+  private legacyEffectiveMenuKeys(role: string, roles: Record<string, LegacyRoleRecord>): string[] {
+    const r = roles[role];
+    if (!r) return [];
+    if (role === 'admin' || r.all || r.menus === undefined) return [...ALL_MENU_KEYS].sort();
+    const out = new Set<string>();
+    const expanded = new Set<string>();
+    const stack = [role];
+    while (stack.length) {
+      const nm = stack.pop() as string;
+      if (expanded.has(nm)) continue;
+      expanded.add(nm);
+      const rr = roles[nm];
+      if (!rr) continue;
+      for (const k of rr.menus || []) if (ALL_MENU_KEYS.has(k)) out.add(k);
+      for (const par of rr.parents || []) if (!expanded.has(par)) stack.push(par);
+    }
+    return [...out].sort();
+  }
+
   /** 启动时把账号/角色/策略全量载入内存；空库时按种子数据初始化。 */
   private async ensureBootstrap(): Promise<void> {
     this.users = await this.store.loadUsers();
@@ -380,8 +462,29 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       }
     }
     if (!this.roles) {
-      this.roles = { ...ROLES_SEED };
+      this.roles = {};
+      for (const [name, seed] of Object.entries(ROLES_SEED)) {
+        this.roles[name] = {
+          ...seed,
+          perms: [...seed.perms],
+          ...(seed.menus === undefined ? {} : { menus: [...seed.menus] }),
+        };
+      }
       await this.store.saveRoles(this.roles);
+    } else {
+      // 先展开旧继承，再清标记：只保留 admin 为内置角色。
+      let rolesChanged = this.flattenLegacyInheritance(this.roles);
+      if (!this.roles.admin) {
+        this.roles.admin = { ...ROLES_SEED.admin, perms: [...ROLES_SEED.admin.perms] };
+        rolesChanged = true;
+      }
+      for (const [name, r] of Object.entries(this.roles)) {
+        if (name !== 'admin' && r.builtin) {
+          r.builtin = false;
+          rolesChanged = true;
+        }
+      }
+      if (rolesChanged) await this.store.saveRoles(this.roles);
     }
     if (!this.policy) {
       this.policy = { ...PW_POLICY_DEFAULT };
@@ -389,13 +492,12 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // ---------------- 角色（可配置 + 继承） ----------------
+  // ---------------- 角色（扁平权限集合） ----------------
   private saveRoles(roles: Record<string, RoleRecord>): void {
     const out: Record<string, RoleRecord> = {};
     for (const [name, r] of Object.entries(roles)) {
       out[name] = {
         perms: [...(r.perms || [])].sort(),
-        parents: [...(r.parents || [])],
         builtin: !!r.builtin,
         locked: !!r.locked,
         all: !!r.all,
@@ -411,32 +513,17 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
 
   loadRoles(): Record<string, RoleRecord> {
     const data: Record<string, RoleRecord> = this.roles ? { ...this.roles } : { ...ROLES_SEED };
-    // 内置角色始终补齐：避免库里缺了 admin/viewer 导致无人可登录
-    for (const [name, seed] of Object.entries(ROLES_SEED)) {
-      if (!data[name]) data[name] = { ...seed };
-    }
+    // 只补齐唯一内置角色 admin；operator/viewer 是可删的普通种子角色，删掉后不应复活。
+    if (!data.admin) data.admin = { ...ROLES_SEED.admin, perms: [...ROLES_SEED.admin.perms] };
     return data;
   }
 
-  /** 有效权限 = 自身权限 ∪ 全部（传递）父角色权限，含环检测。 */
+  /** 角色权限就是自身勾选的权限集合；all 角色直通全权限。 */
   effectivePerms(role: string): Set<string> {
-    const roles = this.loadRoles();
-    const r = roles[role];
+    const r = this.loadRoles()[role];
     if (!r) return new Set();
     if (r.all) return new Set(ALL_PERMS);
-    const out = new Set<string>();
-    const expanded = new Set<string>();
-    const stack = [role];
-    while (stack.length) {
-      const nm = stack.pop() as string;
-      if (expanded.has(nm)) continue;
-      expanded.add(nm);
-      const rr = roles[nm];
-      if (!rr) continue;
-      for (const p of rr.perms || []) out.add(p);
-      for (const par of rr.parents || []) if (!expanded.has(par)) stack.push(par);
-    }
-    return out;
+    return new Set(r.perms || []);
   }
 
   hasPerm(role: string, perm: string): boolean {
@@ -455,27 +542,14 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * 角色绑定的菜单 key（含全部父角色的传递继承，含环检测）。
-   * 旧角色与内置角色未配置 menus 时返回全集 —— 保持改造前行为，只靠权限码收敛菜单。
+   * 角色绑定的菜单 key，只取自身配置。
+   * 未配置 menus 时返回全集 —— 保持旧角色“跟随权限点”的语义，只靠权限码收敛菜单。
    */
   effectiveMenuKeys(role: string): string[] {
-    const roles = this.loadRoles();
-    const r = roles[role];
+    const r = this.loadRoles()[role];
     if (!r) return [];
     if (role === 'admin' || r.all || r.menus === undefined) return [...ALL_MENU_KEYS];
-    const out = new Set<string>();
-    const expanded = new Set<string>();
-    const stack = [role];
-    while (stack.length) {
-      const nm = stack.pop() as string;
-      if (expanded.has(nm)) continue;
-      expanded.add(nm);
-      const rr = roles[nm];
-      if (!rr) continue;
-      for (const k of rr.menus || []) if (ALL_MENU_KEYS.has(k)) out.add(k);
-      for (const par of rr.parents || []) if (!expanded.has(par)) stack.push(par);
-    }
-    return [...out];
+    return [...new Set((r.menus || []).filter((k) => ALL_MENU_KEYS.has(k)))].sort();
   }
 
   /**
@@ -505,9 +579,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const roles = this.loadRoles();
     return Object.entries(roles).map(([name, r]) => ({
       name,
+      // perms 继续下发“生效权限”：admin/all 角色虽然显式 perms 为空，实际拥有全部权限码。
       perms: [...this.effectivePerms(name)].sort(),
       explicit_perms: [...(r.perms || [])].sort(),
-      parents: [...(r.parents || [])],
       builtin: !!r.builtin,
       locked: !!r.locked,
       all: !!r.all,
@@ -517,47 +591,25 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
-  private roleChildren(name: string, roles = this.loadRoles()): string[] {
-    return Object.entries(roles)
-      .filter(([, r]) => (r.parents || []).includes(name))
-      .map(([n]) => n);
-  }
-
-  private wouldCycle(name: string, parents: string[], roles = this.loadRoles()): boolean {
-    const stack = [...parents];
-    const seen = new Set<string>();
-    while (stack.length) {
-      const p = stack.pop() as string;
-      if (p === name) return true;
-      if (seen.has(p)) continue;
-      seen.add(p);
-      const pr = roles[p];
-      if (pr) stack.push(...(pr.parents || []));
-    }
-    return false;
-  }
-
-  createRole(name: string, perms: string[], parents: string[], menus?: string[]): void {
+  createRole(name: string, perms: string[], menus?: string[] | null): void {
     name = (name || '').trim();
     if (!name) throw new Error('角色名不能为空');
     if (/[\s/\\]/.test(name)) throw new Error('角色名不能含空格或 / \\');
     const roles = this.loadRoles();
     if (roles[name]) throw new Error('角色已存在：' + name);
     const cleanPerms = (perms || []).filter((p) => ALL_PERMS.has(p));
-    const cleanParents = (parents || []).filter((p) => roles[p] && p !== name);
-    if (this.wouldCycle(name, cleanParents, roles)) throw new Error('角色继承会形成环，已拒绝');
     roles[name] = {
       perms: cleanPerms,
-      parents: cleanParents,
       builtin: false,
       locked: false,
       all: false,
-      ...(menus === undefined ? {} : { menus: (menus || []).filter((k) => ALL_MENU_KEYS.has(k)) }),
+      // null/undefined = 跟随权限点（不写 menus 字段）；数组 = 显式绑定（[] 表示全隐藏）
+      ...(menus == null ? {} : { menus: menus.filter((k) => ALL_MENU_KEYS.has(k)) }),
     };
     this.saveRoles(roles);
   }
 
-  updateRole(name: string, perms?: string[], parents?: string[], menus?: string[]): void {
+  updateRole(name: string, perms?: string[], menus?: string[] | null): void {
     const roles = this.loadRoles();
     const r = roles[name];
     if (!r) throw new Error('角色不存在：' + name);
@@ -567,14 +619,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       if (r.all && clean.length) throw new Error('全权限角色不可缩减权限点');
       r.perms = clean;
     }
-    if (parents !== undefined) {
-      const clean = parents.filter((p) => roles[p] && p !== name);
-      if (this.wouldCycle(name, clean, roles)) throw new Error('角色继承会形成环，已拒绝');
-      r.parents = clean;
-    }
-    // 只传菜单时 perms/parents 为 undefined，保持原值不变（见上方 !== undefined 判断）
+    // 只传菜单时 perms 为 undefined，保持原值不变（见上方 !== undefined 判断）
     if (menus !== undefined) {
-      r.menus = menus.filter((k) => ALL_MENU_KEYS.has(k));
+      if (menus === null) delete r.menus; // 回到「跟随权限点」，与显式 []（全隐藏）严格区分
+      else r.menus = menus.filter((k) => ALL_MENU_KEYS.has(k));
     }
     roles[name] = r;
     this.saveRoles(roles);
@@ -585,9 +633,6 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const r = roles[name];
     if (!r) throw new Error('角色不存在：' + name);
     if (r.builtin || r.locked) throw new Error('内置/锁定角色「' + name + '」不可删除');
-    if (this.roleChildren(name, roles).length) {
-      throw new Error('角色「' + name + '」仍被其它角色继承，请先解除继承');
-    }
     const users = this.loadUsers();
     if (users.some((u) => u.role === name)) {
       throw new Error('仍有账号使用角色「' + name + '」，请先迁移这些账号');

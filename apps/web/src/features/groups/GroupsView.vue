@@ -26,8 +26,8 @@
           <span v-if="g.score != null" class="grp-score">{{ g.score }}</span>
         </div>
         <div class="grp-acts">
-          <el-button size="small" type="primary" plain @click="useGroup(g)">记录</el-button>
-          <el-button v-if="g.recent" size="small" text type="danger" @click="forget(g)">遗忘</el-button>
+          <el-button v-perm="'groups:write'" size="small" type="primary" plain @click="useGroup(g)">记录</el-button>
+          <el-button v-if="g.recent" v-perm="'groups:write'" size="small" text type="danger" @click="forget(g)">遗忘</el-button>
         </div>
       </li>
     </ul>
@@ -36,9 +36,9 @@
 
 <script setup>
 import { onMounted, ref } from 'vue';
-import { Search } from '@element-plus/icons-vue';
+import { Search } from '@element-plus/icons-vue';
 import { fetchGroups, markGroupUsed, forgetGroup } from '@shared/api/dashboards.js';
-
+
 const q = ref('');
 const groups = ref([]);
 const loading = ref(false);

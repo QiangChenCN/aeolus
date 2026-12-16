@@ -43,7 +43,6 @@ import BiOpsView from '../features/bi/OpsView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
-import MenuPermView from '../features/rbac/MenuPermView.vue';
 import PolicyView from '../features/policy/PolicyView.vue';
 import SystemSettingsView from '../features/system-settings/SystemSettingsView.vue';
 import SettingsTabShell from '../features/system-settings/SettingsTabShell.vue';
@@ -146,7 +145,7 @@ const routes = [
       // AI 助手：Vue 页内嵌 iframe 加载官方 DSH WebUI（/ai-official/ 反向代理），
       // 保留 Aeolus 顶栏/侧栏，官方界面与功能 100% 原生。
       { path: 'ai', name: 'ai-assistant', component: AiOfficialFrameView, meta: { title: 'AI 助手', kind: 'aiAssistant', id: '' } },
-      { path: 'groups', name: 'groups', component: GroupsView, meta: { title: '群组' } },
+      { path: 'groups', name: 'groups', component: GroupsView, meta: { title: '群组', kind: 'groups', id: '' } },
       { path: 'settings', name: 'system-settings', component: SystemSettingsView, meta: { title: '系统设置', kind: 'syscfg' } },
       // 三方集成：钉钉授权 / SSO / DWS 与企业微信 CLI 合并为同一入口的两个 tab
       // （复用 SettingsTabShell，与「外部凭证」同范式）。父路由保留原 name/meta，
@@ -232,7 +231,8 @@ const routes = [
         children: [
           { path: 'users', name: 'rbac-users', component: UsersView, meta: { title: '账号管理', kind: 'rbac-users', perm: 'admin:users' } },
           { path: 'roles', name: 'rbac-roles', component: RolesView, meta: { title: '角色管理', kind: 'rbac-roles', perm: 'admin:roles' } },
-          { path: 'menus', name: 'rbac-menus', component: MenuPermView, meta: { title: '菜单权限', kind: 'rbac-menus', perm: 'admin:roles' } },
+          // 旧「菜单权限」页已并入角色管理弹窗，保留地址重定向避免收藏夹 404
+          { path: 'menus', redirect: { name: 'rbac-roles' } },
           { path: 'policy', name: 'rbac-policy', component: PolicyView, meta: { title: '密码策略', kind: 'rbac-policy', perm: 'admin:policy' } },
         ],
       },
@@ -270,6 +270,7 @@ const MENU_KEY_BY_ROUTE = {
   'bi-workbench': 'bi',
   'operation-log': 'sys:operationLog',
   'photo-rectify': 'tools:photoRectify',
+  groups: 'tools:groups',
   'ai-assistant': 'aiAssistant',
   'integrations-settings': 'sys:integrations',
   'bot-assembly': 'bot:assembly',
@@ -280,7 +281,6 @@ const MENU_KEY_BY_ROUTE = {
   rbac: 'sys:rbac',
   'rbac-users': 'sys:rbac-users',
   'rbac-roles': 'sys:rbac-roles',
-  'rbac-menus': 'sys:rbac-menus',
   'rbac-policy': 'sys:rbac-policy',
   profile: 'sys:profile',
   riders: 'hr:riders',

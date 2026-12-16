@@ -15,7 +15,7 @@
         <el-switch v-model="autoScroll" size="small" /> 自动滚动
       </label>
       <el-button size="small" @click="copy"><el-icon><DocumentCopy /></el-icon> 复制</el-button>
-      <el-button size="small" @click="download"><el-icon><Download /></el-icon> 下载</el-button>
+      <el-button v-perm="'file:read'" size="small" @click="download"><el-icon><Download /></el-icon> 下载</el-button>
       <el-button v-if="isRunning" size="small" type="danger" :loading="stopping" @click="stop">
         <el-icon><VideoPause /></el-icon> 停止
       </el-button>

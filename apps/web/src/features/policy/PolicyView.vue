@@ -16,7 +16,7 @@
       <el-form-item label="锁定分钟"><el-input-number v-model="policy.lockout_minutes" :min="1" :max="1440" /></el-form-item>
       <el-form-item label="允许粘贴"><el-switch v-model="policy.allow_paste" /></el-form-item>
       <el-form-item>
-        <el-button type="primary" :loading="savingPolicy" @click="savePolicy">保存策略</el-button>
+        <el-button v-perm="'admin:policy'" type="primary" :loading="savingPolicy" @click="savePolicy">保存策略</el-button>
       </el-form-item>
     </el-form>
   </div>

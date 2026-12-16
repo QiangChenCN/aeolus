@@ -11,7 +11,7 @@
       <view class="att-meta">结束日期</view>
       <input class="att-date-input" v-model="store.preDates[1]" placeholder="YYYY-MM-DD" />
       <view style="height: 10px" />
-      <view class="att-inline-btn" style="text-align:center" @click="store.loadPre(true)">{{ store.preLoading ? '加载中…' : (store.preLoaded ? '重新加载' : '加载预排班') }}</view>
+      <view v-if="auth.hasPerm('data:refresh')" class="att-inline-btn" style="text-align:center" @click="reloadPre">{{ store.preLoading ? '加载中…' : (store.preLoaded ? '重新加载' : '加载预排班') }}</view>
     </view>
     <view v-if="store.preError" class="att-notice danger" style="margin-left:0; margin-right:0">{{ store.preError }}</view>
 
@@ -63,9 +63,11 @@
 <script setup>
 import { computed, onMounted, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useAuthStore } from '@shared/stores/auth.js';
 import { useAttendanceStore } from '../../stores/attendance.js';
 import { buildPreDayTables } from '@shared/attend-period/derive.js';
 
+const auth = useAuthStore();
 const store = useAttendanceStore();
 const { preRaw, filterTeamIds } = storeToRefs(store);
 const days = computed(() => buildPreDayTables(preRaw.value, filterTeamIds.value));
@@ -81,6 +83,10 @@ function isOpen(date, row, p) { return !!store.expanded[keyOf(date, row, p)]; }
 function toggle(date, row, p) { const k = keyOf(date, row, p); store.expanded[k] = !store.expanded[k]; }
 function openedFor(date, row) {
   return (days.value.find((d) => d.date === date)?.periods || []).find((p) => store.expanded[keyOf(date, row, p)]) || null;
+}
+function reloadPre() {
+  if (!auth.hasPerm('data:refresh')) return;
+  store.loadPre(true);
 }
 
 onMounted(() => { store.loadPre(); });

@@ -103,9 +103,9 @@ export class AdminController {
   @RequirePerm('admin:roles')
   @Get('admin/roles')
   roles() {
-    // all_perms：角色权限编辑页按它渲染「权限点」勾选框（admin.js 的 _allPerms）。
-    // 单体返回的是排序后的权限点数组；Nest 侧 ALL_PERMS 是 Set，需转成排序数组。
-    // 缺这个字段不会报错，只会让勾选框渲染成一片空白。
+    // all_perms：保留兼容字段（旧 admin.js 仍按它渲染权限点勾选框）。
+    // 新角色弹窗已改用 menu-catalog 的按钮树统一授权，不再依赖该字段；
+    // 但 /auth/me 下发权限码仍来自同一份 ALL_PERMS，这里继续返回排序数组。
     return {
       ok: true,
       roles: this.auth.listRoles(),
@@ -116,7 +116,7 @@ export class AdminController {
       all_menu_keys: [...ALL_MENU_KEYS].sort(),
     };
   }
-  /** 菜单目录单独暴露，供菜单权限页刷新；与 /admin/roles 的 menu_catalog 同源。 */
+  /** 菜单目录单独暴露，供角色管理弹窗的「菜单可见性」页签拉取；与 /admin/roles 的 menu_catalog 同源。 */
   @RequirePerm('admin:roles')
   @Get('admin/menus')
   menus() {
@@ -125,9 +125,10 @@ export class AdminController {
   @RequirePerm('admin:roles')
   @Post('admin/role')
   createRole(@Body() b: Record<string, any>, @Req() req: Request) {
-    const note = `role=${b.name}; perms=${(b.perms || []).join(',')}; parents=${(b.parents || []).join(',')}; menus=${(b.menus || []).join(',')}`;
+    // parents 是旧字段：角色继承已移除，这里刻意忽略，兼容旧脚本继续传值。
+    const note = `role=${b.name}; perms=${(b.perms || []).join(',')}; menus=${(b.menus || []).join(',')}`;
     try {
-      this.auth.createRole(b.name, b.perms || [], b.parents || [], b.menus);
+      this.auth.createRole(b.name, b.perms || [], b.menus);
       this.logRoleChange(req, 'role.create', note);
       return { ok: true };
     } catch (e) {
@@ -138,9 +139,11 @@ export class AdminController {
   @RequirePerm('admin:roles')
   @Post('admin/role/update')
   updateRole(@Body() b: Record<string, any>, @Req() req: Request) {
-    const note = `role=${b.name}; perms=${b.perms === undefined ? '(unchanged)' : b.perms.join(',')}; parents=${b.parents === undefined ? '(unchanged)' : b.parents.join(',')}; menus=${b.menus === undefined ? '(unchanged)' : b.menus.join(',')}`;
+    const menusNote = b.menus === undefined ? '(unchanged)' : b.menus === null ? '(follow perms)' : b.menus.join(',');
+    const note = `role=${b.name}; perms=${b.perms === undefined ? '(unchanged)' : b.perms.join(',')}; menus=${menusNote}`;
     try {
-      this.auth.updateRole(b.name, b.perms, b.parents, b.menus);
+      // parents 旧字段同样忽略，旧脚本无需立即改造。
+      this.auth.updateRole(b.name, b.perms, b.menus);
       this.logRoleChange(req, 'role.update', note);
       return { ok: true };
     } catch (e) {

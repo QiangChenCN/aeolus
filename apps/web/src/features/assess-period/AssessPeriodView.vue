@@ -9,7 +9,7 @@
       <span class="sp" />
       <span v-if="savedInfo" class="apv-saved">已保存</span>
       <span v-if="updatedAt" class="apv-updated">最后更新：{{ updatedAt }}（{{ updatedBy || '—' }}）</span>
-      <el-button type="primary" :loading="saving" :disabled="!editable" @click="save">保存设置</el-button>
+      <el-button v-perm="'config:write'" type="primary" :loading="saving" :disabled="!editable" @click="save">保存设置</el-button>
     </div>
 
     <el-card class="apv-card" shadow="never">
@@ -18,7 +18,7 @@
         <span v-if="!configured" class="apv-warn">{{ month }} 月份尚未保存过配置，请添加时段或复制上月配置，保存后生效</span>
         <span v-if="!editable" class="apv-warn">历史月份只读，不可修改</span>
         <div class="apv-tools">
-          <el-button type="primary" :disabled="!editable" @click="copyPrevMonth">复制上月配置</el-button>
+          <el-button v-perm="'config:write'" type="primary" :disabled="!editable" @click="copyPrevMonth">复制上月配置</el-button>
         </div>
       </template>
 
@@ -87,15 +87,15 @@
         </el-table-column>
         <el-table-column label="操作" width="160" align="center" fixed="right">
           <template #default="{ $index }">
-            <el-button link :disabled="!editable || $index === 0" @click="move($index, -1)">上移</el-button>
-            <el-button link :disabled="!editable || $index === rows.length - 1" @click="move($index, 1)">下移</el-button>
-            <el-button link type="danger" :disabled="!editable" @click="removeRow($index)">删除</el-button>
+            <el-button v-perm="'config:write'" link :disabled="!editable || $index === 0" @click="move($index, -1)">上移</el-button>
+            <el-button v-perm="'config:write'" link :disabled="!editable || $index === rows.length - 1" @click="move($index, 1)">下移</el-button>
+            <el-button v-perm="'config:write'" link type="danger" :disabled="!editable" @click="removeRow($index)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
 
       <div class="apv-actions">
-        <el-button type="primary" :disabled="!editable" @click="addRow">+ 添加时段</el-button>
+        <el-button v-perm="'config:write'" type="primary" :disabled="!editable" @click="addRow">+ 添加时段</el-button>
       </div>
     </el-card>
   </div>

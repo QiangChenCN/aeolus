@@ -29,7 +29,6 @@ export function navTo(it) {
     case 'assess': return '/assess';
     case 'rbac-users': return '/settings/rbac/users';
     case 'rbac-roles': return '/settings/rbac/roles';
-    case 'rbac-menus': return '/settings/rbac/menus';
     case 'rbac-policy': return '/settings/rbac/policy';
     case 'rbac-pw': return '/settings/rbac/pw';
     case 'rbac': return '/settings/rbac';
@@ -45,6 +44,7 @@ export function navTo(it) {
     case 'hr-org-positions': return '/hr/positions';
     case 'operationLog': return '/operation-log';
     case 'photoRectify': return '/common-tools/photo-rectify';
+    case 'groups': return '/groups';
     case 'aiAssistant': return '/ai';
     case 'aiOfficial': return '/ai-official/';
     case 'botcfg': return '/bot/' + (it.id || 'instances');

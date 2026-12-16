@@ -23,6 +23,7 @@
         <el-icon><component :is="refreshIcon" /></el-icon> {{ refreshLabel }}
       </span>
       <el-button
+        v-perm="'data:refresh'"
         type="primary"
         size="small"
         :loading="refreshing"

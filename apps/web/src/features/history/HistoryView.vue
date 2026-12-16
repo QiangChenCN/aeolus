@@ -4,7 +4,7 @@
       <h1 class="v-title">运行记录</h1>
       <span class="v-sub">最近 30 条执行记录，点击可回看日志或查看详情</span>
       <span class="sp" />
-      <el-button size="small" type="danger" plain @click="onClearAll">
+      <el-button v-perm="'task:run'" size="small" type="danger" plain @click="onClearAll">
         <el-icon><Delete /></el-icon> 清空记录
       </el-button>
       <el-button size="small" :loading="loading" @click="load">

@@ -1,5 +1,107 @@
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { ALL_PERMS } from './permissions';
+import { ACTION_PERMS, MENU_CATALOG, MENU_LEAVES } from './menu-catalog';
+
+describe('菜单按钮权限项', () => {
+  it('所有 action.perm 都指向存在的权限码', () => {
+    for (const perm of ACTION_PERMS) expect(ALL_PERMS.has(perm)).toBe(true);
+  });
+
+  it('按钮目录覆盖全部权限码，角色弹窗可移除独立权限点页签', () => {
+    expect([...ACTION_PERMS].sort()).toEqual([...ALL_PERMS].sort());
+  });
+
+  it('服务质量菜单含查看/刷新/自动刷新三项，且自动刷新为独立权限码', () => {
+    const sq = MENU_LEAVES.find((n) => n.key === 'dash:serviceQuality')!;
+    expect(sq.actions?.map((a) => a.perm).sort()).toEqual(['data:auto-refresh', 'data:refresh', 'view']);
+  });
+
+  it('按钮权限项只挂在叶子菜单上', () => {
+    for (const n of MENU_CATALOG) {
+      if (n.children?.length) expect(n.actions).toBeUndefined();
+    }
+  });
+
+  it('本次补齐的刷新/清空/管理按钮已进入目录', () => {
+    const byKey = new Map(MENU_LEAVES.map((n) => [n.key, n]));
+    expect(byKey.get('dash:attendPeriod')?.actions?.some((a) => a.perm === 'data:refresh')).toBe(true);
+    expect(byKey.get('work:history')?.actions?.some((a) => a.key === 'clear' && a.perm === 'task:run')).toBe(true);
+    expect(byKey.get('sys:rbac-users')?.actions?.some((a) => a.perm === 'admin:users')).toBe(true);
+    expect(byKey.get('sys:integrations')?.actions?.some((a) => a.perm === 'admin:bot')).toBe(true);
+    expect(byKey.get('work:history')?.actions?.some((a) => a.perm === 'file:read')).toBe(true);
+    expect(byKey.get('tools:groups')?.actions?.some((a) => a.perm === 'groups:write')).toBe(true);
+    expect(byKey.get('hr:org')?.actions?.some((a) => a.perm === 'admin:data-perm')).toBe(true);
+    for (const key of ['hr:riders', 'hr:staff', 'hr:positions']) {
+      expect(byKey.get(key)?.actions?.some((a) => a.perm === 'config:write')).toBe(true);
+    }
+  });
+});
+
+describe('内置角色初始化与继承迁移', () => {
+  function makeService(loadRoles = async () => null) {
+    const store = {
+      loadUsers: jest.fn(async () => []),
+      loadRoles: jest.fn(loadRoles),
+      loadPolicy: jest.fn(async () => null),
+      saveUsers: jest.fn(async () => {}),
+      saveRoles: jest.fn(async () => {}),
+      savePolicy: jest.fn(async () => {}),
+      deleteSession: jest.fn(async () => {}),
+    };
+    const config = { get: jest.fn(() => undefined) };
+    return { service: new AuthService(config as any, store as any), store };
+  }
+
+  it('只有 admin 是内置角色，operator/viewer 作为普通种子角色可编辑', async () => {
+    const { service } = makeService();
+    await (service as any).ensureBootstrap();
+    const roles = service.listRoles();
+    expect(roles.filter((r) => r.builtin).map((r) => r.name)).toEqual(['admin']);
+    expect(roles.find((r) => r.name === 'operator')).toMatchObject({ builtin: false, locked: false });
+  });
+
+  it('all 角色在角色列表里仍下发全部生效权限，显式权限保持为空', async () => {
+    const { service } = makeService();
+    await (service as any).ensureBootstrap();
+    const admin = service.listRoles().find((r) => r.name === 'admin')!;
+    expect(admin.perms).toEqual([...ALL_PERMS].sort());
+    expect(admin.explicit_perms).toEqual([]);
+  });
+
+  it('旧继承数据启动时展开为自身权限/菜单，并清除 parents 与内置标记', async () => {
+    const { service, store } = makeService(async () => ({
+      admin: { perms: [], builtin: true, locked: true, all: true },
+      operator: { perms: ['task:run'], parents: ['viewer'], builtin: true, menus: ['dash:timeout'] },
+      viewer: { perms: ['view'], builtin: true, menus: ['home'] },
+    }));
+    await (service as any).ensureBootstrap();
+
+    const roles = (service as any).roles;
+    expect(roles.operator.perms.sort()).toEqual(['task:run', 'view']);
+    expect(roles.operator.menus.sort()).toEqual(['dash:timeout', 'home']);
+    expect(roles.operator.parents).toBeUndefined();
+    expect(roles.viewer.parents).toBeUndefined();
+    expect(roles.operator.builtin).toBe(false);
+    expect(roles.viewer.builtin).toBe(false);
+    expect(store.saveRoles).toHaveBeenCalledTimes(1);
+  });
+
+  it('未配置 menus 的角色迁移后仍保持“跟随权限点”，不写成显式全集', async () => {
+    const { service } = makeService(async () => ({
+      viewer: { perms: ['view'], parents: [] },
+    }));
+    await (service as any).ensureBootstrap();
+    expect(service.listRoles().find((r) => r.name === 'viewer')?.explicit_menus).toBeNull();
+  });
+
+  it('删除普通角色后 loadRoles 不会重新补齐', async () => {
+    const { service } = makeService();
+    await (service as any).ensureBootstrap();
+    service.deleteRole('viewer');
+    expect(service.loadRoles().viewer).toBeUndefined();
+  });
+});
 
 describe('AuthService 会话寿命', () => {
   function makeService(capSeconds?: string, rememberCapSeconds?: string) {
@@ -83,7 +185,7 @@ describe('AuthService 菜单级可见性', () => {
 
   it('旧角色未配置 menus 时保持既有行为：全部菜单按权限码收敛', () => {
     const service = makeService();
-    setRoles(service, { viewer: { perms: ['view'], parents: [], builtin: true } });
+    setRoles(service, { viewer: { perms: ['view'], builtin: true } });
     const keys = service.visibleMenuKeys('viewer');
     expect(keys).toContain('home');
     expect(keys).toContain('dash:timeout');
@@ -99,7 +201,6 @@ describe('AuthService 菜单级可见性', () => {
     setRoles(service, {
       custom: {
         perms: ['view'],
-        parents: [],
         menus: ['dash:timeout', 'sys:rbac', 'bi'],
       },
     });
@@ -109,22 +210,39 @@ describe('AuthService 菜单级可见性', () => {
 
   it('显式空菜单表示全部隐藏，与未配置的旧角色语义不同', () => {
     const service = makeService();
-    setRoles(service, { custom: { perms: ['view'], parents: [], menus: [] } });
+    setRoles(service, { custom: { perms: ['view'], menus: [] } });
     expect(service.visibleMenuKeys('custom')).toEqual([]);
   });
 
-  it('菜单绑定随角色继承合并', () => {
+  it('运行期菜单只取自身配置，不再按 parents 合并', () => {
     const service = makeService();
     setRoles(service, {
-      parent: { perms: ['view'], parents: [], menus: ['dash:timeout'] },
+      parent: { perms: ['view'], menus: ['dash:timeout'] },
       custom: { perms: ['view'], parents: ['parent'], menus: ['dash:delivery'] },
     });
-    expect(service.visibleMenuKeys('custom')).toEqual(['dash:delivery', 'dash:timeout']);
+    expect(service.visibleMenuKeys('custom')).toEqual(['dash:delivery']);
+  });
+
+  it('updateRole(menus=null) 清除菜单配置，回到跟随权限点（区别于 [] 全隐藏）', () => {
+    const service = makeService();
+    setRoles(service, { custom: { perms: ['view'], menus: ['dash:timeout'] } });
+    expect(service.visibleMenuKeys('custom')).toEqual(['dash:timeout']);
+
+    service.updateRole('custom', undefined, null);
+    expect((service as any).roles.custom.menus).toBeUndefined();
+    // 回到未配置后，菜单由权限码收敛：view 角色可见 view 相关菜单，不再只有 dash:timeout
+    const keys = service.visibleMenuKeys('custom');
+    expect(keys).toContain('sys:sources');
+    expect(keys.length).toBeGreaterThan(1);
+
+    // 显式 [] 仍表示全隐藏
+    service.updateRole('custom', undefined, []);
+    expect(service.visibleMenuKeys('custom')).toEqual([]);
   });
 
   it('admin 角色始终可见全部菜单，且权限签名随菜单配置变化', () => {
     const service = makeService();
-    setRoles(service, { custom: { perms: ['view'], parents: [], menus: ['home'] } });
+    setRoles(service, { custom: { perms: ['view'], menus: ['home'] } });
     const sig1 = service.permsSignature('custom');
     expect(service.visibleMenuKeys('admin').length).toBeGreaterThan(10);
 

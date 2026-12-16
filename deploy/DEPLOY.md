@@ -150,7 +150,7 @@ TOKEN=$(curl -s -X POST -H "Content-Type: application/json" \
 curl -H "X-Token: $TOKEN" https://<host>/api/admin/users
 curl -H "X-Token: $TOKEN" https://<host>/api/admin/roles
 
-# 新增（角色：admin / operator / viewer）
+# 新增（内置角色仅 admin；operator / viewer 为可编辑、可删除的普通角色）
 curl -X POST -H "X-Token: $TOKEN" -H "Content-Type: application/json" \
   -d '{"username":"某人","password":"口令","role":"operator"}' https://<host>/api/admin/user
 # 改角色 / 重置密码 / 删除
@@ -388,7 +388,7 @@ rm -f /opt/aeolus/apps/api/runtime/cron.db /opt/aeolus/apps/api/runtime/db/*.db
 | 表 | 内容 |
 |---|---|
 | `rbac_users` | 账号、scrypt 口令哈希、`dingtalk_unionid`、头像与资料 |
-| `rbac_roles` | 角色（含继承 parents、内置锁定标记） |
+| `rbac_roles` | 角色（扁平权限/菜单、内置锁定标记） |
 | `rbac_policy` | 密码策略（单行，id=1） |
 | `rbac_sessions` | 活跃会话（重启后据此恢复登录态） |
 | `rbac_audit` | 登录/账号/角色等审计流水 |

@@ -4,7 +4,7 @@
       <scroll-view
         class="m-scroll"
         scroll-y
-        refresher-enabled
+        :refresher-enabled="canRefresh"
         :refresher-triggered="pulling"
         @refresherrefresh="onPullRefresh"
       >
@@ -21,7 +21,7 @@
               <view class="hero-btn" @click="filterOpen = true" aria-label="筛选">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 6h16M7 12h10M10 18h4" stroke-linecap="round"/></svg>
               </view>
-              <view class="hero-btn" :class="{ spinning: loading }" @click="manualRefresh" aria-label="刷新">
+              <view v-if="canRefresh" class="hero-btn" :class="{ spinning: loading }" @click="manualRefresh" aria-label="刷新">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round"/><path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
               </view>
             </view>
@@ -139,10 +139,12 @@
         <view class="opt-grid">
           <view v-for="d in datePresets" :key="d.key" class="opt" :class="{ active: activePreset === d.key }" @click="chooseDate(d)">{{ d.label }}</view>
         </view>
-        <view class="sheet-label">自动刷新</view>
-        <view class="opt-grid">
-          <view v-for="r in refreshModes" :key="r.key" class="opt" :class="{ active: refreshModeKey === r.key }" @click="chooseRefreshMode(r)">{{ r.label }}</view>
-        </view>
+        <block v-if="canAutoRefresh">
+          <view class="sheet-label">自动刷新</view>
+          <view class="opt-grid">
+            <view v-for="r in refreshModes" :key="r.key" class="opt" :class="{ active: refreshModeKey === r.key }" @click="chooseRefreshMode(r)">{{ r.label }}</view>
+          </view>
+        </block>
         <text class="sheet-hint">实时模式下由服务端定时取数并推送更新；历史区间只读。</text>
       </view>
     </view>
@@ -166,6 +168,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { onHide, onLoad, onShow } from '@dcloudio/uni-app';
 import { useToast } from 'wot-design-uni';
 import { getBearerToken } from '@shared/api/request.js';
+import { useAuthStore } from '@shared/stores/auth.js';
 import { setManualView, targetPath } from '@shared/utils/view-mode.js';
 import AuthGate from '../../components/AuthGate.vue';
 import {
@@ -174,6 +177,7 @@ import {
 } from '../../api/monitor.js';
 
 const toast = useToast();
+const auth = useAuthStore();
 const metricTabs = [
   { key: 'score', label: '得分' },
   { key: 'rate', label: '达成' },
@@ -212,6 +216,10 @@ function chooseDate(d) {
 const rangeStart = () => (dateRange.value && dateRange.value[0]) || todayYmd();
 const rangeEnd = () => (dateRange.value && dateRange.value[1]) || todayYmd();
 const isHistory = computed(() => !(rangeStart() === rangeEnd() && rangeEnd() === todayYmd()));
+// 与 Web 一致：历史模式下按钮只是只读提示，不要求 data:refresh；实时刷新才受该权限码约束。
+const refreshPerm = computed(() => (isHistory.value ? 'view' : 'data:refresh'));
+const canRefresh = computed(() => auth.hasPerm(refreshPerm.value));
+const canAutoRefresh = computed(() => auth.hasPerm('data:auto-refresh'));
 const rangeLabel = computed(() => (rangeStart() === rangeEnd() ? rangeStart() : `${rangeStart()} ~ ${rangeEnd()}`));
 
 const teams = ref([]);
@@ -636,6 +644,7 @@ function startCooldownTick() {
 }
 
 async function chooseRefreshMode(r) {
+  if (!canAutoRefresh.value) return;
   autoRefresh.value = r.enabled;
   intervalSec.value = r.sec;
   if (!r.enabled && cooldownRemaining.value <= 0) {
@@ -651,12 +660,14 @@ async function chooseRefreshMode(r) {
 }
 
 async function manualRefresh() {
+  if (!canRefresh.value) return;
   if (isHistory.value) { toast.show('历史区间只读，请切换到今天'); return; }
   if (cooldownRemaining.value > 0) { toast.show(`刷新冷却中，${cooldownRemaining.value}s 后可用`); return; }
   await load({ fetch: true, manual: true });
   if (!errorMsg.value && !refreshNote.value) toast.show('已刷新');
 }
 async function onPullRefresh() {
+  if (!canRefresh.value) return;
   pulling.value = true;
   await manualRefresh();
   pulling.value = false;

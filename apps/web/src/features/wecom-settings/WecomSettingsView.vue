@@ -8,7 +8,7 @@
     <el-card class="blk" shadow="never">
       <template #header>
         <span class="blk-h">授权状态</span>
-        <el-button link type="primary" size="small" :loading="refreshing" @click="refresh">刷新</el-button>
+        <el-button v-perm="'admin:bot'" link type="primary" size="small" :loading="refreshing" @click="refresh">刷新</el-button>
       </template>
 
       <div v-if="cfgLoaded && !cfg.binFound" class="install-box">
@@ -29,7 +29,7 @@
 
       <div class="wc-version">
         <span>CLI 版本：{{ version || '未知' }}</span>
-        <el-button link type="primary" size="small" :loading="checking" @click="checkVersion">检查更新</el-button>
+        <el-button v-perm="'admin:bot'" link type="primary" size="small" :loading="checking" @click="checkVersion">检查更新</el-button>
       </div>
       <el-alert v-if="updateError" type="error" :closable="false" show-icon class="wc-alert">{{ updateError }}</el-alert>
       <div v-if="updateInfo.latest" class="wc-update">

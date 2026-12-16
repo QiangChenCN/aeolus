@@ -22,10 +22,10 @@
         <div v-if="selected" class="ab-bar">
           <span class="ab-bar-name" :title="selected.name">{{ selected.name }}</span>
           <div class="ab-bar-acts">
-            <el-button size="small" tag="a" :href="url(selected)" target="_blank" rel="noopener">
+            <el-button v-perm="'file:read'" size="small" tag="a" :href="url(selected)" target="_blank" rel="noopener">
               <el-icon><TopRight /></el-icon> 打开
             </el-button>
-            <el-button size="small" tag="a" :href="url(selected)" :download="selected.name">
+            <el-button v-perm="'file:read'" size="small" tag="a" :href="url(selected)" :download="selected.name">
               <el-icon><Download /></el-icon> 下载
             </el-button>
           </div>

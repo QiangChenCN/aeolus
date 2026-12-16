@@ -4,7 +4,7 @@
       <scroll-view
         class="m-scroll"
         scroll-y
-        refresher-enabled
+        :refresher-enabled="canRefresh"
         :refresher-triggered="store.pulling"
         @refresherrefresh="onPullRefresh"
         :scroll-top="scrollTop"
@@ -18,7 +18,7 @@
               <view class="att-title">排班出勤</view>
             </view>
             <view class="att-hero-actions">
-              <view class="att-icon-btn" :class="{ 'att-spinning': store.loading }" aria-label="刷新" @click="store.refresh()">
+              <view v-if="canRefresh" class="att-icon-btn" :class="{ 'att-spinning': store.loading }" aria-label="刷新" @click="store.refresh()">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round" /><path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
               </view>
             </view>
@@ -43,7 +43,7 @@
         </view>
 
         <view v-if="store.error" class="att-notice danger">{{ store.error }}</view>
-        <view v-else-if="store.needRefresh" class="att-notice">暂无缓存数据，点右上角刷新拉取实时数据（约 30~120 秒）</view>
+        <view v-else-if="store.needRefresh" class="att-notice">{{ canRefresh ? '暂无缓存数据，点右上角刷新拉取实时数据（约 30~120 秒）' : '暂无缓存数据，当前账号无刷新权限' }}</view>
         <view v-else-if="store.dataNote" class="att-notice info">{{ store.dataNote }}</view>
 
         <AttRealtimeView v-if="store.view === 'realtime'" ref="realtimeRef" />
@@ -72,6 +72,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useToast } from 'wot-design-uni';
 import { fmtBJ } from '@shared/attend-period/derive.js';
+import { useAuthStore } from '@shared/stores/auth.js';
 import { setManualView, targetPath } from '@shared/utils/view-mode.js';
 import AuthGate from '../../components/AuthGate.vue';
 import AppTabBar from '../../components/AppTabBar.vue';
@@ -88,6 +89,8 @@ import { useTabStateStore } from '../../stores/tab-state.js';
 const store = useAttendanceStore();
 const tabState = useTabStateStore();
 const toast = useToast();
+const auth = useAuthStore();
+const canRefresh = computed(() => auth.hasPerm('data:refresh'));
 
 const views = [
   { key: 'realtime', label: '实时看板' },
@@ -119,7 +122,7 @@ function onScrollLower() {
   const target = viewRefs[store.view]?.value;
   if (target && typeof target.loadMore === 'function') target.loadMore();
 }
-async function onPullRefresh() { await store.pullRefresh(); }
+async function onPullRefresh() { if (canRefresh.value) await store.pullRefresh(); }
 function setView(key) {
   if (store.view === key) return;
   store.view = key;

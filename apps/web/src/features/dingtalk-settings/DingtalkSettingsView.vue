@@ -23,6 +23,7 @@
           <span class="ok-title">授权状态</span>
           <span class="ok-ver" @click="tapVersion">Version {{ dwsVersion }}</span>
           <el-button
+            v-perm="'admin:bot'"
             link
             type="primary"
             size="small"
@@ -34,7 +35,7 @@
             {{ upgradeButtonText }}
           </el-button>
           <el-button v-if="changelogInfo.items.length" link type="primary" size="small" @click="changelogVisible = true">更新记录</el-button>
-          <el-button size="small" type="danger" plain :loading="ding.loggingOut" @click="dingLogout">退出登录</el-button>
+          <el-button v-perm="'admin:bot'" size="small" type="danger" plain :loading="ding.loggingOut" @click="dingLogout">退出登录</el-button>
         </div>
         <div v-if="upgradeProgress.running" class="up-progress">
           <el-progress
@@ -56,7 +57,7 @@
           钉钉未授权：发消息、解析群等依赖钉钉的功能暂不可用。点击下方按钮获取授权码，
           在浏览器或钉钉中打开授权链接并完成授权即可。
         </p>
-        <el-button type="primary" :loading="ding.loading" @click="dingStart">
+        <el-button v-perm="'admin:bot'" type="primary" :loading="ding.loading" @click="dingStart">
           {{ ding.info ? '重新获取授权码' : '获取登录授权码' }}
         </el-button>
       </template>
@@ -116,8 +117,8 @@
           </el-collapse>
 
           <div class="cfg-actions">
-            <el-button type="primary" :loading="saving" @click="save">保存配置</el-button>
-            <el-button @click="lockDev">锁定开发者配置</el-button>
+            <el-button v-perm="'admin:bot'" type="primary" :loading="saving" @click="save">保存配置</el-button>
+            <el-button v-perm="'admin:bot'" @click="lockDev">锁定开发者配置</el-button>
           </div>
         </div>
       </template>
@@ -168,7 +169,7 @@
       </el-form>
 
       <div class="cfg-actions">
-        <el-button type="primary" :loading="ssoSaving" @click="saveSso">保存配置</el-button>
+        <el-button v-perm="'admin:bot'" type="primary" :loading="ssoSaving" @click="saveSso">保存配置</el-button>
       </div>
     </el-card>
 

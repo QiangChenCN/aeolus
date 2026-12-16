@@ -13,7 +13,7 @@
       </view>
       <view class="att-sheet-actions">
         <view class="att-inline-btn ghost" @click="$emit('close')">取消</view>
-        <view class="att-inline-btn" @click="save">保存</view>
+        <view v-if="auth.hasPerm('feedback:write')" class="att-inline-btn" @click="save">保存</view>
       </view>
     </view>
   </view>
@@ -22,16 +22,19 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
+import { useAuthStore } from '@shared/stores/auth.js';
 import { useAttendanceStore } from '../../stores/attendance.js';
 
 const props = defineProps({ row: { type: Object, default: null } });
 const emit = defineEmits(['close']);
+const auth = useAuthStore();
 const store = useAttendanceStore();
 const { date } = storeToRefs(store);
 const remark = ref('');
 watch(() => props.row, (r) => { remark.value = String(r?.feedback || ''); }, { immediate: true });
 
 async function save() {
+  if (!auth.hasPerm('feedback:write')) return;
   const text = String(remark.value || '').trim();
   if (!text) { uni.showToast({ title: '请填写反馈内容', icon: 'none' }); return; }
   const r = props.row;

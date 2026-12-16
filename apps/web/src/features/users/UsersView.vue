@@ -4,7 +4,7 @@
 
     <div class="adm-bar">
       <span class="sp" />
-      <el-button type="primary" size="small" @click="openUser()"><el-icon><Plus /></el-icon> 新增用户</el-button>
+      <el-button v-perm="'admin:users'" type="primary" size="small" @click="openUser()"><el-icon><Plus /></el-icon> 新增用户</el-button>
     </div>
     <el-table :data="users" stripe border>
       <el-table-column prop="username" label="用户名" width="160" />
@@ -29,10 +29,10 @@
       </el-table-column>
       <el-table-column label="操作" width="330" fixed="right">
         <template #default="{ row }">
-          <el-button size="small" @click="openUser(row)">编辑</el-button>
-          <el-button size="small" @click="resetPw(row)">改密</el-button>
-          <el-button v-if="row.dingtalk_unionid" size="small" type="danger" plain @click="openUnbind(row)">钉钉解绑</el-button>
-          <el-button size="small" type="danger" @click="delUser(row)">删除</el-button>
+          <el-button v-perm="'admin:users'" size="small" @click="openUser(row)">编辑</el-button>
+          <el-button v-perm="'admin:users'" size="small" @click="resetPw(row)">改密</el-button>
+          <el-button v-if="row.dingtalk_unionid" v-perm="'admin:users'" size="small" type="danger" plain @click="openUnbind(row)">钉钉解绑</el-button>
+          <el-button v-perm="'admin:users'" size="small" type="danger" @click="delUser(row)">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -44,7 +44,7 @@
       </p>
       <template #footer>
         <el-button size="small" @click="unbindDlg = false">取消</el-button>
-        <el-button size="small" type="danger" :loading="unbinding" @click="confirmUnbind">确认解绑</el-button>
+        <el-button v-perm="'admin:users'" size="small" type="danger" :loading="unbinding" @click="confirmUnbind">确认解绑</el-button>
       </template>
     </el-dialog>
 
@@ -67,7 +67,7 @@
       </el-form>
       <template #footer>
         <el-button @click="userDlg = false">取消</el-button>
-        <el-button type="primary" @click="saveUser">保存</el-button>
+        <el-button v-perm="'admin:users'" type="primary" @click="saveUser">保存</el-button>
       </template>
     </el-dialog>
   </div>

@@ -71,7 +71,7 @@
           </el-button>
           <div class="foot-links">
             <el-button text @click="openConfig(t.id)"><el-icon><Setting /></el-icon>配置</el-button>
-            <el-button text @click="onArtifacts(t)"><el-icon><Files /></el-icon>产物</el-button>
+            <el-button v-perm="'file:read'" text @click="onArtifacts(t)"><el-icon><Files /></el-icon>产物</el-button>
           </div>
         </div>
       </el-card>

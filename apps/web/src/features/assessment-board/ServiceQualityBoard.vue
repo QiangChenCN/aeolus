@@ -23,6 +23,7 @@
         <div class="dv-refresh-row">
         <el-popover
           v-if="!isHistory"
+          v-perm="'data:auto-refresh'"
           v-model:visible="intervalPopoverVisible"
           placement="bottom"
           trigger="click"
@@ -43,7 +44,7 @@
           </el-radio-group>
           <el-text type="info" size="small" class="dv-interval-hint">关闭后仅可手动刷新；SSE 在线时由服务端调度</el-text>
         </el-popover>
-        <el-button size="small" :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
+        <el-button size="small" v-perm="refreshPerm" :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
           <template v-if="isHistory">
             历史只读
           </template>
@@ -713,6 +714,8 @@ function rangeEnd() {
 }
 /* 实时模式：选中区间末日==今天且为单日；其余（历史区间 / 过去单日）为历史模式。 */
 const isHistory = computed(() => !(rangeStart() === rangeEnd() && rangeEnd() === todayYmd()));
+// 历史模式的按钮只是只读提示，不要求 data:refresh；实时刷新才受该权限码约束。
+const refreshPerm = computed(() => (isHistory.value ? 'view' : 'data:refresh'));
 const rangeLabel = computed(() => (rangeStart() === rangeEnd() ? rangeStart() : `${rangeStart()} ~ ${rangeEnd()}`));
 
 /* 筛选按钮摘要：不展开也能看到当前站点/日期；非默认值时按钮高亮。 */
