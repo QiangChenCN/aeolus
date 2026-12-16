@@ -141,9 +141,9 @@
                 <span class="rt-rider">
                   <span class="rt-rider-top">
                     <b>{{ row.rider_name || '—' }}</b>
-                    <span class="rt-sched-tag" :class="row.scheduled ? 'is-yes' : 'is-no'">
+                    <el-tag size="small" :type="row.scheduled ? 'primary' : 'info'">
                       {{ row.scheduled ? '排班' : '未排班' }}
-                    </span>
+                    </el-tag>
                   </span>
                 </span>
               </template>
@@ -151,7 +151,7 @@
             <el-table-column prop="team_name" label="站点" min-width="150" class-name="rt-col-nowrap" />
             <el-table-column label="在线状态" min-width="110" align="center">
               <template #default="{ row }">
-                <span class="rt-ws" :class="workStatusInfo(row).cls">{{ workStatusInfo(row).text }}</span>
+                <el-tag size="small" :type="workStatusInfo(row).tagType">{{ workStatusInfo(row).text }}</el-tag>
               </template>
             </el-table-column>
             <el-table-column prop="deliveryOrder" label="配送中单量" min-width="110" align="center">
@@ -402,34 +402,26 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter], () => { page.
 .rt-sched-sel { width: 100px; }
 .rt-status-sel { width: 100px; }
 .rt-table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* 表头 9 阶主题色浅底 + 主题色文字 */
+/* 表头按 Element Plus 默认收敛：白色浅底 + 常规文字；hover 保持默认浅灰 */
 .rt-el-table {
-  --el-table-header-bg-color: var(--c-brand-soft);
-  --el-table-header-text-color: var(--c-brand);
-  --el-table-row-hover-bg-color: var(--c-brand-soft);
+  --el-table-header-bg-color: var(--el-fill-color-blank);
+  --el-table-header-text-color: var(--el-text-color-regular);
+  --el-table-row-hover-bg-color: var(--el-fill-color-light);
   font-size: var(--el-font-size-extra-small);
 }
-.rt-el-table :deep(.el-table__cell) { padding: var(--sp-6) 0; }
+.rt-el-table :deep(.el-table__cell) { padding: 3px 0; }
 .rt-el-table :deep(.rt-col-nowrap .cell) { white-space: nowrap; overflow: visible; text-overflow: clip; }
 .rt-el-table :deep(.cell) { padding-left: var(--sp-12); padding-right: var(--sp-12); }
+.rt-el-table :deep(.el-table__header th.el-table__cell) { text-align: center; }
 /* 排序图标默认透明但保留占位，避免点击排序时列宽抖动；仅激活态显示箭头 */
 .rt-el-table :deep(.caret-wrapper) { visibility: hidden; }
 .rt-el-table :deep(.ascending .caret-wrapper),
 .rt-el-table :deep(.descending .caret-wrapper) { visibility: visible; }
 .rt-rider { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
 .rt-rider-top { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; }
-.rt-rider b { color: var(--el-text-color-primary); font-size: var(--el-font-size-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rt-sched-tag { flex: none; padding: 1px var(--sp-6); border-radius: var(--r-pill); font-size: 11px; white-space: nowrap; }
-.rt-sched-tag.is-yes { color: var(--c-brand); background: var(--c-brand-soft); }
-.rt-sched-tag.is-no { color: var(--el-text-color-secondary); background: var(--el-fill-color-light); }
+.rt-rider b { color: var(--el-text-color-primary); font-size: var(--el-font-size-small); font-weight: var(--fw-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rt-team { color: var(--el-text-color-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* 在线状态徽标 / 配送中单量 */
-.rt-ws { display: inline-block; padding: 2px var(--sp-8); border-radius: var(--r-pill); font-size: 11px; font-weight: var(--fw-semibold); white-space: nowrap; }
-.rt-ws.is-online { color: var(--el-color-success); background: var(--el-color-success-light-9); }
-.rt-ws.is-rest { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
-.rt-ws.is-leave { color: var(--el-color-primary-light-3); background: var(--c-brand-soft); }
-.rt-ws.is-offline { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
-.rt-ws.is-mute { color: var(--el-text-color-secondary); background: var(--el-fill-color-light); }
+/* 配送中单量 */
 .rt-deliv { color: var(--c-brand); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .rt-orders { font-variant-numeric: tabular-nums; color: var(--el-text-color-primary); white-space: nowrap; }
 /* 要求值（单量 / 时长）统一置灰弱化，与已达成实绩区分 */

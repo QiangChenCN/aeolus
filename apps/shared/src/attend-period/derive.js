@@ -91,11 +91,11 @@ export function feedbackKey(teamId, riderId, timeCode) {
 
 /* 在线状态：1 上班 / 2 小休 / 3 下班 / 4 申请小休 / 5 申请下班 */
 export function workStatusInfo(ws) {
-  if (ws === 2) return { text: '小休', cls: 'is-rest' };
-  if (ws === 3) return { text: '下班', cls: 'is-offline' };
-  if (ws === 1) return { text: '上班', cls: 'is-online' };
-  if (ws === 4 || ws === 5) return { text: ws === 4 ? '申请小休' : '申请下班', cls: 'is-leave' };
-  return { text: '-', cls: 'is-mute' };
+  if (ws === 2) return { text: '小休', cls: 'is-rest', tagType: 'warning' };
+  if (ws === 3) return { text: '下班', cls: 'is-offline', tagType: 'danger' };
+  if (ws === 1) return { text: '上班', cls: 'is-online', tagType: 'success' };
+  if (ws === 4 || ws === 5) return { text: ws === 4 ? '申请小休' : '申请下班', cls: 'is-leave', tagType: 'primary' };
+  return { text: '-', cls: 'is-mute', tagType: 'info' };
 }
 
 export function hmMin(v) {

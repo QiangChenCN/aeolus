@@ -125,26 +125,11 @@
 .rt-sched-sel { width: 100px; }
 .rt-status-sel { width: 100px; }
 .rt-table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.rt-el-table { --el-table-header-bg-color: var(--c-brand); --el-table-header-text-color: #fff; --el-table-row-hover-bg-color: var(--c-brand-soft); font-size: var(--el-font-size-extra-small); }
-.rt-el-table :deep(.el-table__cell) { padding: var(--sp-6) 0; }
-.rt-el-table :deep(.cell) { padding-left: var(--sp-12); padding-right: var(--sp-12); }
-.rt-el-table :deep(.caret-wrapper) { visibility: hidden; }
-.rt-el-table :deep(.ascending .caret-wrapper),
-.rt-el-table :deep(.descending .caret-wrapper) { visibility: visible; }
 .rt-rider { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; }
 .rt-rider-top { display: flex; align-items: center; gap: var(--sp-6); min-width: 0; }
 .rt-rider b { color: var(--el-text-color-primary); font-size: var(--el-font-size-small); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rt-sched-tag { flex: none; padding: 1px var(--sp-6); border-radius: var(--r-pill); font-size: 11px; white-space: nowrap; }
-.rt-sched-tag.is-yes { color: var(--c-brand); background: var(--c-brand-soft); }
-.rt-sched-tag.is-no { color: var(--el-text-color-secondary); background: var(--el-fill-color-light); }
 .rt-rider small { color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .rt-team { color: var(--el-text-color-regular); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rt-ws { display: inline-block; padding: 2px var(--sp-8); border-radius: var(--r-pill); font-size: 11px; font-weight: var(--fw-semibold); white-space: nowrap; }
-.rt-ws.is-online { color: var(--el-color-success); background: var(--el-color-success-light-9); }
-.rt-ws.is-rest { color: var(--el-color-warning); background: var(--el-color-warning-light-9); }
-.rt-ws.is-leave { color: var(--el-color-primary-light-3); background: var(--c-brand-soft); }
-.rt-ws.is-offline { color: var(--el-color-danger); background: var(--el-color-danger-light-9); }
-.rt-ws.is-mute { color: var(--el-text-color-secondary); background: var(--el-fill-color-light); }
 .rt-deliv { color: var(--c-brand); font-weight: var(--fw-semibold); font-variant-numeric: tabular-nums; }
 .rt-orders { font-variant-numeric: tabular-nums; color: var(--el-text-color-primary); white-space: nowrap; }
 .rt-orders em, .rt-prog-txt em { font-style: normal; color: var(--el-text-color-placeholder); }
