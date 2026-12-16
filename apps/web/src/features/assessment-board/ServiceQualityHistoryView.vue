@@ -7,7 +7,7 @@
       <el-tab-pane label="日达成" name="day" />
     </el-tabs>
     <div class="sq-history-body">
-      <ServiceQualityBoard initial-mode="history" :group-by="activeTab" />
+      <ServiceQualityBoard initial-mode="history" :group-by="activeTab" :table-only="isDayTab" />
     </div>
   </div>
 </template>
@@ -31,6 +31,7 @@ const activeTab = computed({
     void router.replace({ query: q });
   },
 });
+const isDayTab = computed(() => activeTab.value === 'day');
 </script>
 
 <style scoped>

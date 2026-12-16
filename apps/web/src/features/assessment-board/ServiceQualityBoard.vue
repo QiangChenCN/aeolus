@@ -1,6 +1,6 @@
 <template>
   <div class="dv">
-    <div class="dv-page-header">
+    <div v-if="!tableOnly" class="dv-page-header">
       <div class="dv-header">
         <h1 class="v-title">{{ props.initialMode === 'history' ? '服务质量（历史）' : '服务质量' }}</h1>
         <el-button
@@ -69,7 +69,7 @@
       </div>
     </div>
     <div class="dv-page-body">
-      <div v-if="filterOpen && props.initialMode !== 'today'" class="dv-filter-panel">
+      <div v-if="!tableOnly && filterOpen && props.initialMode !== 'today'" class="dv-filter-panel">
       <div class="dv-filter-item">
         <span class="dv-filter-label">站点</span>
         <el-select size="small" v-model="teamSel" class="dv-sel" placeholder="站点" @change="load">
@@ -99,18 +99,20 @@
       <el-button link type="primary" size="small" class="dv-filter-reset" @click="resetFilter">重置</el-button>
     </div>
 
-    <el-alert v-if="hasError" type="error" :closable="false" show-icon class="dv-hint">
-      {{ errorMsg || '考核数据读取失败，请稍后重试' }}
-    </el-alert>
-    <el-alert v-else-if="needRefresh" type="info" :closable="false" show-icon class="dv-hint">
-      {{ noDataNote || '当前站点今日运单明细尚未落盘，请点本看板「刷新」拉取运单明细' }}
-    </el-alert>
-    <el-alert v-else-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
-    <el-alert v-else-if="refreshNote" type="error" :closable="false" show-icon class="dv-hint">{{ refreshNote }}</el-alert>
-    <el-alert v-else-if="isHistory && periodNote" type="info" :closable="false" show-icon class="dv-hint">{{ periodNote }}</el-alert>
+    <template v-if="!tableOnly">
+      <el-alert v-if="hasError" type="error" :closable="false" show-icon class="dv-hint">
+        {{ errorMsg || '考核数据读取失败，请稍后重试' }}
+      </el-alert>
+      <el-alert v-else-if="needRefresh" type="info" :closable="false" show-icon class="dv-hint">
+        {{ noDataNote || '当前站点今日运单明细尚未落盘，请点本看板「刷新」拉取运单明细' }}
+      </el-alert>
+      <el-alert v-else-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
+      <el-alert v-else-if="refreshNote" type="error" :closable="false" show-icon class="dv-hint">{{ refreshNote }}</el-alert>
+      <el-alert v-else-if="isHistory && periodNote" type="info" :closable="false" show-icon class="dv-hint">{{ periodNote }}</el-alert>
+    </template>
 
     <!-- KPI 汇总卡片（随选中站点聚合，全部站点=各站求和后重算比率） -->
-    <div v-if="cards.length" class="dv-cards">
+    <div v-if="!tableOnly && cards.length" class="dv-cards">
         <el-card
           v-for="c in cards"
           :key="c.label"
@@ -129,9 +131,90 @@
         </el-card>
       </div>
 
-      <!-- 站点明细对比表（列可排序，默认按推配送单量降序） -->
+      <!-- 日达成纯表格模式：固定 16 列，顺序与业务口径一致 -->
       <div class="dv-table-wrap">
       <el-table
+        v-if="tableOnly"
+        v-loading="loading"
+        :data="rows"
+        size="small"
+        stripe
+        class="dv-table--day"
+        :empty-text="isHistory ? '该区间暂无历史数据（历史明细自启用日起按日落库累积）' : '暂无实时数据'"
+      >
+        <el-table-column prop="stat_date" label="日期" min-width="112" fixed sortable>
+          <template #default="{ row }">
+            <span class="dv-group-cell">{{ row.stat_date || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="team_id" label="站点ID" min-width="100" sortable />
+        <el-table-column prop="team_name" label="站点名称" :min-width="teamNameMinWidth" sortable className="dv-col-team" />
+        <el-table-column prop="date_type" label="日期分层" min-width="100" align="center" sortable :formatter="dateTypeText" />
+        <el-table-column prop="weather_level" label="天气分层" min-width="100" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-tag v-if="row.weather_level" :type="weatherTagType(row.weather_level)" size="small" effect="light">{{ row.weather_level }}</el-tag>
+            <span v-else class="dv-muted">—</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="pushed_order_volume" label="推单量" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.pushed_order_volume) === 0 }">{{ num(row.pushed_order_volume) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="delivery_completed" label="完成单量" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.delivery_completed) === 0 }">{{ num(row.delivery_completed) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="cancel_liable" label="物流责未完成单" min-width="110" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.cancel_liable) === 0 }">{{ num(row.cancel_liable) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="early_delivered" label="提前点送达不满意单" min-width="140" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.early_delivered) === 0 }">{{ num(row.early_delivered) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="bad_review" label="差评单" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.bad_review) === 0 }">{{ num(row.bad_review) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="complaint" label="投诉单" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.complaint) === 0 }">{{ num(row.complaint) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="claim" label="索赔单" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.claim) === 0 }">{{ num(row.claim) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="t8_timeout" label="T8超时单" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.t8_timeout) === 0 }">{{ num(row.t8_timeout) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="avg_compound_overtime_sec" label="单均复合超时时长" min-width="130" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.avg_compound_overtime_sec) === 0 }">{{ fmtMin(row.avg_compound_overtime_sec) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="gaobi_order" label="高比单T8超时单" min-width="130" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.gaobi_order) === 0 }">{{ num(row.gaobi_order) }}</el-text>
+          </template>
+        </el-table-column>
+        <el-table-column prop="gaobi_cancel_liable" label="高比单物流责未完成单" min-width="150" sortable className="dv-hd-theme">
+          <template #default="{ row }">
+            <el-text :class="{ 'dv-zero': num(row.gaobi_cancel_liable) === 0 }">{{ num(row.gaobi_cancel_liable) }}</el-text>
+          </template>
+        </el-table-column>
+      </el-table>
+      <!-- 站点明细对比表（列可排序，默认按推配送单量降序） -->
+      <el-table
+        v-else
         v-loading="loading"
         :data="rows"
         size="small"
@@ -331,6 +414,8 @@ const props = defineProps({
   showExtendedMetrics: { type: Boolean, default: true },
   // 历史看板分组粒度：month=自然月、day=逐日、layer=日期类型×天气；空=一站一行（实时入口）。
   groupBy: { type: String, default: '' },
+  // 纯表格模式：只渲染表格，隐藏标题/筛选/指标切换/刷新/提示/KPI 卡片（日达成页使用）。
+  tableOnly: { type: Boolean, default: false },
 });
 
 const router = useRouter();
@@ -658,6 +743,12 @@ const cards = computed(() => {
 /* 分组列的字段名与表头：分组行由后端在每行回出 group_key / group_label。 */
 const groupColumnLabel = computed(() => ({ month: '月份', day: '日期', layer: '分层' }[props.groupBy] || '分组'));
 const groupColumnProp = computed(() => (props.groupBy === 'day' ? 'stat_date' : 'group_key'));
+
+/* 日达成表格的日期分层文案（后端 date_type：weekday=周中 / weekend=周末）。 */
+function dateTypeText(row) {
+  if (!row || !row.date_type) return '—';
+  return row.date_type === 'weekend' ? '周末' : '周中';
+}
 
 const teamNameMinWidth = computed(() => {
   let max = 0;
@@ -1160,6 +1251,20 @@ onUnmounted(() => {
 .rt.is-deep { color: var(--danger-deep, #b71c1c); }
 
 .dv-table { border-radius: var(--el-border-radius-base); width: 100%; }
+/* 日达成表格：表头沿用 Element Plus 默认样式，仅收紧字号以匹配 small */
+.dv-table--day { width: 100%; font-size: var(--el-font-size-small); }
+.dv-table--day :deep(.el-table__cell .cell) { font-size: var(--el-font-size-small); }
+/* 表头不换行、不省略：长表头由列的 min-width 撑开 */
+.dv-table--day :deep(.el-table__header-wrapper th.el-table__cell .cell),
+.dv-table--day :deep(.el-table__fixed-header-wrapper th.el-table__cell .cell) {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+}
+/* 排序图标收敛：未排序列不占位，排序列缩小以适配 small 字号 */
+.dv-table--day :deep(.caret-wrapper) { display: none; }
+.dv-table--day :deep(th.ascending .caret-wrapper),
+.dv-table--day :deep(th.descending .caret-wrapper) { display: inline-flex; transform: scale(0.8); }
 /* 表头随卡片 body 滚动时吸顶（无需固定表格高度，保留自然行数） */
 .dv-table :deep(.el-table__header-wrapper) { position: sticky; top: 0; z-index: 3; background: var(--el-fill-color-blank); }
 /* 显式去掉所有列间竖边框（含固定列右侧分隔线/阴影），仅保留横向行线 */
