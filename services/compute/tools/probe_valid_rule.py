@@ -5,7 +5,7 @@ import sys, os, json, datetime
 
 from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
-# 移除写死的 WorkBuddy 外机路径；PY_HOME 沿用上方 bootstrap 推导的 python 根
+# PY_HOME 沿用 analytics.core.paths 推导的 Python 工程根
 os.chdir(PY_HOME)
 
 from analytics.core import order_rules as OR

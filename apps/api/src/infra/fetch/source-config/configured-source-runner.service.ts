@@ -18,7 +18,7 @@ import {
  * 配置驱动取数执行器：type 决定唯一 handler，配置只提供参数。
  *   · http-query：单次请求 → 归一 → 预览
  *   · async-export：触发 → 轮询认领 → 签名 URL → 下载 → 解析 → 预览
- * dry-run 走真实上游但截断行数、不落盘、不写 PG；P3 才接生产路径。
+ * dry-run 走真实上游但截断行数、不落盘、不写 PG。
  */
 
 const HEADERS_BASE: Record<string, string> = {

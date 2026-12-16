@@ -386,7 +386,7 @@ export class QuarkCredsService {
   // ───────────── 对外入口 ─────────────
   /** 取一次凭证三件套；forceRefresh=true 时忽略缓存强制重兑。 */
   async fetch(forceRefresh = false, reportId: string): Promise<QuarkCreds> {
-    // Aeolus cookie：读本地共享文件（失效时才由 AeolusCookieService 触发 Python 重登）；
+    // Aeolus cookie：读本地共享文件（失效时由 AeolusCookieService 确保登录态）；
     // 不在此强踢登录 —— 会顶掉浏览器会话并加剧 SSO 乒乓。
     const aeoCookie = await this.aeolus.ensure();
     if (!aeoCookie) throw new Error('无法取得 Aeolus cookie');

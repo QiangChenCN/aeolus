@@ -11,7 +11,6 @@ WorkingDirectory=/opt/aeolus/services/compute
 # （PPID=1）继续占着 8900，新实例 bind 报 EADDRINUSE 失败 → Restart=always 每 5 秒重试，
 # 曾空转 6700+ 次，且线上跑的一直是旧代码。
 # 正则里的 [.] 是刻意写法：避免本条 ExecStartPre 自身的命令行被 pkill -f 匹配到而自杀。
-# 正则里的 [.] 是刻意写法：避免本条 ExecStartPre 自身的命令行被 pkill -f 匹配到而自杀。
 # pkill 用 `compute_api[.]main:app`（不限定 uvicorn 前缀），对 gunicorn 主/子进程同样生效。
 ExecStartPre=/bin/sh -c 'pkill -f "compute_api[.]main:app" || true'
 # ⚠️ venv 路径必须与 setup.sh / update.sh 中 uv sync 的位置一致（services/compute/.venv）。

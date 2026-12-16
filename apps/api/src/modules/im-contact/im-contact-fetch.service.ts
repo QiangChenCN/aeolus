@@ -158,7 +158,7 @@ export class ImContactFetchService {
    *
    * 会**多取一天**（startDate 前一天）作为「较前日环比」的基准：落库的 start/end
    * 仍是用户选的展示区间，基准日数据只用于算环比，不计入汇总与每日表
-   * （读侧按 start/end 过滤，见 analytics/im_contact/board.py）。
+   * （读侧按 start/end 过滤，见 analytics/domains/im_contact/board.py）。
    * 失败置位 store meta（last_fetch_ok=false，保留历史数据），返回 {ok:false}。
    */
   async fetchAndLand(

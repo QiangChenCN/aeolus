@@ -12,8 +12,8 @@ import { AssessmentHistoryStoreService } from './assessment-history-store.servic
  * 鉴权复用项目既有的 AeolusCookieService（产出自 `AEOLUS_MOZI_TOKEN` 的会话 cookie），
  * 与现有违规/运单取数同一套，不另起登录。
  *
- * 落库：按 (mainTaskId, team_id='_all', date) 幂等 UPSERT 进 `assessment_history.db` 的
- * visit_history 表（商家拜访是「全公司批次」维度，非单站点，故 team_id 统一记 '_all'）。
+ * 落库：按 (mainTaskId, team_id='_all', date) 幂等 UPSERT 进 PG 的 visit_history 表
+ * （商家拜访是「全公司批次」维度，非单站点，故 team_id 统一记 '_all'）。
  * Python `visit_source.fetch_visit_rate_period` 读取区间已拜访/总商家算拜访率。
  *
  * 注意：该接口真实响应结构（如何区「已拜访 / 总商家」）尚未在生产环境实测核实，本服务

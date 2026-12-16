@@ -19,7 +19,7 @@ import { SourceConfigRuntimeService } from '../source-config/source-config-runti
  *
  * 上游：风神 `violationOrderAeolusCenterApi.queryList/1.0`（分页 JSON 列表）。
  * 与 CSV 下载共用请求头、错误类型与会话失效判定；编排层补齐下推、逐日/时段切片、
- * 限流退避、重登自愈与按违规编号去重，字段映射统一走 `delivery-field-map.ts`。
+ * 限流退避、重登自愈与按违规编号去重。
  */
 export const VIOLATION_LIST_URL =
   'https://httpizza.ele.me/xtop/xtop.lpd.quality.control.violation.violationOrderAeolusCenterApi.queryList/1.0';

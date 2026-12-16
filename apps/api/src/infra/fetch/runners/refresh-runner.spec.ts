@@ -85,7 +85,7 @@ describe('RefreshRunnerService —— 作用域收敛 / 频控 / 单飞', () => 
     }).compile();
 
     runner = moduleRef.get(RefreshRunnerService);
-    // 「参与站点」由 Python teams-config 提供；这里打桩，聚焦作用域收敛本身。
+    // 「参与站点」由标准达成设置提供；这里打桩，聚焦作用域收敛本身。
     jest.spyOn(runner, 'configuredTeams').mockResolvedValue([...ALL_TEAMS]);
     // 现场取证（DNS/TCP/连接池）在单测里必须打桩：它默认会真的解析域名、连 443，
     // 既慢又依赖外网。它挂死曾经把整个刷新卡死过，故这里连「会不会被调用」一起测。

@@ -1,7 +1,7 @@
 """商家拜访率（新专送拜访，15 分）历史真实值读取。
 
 Nest `VisitFetchService` 把 querySubTaskPage 的（已拜访 / 总商家）落进
-`assessment_history.db` 的 visit_history 表（按 mainTaskId × team_id='_all' × date 幂等 UPSERT）。
+PostgreSQL 的 visit_history 表（按 mainTaskId × team_id='_all' × date 幂等 UPSERT）。
 本模块按区间聚合并算拜访率（百分比）。
 
 若区间内无任何拜访落库记录（例如接口尚未跑过 / 提取失败），返回 None，

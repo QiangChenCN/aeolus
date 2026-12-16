@@ -20,7 +20,7 @@ import { ImContactStoreService } from './im-contact-store.service';
  *    `/api/im-contact-fetch/status`），前缀避开通配，随本模块被 ProxyModule 依赖
  *    而先于通配注册。
  *
- * 计算层在 Python `analytics/im_contact/`（独立包），经 `GET /api/im-contact/data`
+ * 计算层在 Python `analytics/domains/im_contact/`（独立包），经 `GET /api/im-contact/data`
  * 通配转发访问。
  */
 @Module({

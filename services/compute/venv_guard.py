@@ -6,7 +6,7 @@
 效果：
 - 若当前解释器已经在 .venv 内，直接放行，不做任何事。
 - 若当前不是 venv（例如用系统 python 直接 `python xxx.py` / `python -m pkg.mod`），
-  且 python/.venv 存在，则自动用 .venv 的 python 重新执行本脚本，
+  且 services/compute/.venv 存在，则自动用 .venv 的 python 重新执行本脚本，
   从而保证「本空间所有 python 脚本全部使用这个虚拟环境」。
 
 无需手动激活；也不依赖调用方的 cwd（venv 路径基于本文件位置推算）。
@@ -18,7 +18,7 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
 import sys
 
-_HERE = os.path.dirname(os.path.abspath(__file__))       # python/ 目录（本文件所在处）
+_HERE = os.path.dirname(os.path.abspath(__file__))       # services/compute/ 目录（本文件所在处）
 _COMMON = os.path.join(_HERE, "common")                 # 公共模块目录（nest_client）
 
 # Python 把「脚本所在目录」放进 sys.path[0]，于是深层子目录里的脚本
@@ -32,7 +32,7 @@ if _COMMON not in sys.path:
 
 
 def _venv_dir():
-    # 2026-09-24：venv 已从项目根移入 python/ 下，与本文件同级。
+    # 2026-09-24：venv 已从项目根移入 services/compute/ 下，与本文件同级。
     # （旧实现是 dirname(_HERE)/.venv = 项目根；移动后必须改指本目录，否则找不到解释器。）
     return os.path.join(_HERE, ".venv")
 

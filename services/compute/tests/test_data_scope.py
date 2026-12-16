@@ -9,7 +9,7 @@
   · sources/* 共享同一个 AuthError 类型（否则调用方无法统一捕获）。
 
 注：原先还覆盖「refresh-all 的 x-scope 收敛」。该项已随全量刷新**编排**迁到 NestJS，
-用例随之迁到 `apps/api/src/modules/fetch/refresh-runner.spec.ts` —— 跨语言两层各测各的，
+用例随之迁到 `apps/api/src/infra/fetch/runners/refresh-runner.spec.ts` —— 跨语言两层各测各的，
 比在 Python 里测一个已不存在的 handler 更准确。
 
 落盘侧（写）已整体迁到 NestJS（`RawCacheService`），Python 不再写原始层，

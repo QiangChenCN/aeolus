@@ -77,10 +77,6 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     private readonly modules: ModulesContainer,
   ) {}
 
-  /**
-   * 启动自检：所有 Nest 路由必须有显式权限声明（方法级或类级 @RequirePerm）。
-   * 这样即使将来有人删掉遗留映射条目，也不会出现「路由存在但没人管权限」的裸奔端点。
-   */
   onModuleInit(): void {
     const scanner = new MetadataScanner();
     const missing: string[] = [];
@@ -244,7 +240,7 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     return false;
   }
 
-  /** 解析「谁在操作」，结果挂到 req.actor 供全局 OperationLogInterceptor 使用。 */
+  /** 解析「谁在操作」，结果挂到 req.actor 供操作日志中间件使用。 */
   private resolveActor(req: Request): string {
     const token = extractToken(req);
     const s = token ? this.auth.getSession(token) : undefined;

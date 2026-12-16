@@ -1162,9 +1162,7 @@ onUnmounted(() => {
 .dv-header .dv-refresh-group { grid-column: 2; grid-row: 1; justify-self: end; }
 .v-title { margin: 0; font-size: var(--el-font-size-extra-large); white-space: nowrap; }
 .dv-sel { width: 160px; }
-/* daterange 真实宽度由 EP 变量 --el-date-editor-daterange-width(默认 350px) 控制，且 class
-   不透传到 date-picker 根元素；用外层包裹 + :deep 命中 .el-date-editor 改该变量（与
-   UnsatisfiedView / ImContactView 同款写法）。flex:none 防窄屏被拉伸。 */
+/* 防窄屏被拉伸。 */
 .dv-range-wrap { flex: 0 0 auto; }
 /* daterange 宽度由全局 element-overrides.css 的 --el-date-editor-daterange-width 统一控制 */
 /* 筛选按钮 + 行内展开面板：按钮常驻工具栏，面板落在 header 下方，不与日期选择器浮层嵌套 */

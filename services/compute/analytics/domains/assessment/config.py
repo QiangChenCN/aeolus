@@ -5,10 +5,9 @@
 原散落在 server.py 的实时看板配置逻辑统一迁至此：
   · 所选站点  .assessment_selection.json（按账号持久化，多端同步）
 考核目标（三档阈值 / 权重 / 计分方式）已并入「服务质量设置」，
-  见 analytics/service_quality.py（按月份，唯一来源，写入由 Nest 负责）。
+  见 analytics/domains/assessment/service_quality.py（按月份，唯一来源，写入由 Nest 负责）。
 
-本模块只做「文件读写 + 校验 + 种子」，不含 HTTP / 鉴权 / 数据权限，
-那些留在 server.py 的路由处理器里。
+本模块只做「文件读写 + 校验 + 种子」，不含 HTTP / 鉴权 / 数据权限。
 """
 import os
 

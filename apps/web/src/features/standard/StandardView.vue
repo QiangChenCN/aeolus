@@ -588,7 +588,7 @@ const riderColWidths = computed(() => {
   for (const c of RIDER_COLUMNS) m[c.prop] = riderColFitWidth(c);
   return m;
 });
-/* 方案1：列显隐设置——按指标分组，用户勾选显示哪些列；默认仅开启关键 KPI，表格更窄、避免横向滚动。
+/* 列显隐设置——按指标分组，用户勾选显示哪些列；默认仅开启关键 KPI，表格更窄、避免横向滚动。
    前 2 列（骑手ID/姓名）为固定定位列；所属站点始终显示但参与横向滚动，均不在此设置范围内。 */
 const COL_GROUPS = [
   { name: '单量', cols: [

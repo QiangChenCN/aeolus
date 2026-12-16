@@ -18,7 +18,7 @@ import { dirs, ROOT } from '../../config/paths';
  * - DSH 只监听 loopback，不对外暴露；浏览器只能经 Aeolus 8787 代理访问。
  * - 启动 token 写入 runtime/.dsh-web-token（0600），仅后端可读。
  * - 代理把 Host 改写为 127.0.0.1:3080，让 DSH 的 cookie 签名 authority 固定为
- *   loopback，与外部域名解耦；cookie 的 Path 由代理改写为 /ai/。
+ *   loopback，与外部域名解耦；cookie 的 Path 由代理改写为 /ai-official/。
  */
 @Injectable()
 export class AiWebProxyService implements OnModuleInit, OnModuleDestroy {

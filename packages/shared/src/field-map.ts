@@ -3,7 +3,6 @@
  *
  * apps/api（所有取数基座）与 apps/web（看板展示）共用同一份，任何导出或 API 取数的
  * 字段映射都只在这里维护，绝不在各自的取数服务 / 前端页面里另建映射表或再抄一份。
- * 本文件由原 apps/api/src/infra/fetch/sources/delivery-field-map.ts 整体迁入共享包。
  *
  * 目前收录两个取数区块：
  *   · 运单：DeliveryExportService（xlsx 导出）与 DeliveryQueryService（queryTracking 分页）；

@@ -11,8 +11,8 @@ build_period 的核心口径（遵循 assessment_overview.py 的「拼计数再�
   3. 跨格按「单量占比」加权得总分与各率。
 
 三项无实时数据指标：
-  · 电联率 / IM 回复率：从 im_contact.db 按送达日期累积（区间求和分子分母，线性可加）。
-  · 商家拜访率：从 assessment_history.db 的 visit_history 读区间真实值（缺失则降级 +15）。
+  · 电联率 / IM 回复率：从 PG 的 im_contact_records 按送达日期累积（区间求和分子分母，线性可加）。
+  · 商家拜访率：从 PG 的 visit_history 读区间真实值（缺失则降级 +15）。
 
 违规明细归属口径（2026-11-13）：历史日的违规处罚明细按「运单号」JOIN 运单明细取
 运单完成日（delivery.date，完成口径）归日计算 —— 12 号完成的单在 13 号才被投诉 /
@@ -262,7 +262,7 @@ def _period_context(team_id: str, start: str, end: str):
         return None, r
     end = clamped_end
 
-    # 三项真实值（电联/IM 按区间从 im_contact.db 聚合；拜访从历史库读）
+    # 三项真实值（电联/IM 按区间从 PG 聚合；拜访从历史库读）
     call_rate, im_reply_rate = _im_rates(team_id, start, end)
     visit_rate = VS.fetch_visit_rate_period(team_id, start, end)
     extra_values = {
@@ -425,7 +425,7 @@ def build_period(team_id: str, start: str, end: str) -> dict:
         return r
     end = clamped_end
 
-    # 三项真实值（电联/IM 按区间从 im_contact.db 聚合；拜访从历史库读）
+    # 三项真实值（电联/IM 按区间从 PG 聚合；拜访从历史库读）
     call_rate, im_reply_rate = _im_rates(team_id, start, end)
     visit_rate = VS.fetch_visit_rate_period(team_id, start, end)
     extra_values = {
@@ -714,7 +714,7 @@ def _empty_period(team_id, start, end, settings, extra_values):
 
 
 def _im_rates(team_id: str, start: str, end: str):
-    """区间电联率 / IM 回复率：从 im_contact.db 按区间一次性读取并求和分子分母（线性可加）。"""
+    """区间电联率 / IM 回复率：从 PG 按区间一次性读取并求和分子分母（线性可加）。"""
     if not ICS.pg_configured():
         return None, None
     rows = ICS.load_rows(start, end)

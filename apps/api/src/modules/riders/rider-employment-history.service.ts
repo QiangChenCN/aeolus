@@ -114,7 +114,7 @@ export class RiderEmploymentHistoryService {
     });
   }
 
-  /** 追加一条不可变事件；幂等键冲突时静默跳过（上游重复刷新用）。 */
+  /** 追加一条不可变事件；幂等键冲突时静默跳过。 */
   async append(client: PoolClient, e: EmploymentEventInput): Promise<void> {
     await client.query(
       `INSERT INTO rider_employment_event

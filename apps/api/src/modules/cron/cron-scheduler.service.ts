@@ -12,7 +12,7 @@ import {
  * 自动任务定时调度器（移植自 workbench/todo_sched.py 的 TodoScheduler）。
  *
  * 每 TICK_SEC 秒扫描一次：到点把「关联了任务 + 开了自动执行」的事项丢进
- * TaskRunnerService 的串行队列跑，含三层去重、失败重试（最多 3 次 / 退避 60s/300s）、
+ * 任务队列，含三层去重、失败重试（最多 3 次 / 退避 60s/300s）、
  * 补跑宽限（15min）、重启恢复。
  *
  * 不依赖 apscheduler：同一事项同一时刻只触发一次的幂等语义落在 cron_run.fire_key
@@ -126,7 +126,7 @@ export class CronSchedulerService implements OnModuleInit {
       if (repeating) await this.settle(iid, false);
       return;
     }
-    // 排队执行：开启后不因「上一次还没跑完」而跳过，本次照常入队（TaskRunner 串行队列会排队）
+    // 排队执行：开启后不因「上一次还没跑完」而跳过，本次照常入队
     if (!item['queue_run'] && (await this.store.openRunOf(iid))) return; // 未开排队：上一次还没跑完则跳过
 
     const dueDt = this.store.parseDt(due);

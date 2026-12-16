@@ -5,8 +5,7 @@ import { TaskHandler } from './task-handler';
  * 原生任务处理器注册表。
  *
  * 处理器在自己构造函数里 `handlers.register(this)` 完成自注册（它们是本模块的 provider，
- * Nest 启动时全部实例化）。TaskRunnerService 按 taskId 查表：
- *   命中 → Nest 原生执行；未命中 → 回退旧的 spawn(python cmd) 路径（过渡期）。
+ * Nest 启动时全部实例化）。TaskExecutorService 按 taskId 查表，未命中时直接失败。
  */
 @Injectable()
 export class TaskHandlersService {

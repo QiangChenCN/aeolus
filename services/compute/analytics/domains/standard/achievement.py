@@ -477,13 +477,7 @@ def _empty(team_id, start, end, source, error=None, need_refresh=False):
 
 def compute(team_id, start, end, reuse_orders=False, reuse_att=False,
              reuse_order_counts=None):
-    """实时拉取路径 —— 仅点「查询」按钮时走。
-
-    拉三源 → 原始层落盘 → 调 _build 组装。要点：
-      · 运单明细复用阶段 0 落盘结果（取数归 NestJS，本地拉取路径已移除）
-        + 超 8000 按时段切片 + AuthError 自动重登 5 次
-      · 排班目标当天不变：命中当天缓存直接跳过拉取，一天只拉一次
-      · 考勤连同当时的时段码 tc 一起落盘，供本地重算复用同一口径
+    """按 NestJS 已落盘的排班 / 考勤 / 运单数据组装站点维度结果。
 
     reuse_orders=True（全量刷新用）：若当天运单原始层已有落盘就直接复用，
     不再重复拉一遍 —— 骑手维度已经拉过同一站点同一天的运单，

@@ -35,7 +35,7 @@ __all__ = [
 #
 # 登录态（读盘 / 失效重登）由 NestJS 独占：本包转发到 `/api/fetch/*` 时一律**不传** cookie，
 # Nest 侧走 `cookie || await this.cookies.ensure()` 自行补齐、失效时自动重登
-# （见 apps/api/src/modules/fetch/attendance-fetch.service.ts 与 schedule-fetch.service.ts）。
+# （见 apps/api/src/infra/fetch/sources/attendance-fetch.service.ts 与 schedule-fetch.service.ts）。
 #
 # 这样凭证只在一个进程里被打开 —— 「谁持有 cookie」不再有两个答案，
 # 也避免了 Python 读到一个正在被 Nest 原子重写的半截文件。

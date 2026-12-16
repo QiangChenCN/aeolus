@@ -12,7 +12,7 @@ export interface ComputeTaskInput {
 }
 
 export interface ProxyRequest {
-  endpoint: string; // 原样路径（含查询串），如 /api/ov/assessment?date=...
+  endpoint: string; // 原样路径（含查询串）
   method: 'GET' | 'POST';
   body?: unknown;
   /** 请求头透传（如数据权限 x-scope / x-user，供 Python 侧在计算前裁剪）。 */

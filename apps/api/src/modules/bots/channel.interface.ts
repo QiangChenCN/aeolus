@@ -25,7 +25,7 @@ export interface GatewayReloadResult {
 
 /**
  * 渠道网关契约。每个渠道实现一套（建连/断开/收消息/回复），控制面只依赖此接口。
- * 目前仅钉钉有真实实现；新渠道接入时新建实现并在 bots.module.ts 的 GATEWAYS 注册。
+ * 新渠道接入时新建实现并在 bots.module.ts 的 GATEWAYS 注册。
  */
 export interface ChannelGateway {
   readonly channel: string;

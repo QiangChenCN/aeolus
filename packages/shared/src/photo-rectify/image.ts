@@ -1,5 +1,5 @@
 /**
- * 照片矫正底层算子（纯 TS 复刻 correct_cards.py 依赖的 OpenCV 行为）。
+ * 照片矫正底层算子（纯 TS 实现，不依赖 OpenCV）。
  * 输入统一为 RGBA 像素数组；不依赖 DOM / Node，可在浏览器 Worker 与 NestJS 中复用。
  */
 import type { PRImage } from './types';

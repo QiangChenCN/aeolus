@@ -2,7 +2,7 @@
  * 原生任务处理器契约：任务全部由 Nest 内部流水线执行。
  *
  * Python 只保留「大数据计算 / Excel」；取数 / 加工 / 编排 / 出图 / 上传 / 发送
- * 全部在 Nest 内完成。TaskRunnerService 从本注册表查找处理器后执行。
+ * 全部在 Nest 内完成。TaskExecutorService 从本注册表查找处理器后执行。
  */
 
 /** 任务节点（对应 Python 侧 nodeflow 的 NODES 项）。 */
@@ -19,7 +19,7 @@ export interface TaskRunContext {
   group: string;
   /** 任务参数（key 为 --flag 形式，与 tasks.json 的 params.flag 对齐）。 */
   args: Record<string, unknown>;
-  /** 追加一行运行日志（走 SSE，与旧 Python print 同通道）。 */
+  /** 追加一行运行日志（写入本次运行的日志文件）。 */
   log(line: string): void;
   /** 是否已收到「终止」请求（长循环/多站点轮询请定期检查）。 */
   isStopped(): boolean;

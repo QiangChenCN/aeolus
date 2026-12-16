@@ -1,5 +1,5 @@
 /**
- * 透视矫正：correct_cards.py::correct 的纯 TS 复刻。
+ * 透视矫正（纯 TS 实现）。
  * 单应矩阵用 8 元线性方程组 + 高斯消元；采样支持双线性与双三次（Catmull-Rom）。
  */
 import type { PRImage, PRPoint, PRRectifyOptions, PRRectifyResult } from './types';

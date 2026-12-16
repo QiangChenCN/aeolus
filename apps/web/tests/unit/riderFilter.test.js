@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { filterRiders } from '@shared/utils/riderFilter.js';
 
-// 骑手看板筛选纯函数（与 python/analytics/rider_dimension.py 口径一致）。
+// 骑手看板筛选纯函数（与 services/compute/analytics/domains/standard/rider_dimension.py 口径一致）。
 const rows = [
   { rider_name: '张三', achieved_standard: '已达标', online_status: '在线' },
   { rider_name: '李四', achieved_standard: '未达标', online_status: '小休' },

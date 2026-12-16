@@ -100,7 +100,7 @@ wait_ready() {
   echo "  [fail] $name ${to}s 内未就绪，请查 $LOGDIR"; return 1
 }
 
-# 健康检查：打印五服务（compute/backend/web/mobile 看端口 + HTTP，worker 看进程）状态；
+# 健康检查：打印各服务（端口型看端口 + HTTP，worker 型看进程）状态；
 # 全部健康返回 0，否则返回 1（供 start/restart 据此置 rc）。
 health_check() {
   local all_ok=0

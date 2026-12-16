@@ -32,7 +32,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 
-# 项目根：本文件位于 compute_api/ 下，故上溯两级（原 server.py 在根目录，是单级）。
+# 统一路径契约：ROOT / PY_HOME 由 analytics.core.paths 推导。
 for _d in [ROOT, os.path.join(PY_HOME, "workbench"), os.path.join(PY_HOME, "common")]:
     if _d not in sys.path:
         sys.path.insert(0, _d)
@@ -51,14 +51,14 @@ _USER_FP = "anon"
 
 
 # —— 标准达成「查询（实时刷新）」频控（2026-09-09）——
-# 目的：实时拉取直连风神接口，间隔太近会触发上游「请求太频繁」。
+# 目的：查询间隔太近会触发上游「请求太频繁」。
 # 维度：用户/会话（token 指纹 + 客户端地址）× 端点；以**服务端时间**为准，
 #       不读任何前端传来的时间戳（前端那层只是体验优化，可被绕过）。
 # 说明：仅内存态，重启自动清空；拒绝时不刷新计时（冷却到期时间不变）。
 RATE_LIMIT_SEC = 60                    # 标准达成 / 骑手 / 成就 通用窗口
 ATTEND_PERIOD_RATE_LIMIT_SEC = 5       # 时段出勤「时段有效 / 骑手明细」实时查询窗口（2026-09-12 用户要求改为 5s）
 # 注：原 `REFRESH_ALL_GLOBAL_GAP_SEC`（全量刷新的全局最小间隔）已随 refresh-all 迁到 Nest
-# —— 见 apps/api/src/modules/fetch/refresh-runner.service.ts。
+# —— 见 apps/api/src/infra/fetch/runners/refresh-runner.service.ts。
 _RATE_STATE = {}                 # key -> 上次放行的服务端时间戳（秒）
 _RATE_LOCK = threading.Lock()
 
@@ -147,7 +147,7 @@ def _rate_limited_json(handler, endpoint, retry_after, window=RATE_LIMIT_SEC):
     }, 429)
 
 
-# ---------------------------------------------------------------- Cookie 状态探针
+# ---------------------------------------------------------------- 站点选择器缓存
 # 「实时在线播报」多选站点选择器的内存缓存。键：「data」= 最新响应体；「ts」= 拉取时刻。
 # 5 分钟 TTL：弹窗反复开关不重打风神；TTL 到了再走一次 xtop 接口。
 _TEAMS_CACHE = {"data": None, "ts": 0}
@@ -262,8 +262,8 @@ def _attend_period_visible_teams(mode, val):
 
 # 注：原 `check_cookie_status` / `_check_aeolus_cookie` / `_check_quark_cookie` 三个登录态
 # 探针函数已于 2026-09-23 迁为 NestJS 原生实现，供 `GET /api/cookies/status`：
-#   · 风神 validToken 探针 → `apps/api/src/modules/fetch/cookie-status.service.ts`
-#   · Quark DA 缓存 + 探针 → `apps/api/src/modules/fetch/quark-creds.service.ts`
+#   · 风神 validToken 探针 → `apps/api/src/infra/fetch/runners/cookie-status.service.ts`
+#   · Quark DA 缓存 + 探针 → `apps/api/src/infra/fetch/creds/quark-creds.service.ts`
 #     （`probeDetail` 用 curl 的 `%{http_code}` 区分「401/403 硬拒」与「HTML 登录页」，
 #       `cacheStatus` 区分「未兑换」与「缓存损坏」）
 # 计算进程不再持有登录态探针，也不读写任何凭证缓存 —— 登录态归 Nest。
@@ -407,21 +407,17 @@ def _get_std_station_report(self, qs):
 
 
 # 注：`/api/standard/refresh-all-status` 已于 2026-09-23 迁为 NestJS 原生端点
-# （`apps/api/src/modules/fetch/refresh.controller.ts` → `RefreshRunnerService.status()`）。
+# （`apps/api/src/modules/standard/refresh.controller.ts` → `RefreshRunnerService.status()`）。
 # 全量刷新的**编排**（阶段调度 / 状态机 / 日志 / 单飞 / 频控 / 数据权限收敛）归 Nest；
 # **计算**留在本服务，见 compute_api/main.py 的 `/api/compute/{violations,rider-dimension,achievement}`。
 
 
-# >>>ROUTES_MARKER<<<
-
 # 注：`POST /api/standard/refresh-all` 已于 2026-09-23 迁为 NestJS 原生端点。
 # 频控（60s/用户 + 15s 全局间隔）、数据权限收敛（收敛为空必须 403，绝不能把空列表交给
 # 编排器 —— 那会回落成全量参与站点，等于越权）、单飞接入，现全在
-# `apps/api/src/modules/fetch/refresh-runner.service.ts::startFromRequest`，
-# 并由 `tests/refresh-runner.spec.ts` 覆盖（原 `tests/test_data_scope.py` 的对应用例已随之移除）。
+# `apps/api/src/infra/fetch/runners/refresh-runner.service.ts::startFromRequest`，
+# 并由 `apps/api/src/infra/fetch/runners/refresh-runner.spec.ts` 覆盖。
 
-
-# >>>ROUTES_MARKER<<<
 
 def _get_ap_valid(self, qs):
     from analytics.core import cache as CACHE
@@ -577,12 +573,8 @@ def _get_ap_dataset(self, qs):
                             "time_period": APSRC.to_time_period(ds)}})
 
 
-# >>>ROUTES_MARKER<<<
-
-# >>>ROUTES_MARKER<<<
-
 # ---------------- 实时数据：站点概览（推配送单量 / 配送完成单） ----------------
-# 计算逻辑已迁至 analytics/assessment/board.py；此处仅做站点权限闸门 + 转发。
+# 计算逻辑已迁至 analytics/domains/assessment/board.py；此处仅做站点权限闸门 + 转发。
 def _station_month_windows(start, end, today):
     """[start, end] 与自然月的交集窗口（裁到昨天）：月度达成按月分别走 build_period。"""
     from datetime import date as _date, timedelta
@@ -700,7 +692,7 @@ def _get_assessment_station(self, qs):
 
 
 # ---------------- IM 电联看板（电联率 / IM 及时回复率，站点 + 骑手）----------------
-# 实现已迁到本看板私有包 analytics/im_contact/handler.py（与 board.py / source.py 同目录）。
+# 实现已迁到本看板私有包 analytics/domains/im_contact/handler.py。
 # 这里只做一行转发：共享文件里不再含任何 IM 电联的业务逻辑（与配送超时同法处理）。
 def _get_im_contact(self, qs):
     from analytics.domains.im_contact.handler import get_im_contact
@@ -708,7 +700,7 @@ def _get_im_contact(self, qs):
 
 
 # ---------------- 配送超时看板（站点超时汇总 + 订单明细）----------------
-# 实现已迁到本看板私有包 analytics/delivery_timeout/handler.py（与 timeout.py 同目录）。
+# 实现已迁到本看板私有包 analytics/domains/delivery_timeout/handler.py。
 # 这里只做一行转发：保持「首次请求才导入」的延迟习惯，且不再内含任何本看板逻辑 ——
 # 改超时口径不必、也不会碰到本文件（反之亦然，避免一处改动波及多个看板）。
 def _get_delivery_timeout(self, qs):

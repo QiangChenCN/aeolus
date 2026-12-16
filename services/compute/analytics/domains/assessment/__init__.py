@@ -13,14 +13,13 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
   · compound.py     复合超时（配送时长构成）
   · violations.py   违规处罚明细读侧 + 口径统计（仅读自有命名空间，零 HTTP）
   · config.py       所选站点持久化 + 考核目标配置（阈值种子 / 校验 / 读写）
-  · period.py       时段出勤（跨格加权）
+  · period.py       历史区间聚合（build_period）
   · delivery_source.py / visit_source.py  本看板自有的运单 / 拜访数据源
 
 跨看板边界（由 services/compute/scripts/check-arch.mjs 的 R4 强制）：
-  其它看板不得引用本包内部模块。目前存在的两条引用已登记为**待还技术债**
+  其它看板不得引用本包内部模块。目前存在的一条引用已登记为**待还技术债**
   （见 services/compute/scripts/arch-baseline.json）：
     · delivery_timeout → compound / violations
-    · 本包 → im_contact.source（历史区间需要电联率 / IM 回复率）
   偿还方向：把「确实共享」的部分下沉为共享层，让两个看板各自显式声明用哪套参数，
   而不是共享同一份会变的业务口径。
 """

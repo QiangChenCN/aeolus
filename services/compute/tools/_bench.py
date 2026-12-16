@@ -2,7 +2,7 @@ import time, os, sys, json
 
 from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
-# 移除写死的 WorkBuddy 外机路径；ROOT 沿用上方 bootstrap 推导的仓库根
+# ROOT 沿用 analytics.core.paths 推导的仓库根
 os.chdir(ROOT)
 from analytics.domains.standard import rider_period_detail as RPD
 from analytics.domains.attend_period import attend_period_all as APA

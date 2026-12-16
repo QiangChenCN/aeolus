@@ -12,7 +12,7 @@ Aeolus 独立计算服务（§6「Python 生态独占端点」的 FastAPI 落地
 - 端点路径与 Nest 代理转发的 `req.url` 严格对齐（含 /api 前缀），响应体形状与 server.py
   保持一致（扁平 JSON：{ok, ...}），Nest 侧会原样透传给前端。
 
-启动（在 python/ 目录下）：
+启动（在 services/compute/ 目录下）：
   # 生产/常驻（多 worker，绕过 GIL 扛并发）：
   .venv\Scripts\python.exe -m gunicorn -k uvicorn.workers.UvicornWorker -w 4 \
       --bind 127.0.0.1:8900 compute_api.main:app
@@ -30,15 +30,13 @@ import json
 import time
 from pathlib import Path
 
-# ---- 把项目根加入 sys.path ----
-# 只加 ROOT：sources / analytics / common / workbench / tools 都是 ROOT 下的顶层包，
-# 经 ROOT 即可正确解析。
+# ---- 把项目根与共享目录加入 sys.path ----
 # 注意：切勿把 `analytics` 或 `sources` 目录单独加进 sys.path —— 那会让同一个包被解析成
 # 两个不同的模块对象（模块级状态各存一份、isinstance 判定失败）。
 # （历史坑：旧结构有根 get_data/ 与 dashboard/get_data/ 两个同名包，sys.path 顺序会让裸
 #   import 命中嵌套那个、拿到不完整的成员。2026-09-24 已把嵌套门面合并进 sources/ 并改名，
 #  同名包冲突不复存在 —— 请勿再把任何包目录单独塞进 sys.path 把它变回来。）
-ROOT = str(Path(__file__).resolve().parent.parent)  # e:/Code/aeolus
+ROOT = str(Path(__file__).resolve().parent.parent)
 for _d in [
     ROOT,
     os.path.join(PY_HOME, "workbench"),
@@ -229,9 +227,9 @@ async def cache_invalidate(req: Request):
 # 全量刷新的「计算步」端点（供 NestJS 编排层调用）
 #
 # 分工（ADR：「Python 只做大数据计算」）：全量刷新的**编排**（阶段调度 / 状态机 / 日志 /
-# 频控 / 数据权限收敛 / 单飞）已迁 NestJS（`apps/api/src/modules/fetch/refresh-runner.service.ts`
-# + `refresh.controller.ts`）。这里只保留**计算**本身 ——
-# 取数（`sources/*` 现为转发层）与落盘（`cache.save_raw` 转发 Nest）都不在这里。
+# 频控 / 数据权限收敛 / 单飞）已迁 NestJS（`apps/api/src/infra/fetch/runners/refresh-runner.service.ts`
+# + `apps/api/src/modules/standard/refresh.controller.ts`）。这里只保留**计算**本身 ——
+# 取数（`sources/*` 现为转发层）与落盘都不在这里。
 #
 # 原先这里还写结果层缓存（`analytics/cache/{rider,ach}_*.json`）：迁移时核实
 # 全仓**无任何读取方**（Python 无 `CACHE.load(` 调用，前端与 Nest 也不读），是 write-only
@@ -266,7 +264,7 @@ def _refresh_failed(res):
 async def compute_rider_dimension(req: Request):
     """单站骑手维度：拉考勤（经 Nest）+ 复用运单 → 返回骑手结果。
 
-    不再写结果层缓存（已删除，无读取方）；原始层落盘由 `cache.save_raw` 转发 Nest。
+    不再写结果层缓存（已删除，无读取方）和原始层数据；取数、落盘均由 Nest 负责。
 
     返回 `order_counts`（`order_stats.valid_by_date`）供下一步站点维度复用，
     与迁移前 `refresh_all._run` 里的 `rd.get("order_stats", {}).get("valid_by_date")` 一致。
@@ -275,7 +273,7 @@ async def compute_rider_dimension(req: Request):
     team = str(data.get("team") or "").strip()
     start = str(data.get("start") or "").strip()
     end = str(data.get("end") or start).strip()
-    # H3：请求体 schema 校验（复刻上面的手动判定语义，错误文案逐字一致，响应不变）。
+    # H3：请求体 schema 校验，响应保持不变。
     from compute_api.schemas import RiderDimensionIn, validate_compute_in
     bad = validate_compute_in(RiderDimensionIn, data)
     if bad:
@@ -301,13 +299,13 @@ async def compute_rider_dimension(req: Request):
 async def compute_achievement(req: Request):
     """单站站点维度：拉排班（经 Nest）+ 复用运单/考勤 → 返回站点结果。
 
-    不再写结果层缓存（已删除，无读取方）；原始层落盘由 `cache.save_raw` 转发 Nest。
+    不再写结果层缓存（已删除，无读取方）和原始层数据；取数、落盘均由 Nest 负责。
     """
     data = await _json_body(req)
     team = str(data.get("team") or "").strip()
     start = str(data.get("start") or "").strip()
     end = str(data.get("end") or start).strip()
-    # H3：请求体 schema 校验（复刻上面的手动判定语义，错误文案逐字一致，响应不变）。
+    # H3：请求体 schema 校验，响应保持不变。
     from compute_api.schemas import AchievementIn, validate_compute_in
     bad = validate_compute_in(AchievementIn, data)
     if bad:
@@ -393,5 +391,5 @@ async def _namespace_catch_all(request: Request):
 if __name__ == "__main__":
     import uvicorn
 
-    # 直接 `python -m compute_api.main` 跑的是单进程调试态；生产请用 gunicorn 多 worker（见顶部注释）。
+    # 直接 `python -m compute_api.main` 跑的是调试入口；生产请用 gunicorn 多 worker（见顶部注释）。
     uvicorn.run(app, host="127.0.0.1", port=8900, workers=4)

@@ -103,7 +103,6 @@ export class StandardRawStoreService implements OnModuleInit {
     }
   }
 
-  /** 一批站点某类数据的最近一次写入时间（北京时间文本，从 cron_kv 无该字段，返回 null）。 */
   /** 一次性读多个站点的同类数据：{ team: payload }。 */
   async loadMany<T = any>(
     kind: StandardRawKind,

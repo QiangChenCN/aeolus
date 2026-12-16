@@ -5,17 +5,17 @@ import { extractToken } from '../../common/token.util';
 import { AiWebProxyService } from './ai-web-proxy.service';
 
 /**
- * /ai/ → 官方 DSH WebUI 的同域反向代理（Express 中间件，挂在所有 Nest 路由之前）。
+ * /ai-official/ → 官方 DSH WebUI 的同域反向代理（Express 中间件，挂在所有 Nest 路由之前）。
  *
- * 与 iframe 无关：浏览器地址栏是 Aeolus 域名 + /ai/，页面由 DSH 官方前端提供。
+ * 与 iframe 无关：浏览器地址栏是 Aeolus 域名 + /ai-official/，页面由 DSH 官方前端提供。
  *
  * 关键处理：
  * - 会话闸门：无 Aeolus 会话 → 302 /login；无 task:run 权限 → 403。
  * - 免登桥接：首次访问把 DSH 启动 token 追加到 query，由 DSH 自己换签名 cookie。
- * - 前缀剥离：外部 /ai/api/... → 上游 /api/...（DSH 只认 origin-root 路由）。
+ * - 前缀剥离：外部 /ai-official/api/... → 上游 /api/...（DSH 只认 origin-root 路由）。
  * - Host 改写：Host: 127.0.0.1:3080，让 DSH 的 cookie authority 固定为 loopback，
- *   浏览器侧 cookie 由代理把 Path=/ 改成 /ai/，不会污染 Aeolus 根路径。
- * - 响应头：Set-Cookie 改写 Path；Location 里的根路径加回 /ai 前缀；禁缓存。
+ *   浏览器侧 cookie 由代理把 Path=/ 改成 /ai-official/，不会污染 Aeolus 根路径。
+ * - 响应头：Set-Cookie 改写 Path；Location 里的根路径加回 /ai-official 前缀；禁缓存。
  */
 export function createAiWebProxyMiddleware(
   auth: AuthService,

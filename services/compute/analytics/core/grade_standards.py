@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """「标准达成设置」（按月份 × 站点）。
 
-数据模型（落盘 <python>/dashboard/standard/standard_grade_settings.json，由 Nest ConfigService 读写；
+数据模型（落盘 services/compute/dashboard/standard/standard_grade_settings.json，由 Nest ConfigService 读写；
 Python 计算侧按此路径读取，与看板、机器人同源）：
 
   {
@@ -41,7 +41,7 @@ import os
 import json
 import datetime as _dt
 
-# 与 Nest ConfigService.stdDir 对齐：配置实际落盘于 <python>/dashboard/standard/
+# 与 Nest ConfigService.stdDir 对齐：配置实际落盘于 services/compute/dashboard/standard/
 _GLOBAL_PATH = dirs.computeStandard("standard_grade_settings.json")
 
 # 默认模板来自跨语言契约 config/assessment-rules.json（经 assessment_rules 读取），

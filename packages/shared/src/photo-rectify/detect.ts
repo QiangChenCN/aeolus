@@ -1,6 +1,5 @@
 /**
- * 自动四角检测：correct_cards.py::detect_quad 的纯 TS 复刻。
- * 差异仅在底层算子实现（无 OpenCV），判定路径、阈值、顺序与评分保持一致。
+ * 自动四角检测（纯 TS 实现，不依赖 OpenCV）。
  */
 import {
   prToGray, prGaussianBlur5, prNormalizeContrast, prCanny, prDilate3,

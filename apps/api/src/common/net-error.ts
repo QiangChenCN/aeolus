@@ -35,8 +35,7 @@ export function describeNetError(prefix: string, ex: unknown): Error {
 }
 
 /**
- * `net {message} code=... cause=...` —— 取数层（delivery-query / teams / schedule 等）
- * 统一用这个前缀，历史判定 `msg.startsWith('net ')`（delivery-raw.service.ts）依赖它，勿改。
+ * `net {message} code=... cause=...` —— 取数层统一错误前缀。
  */
 export function netError(ex: unknown): Error {
   const e = ex as Error;

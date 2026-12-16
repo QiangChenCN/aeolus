@@ -103,15 +103,12 @@ export class AdminController {
   @RequirePerm('admin:roles')
   @Get('admin/roles')
   roles() {
-    // all_perms：保留兼容字段（旧 admin.js 仍按它渲染权限点勾选框）。
-    // 新角色弹窗已改用 menu-catalog 的按钮树统一授权，不再依赖该字段；
-    // 但 /auth/me 下发权限码仍来自同一份 ALL_PERMS，这里继续返回排序数组。
+    // all_perms：兼容字段，/auth/me 下发权限码仍来自同一份 ALL_PERMS。
     return {
       ok: true,
       roles: this.auth.listRoles(),
       catalog: PERM_CATALOG,
       all_perms: [...ALL_PERMS].sort(),
-      // 菜单权限页据此渲染勾选树与校验叶子 key
       menu_catalog: MENU_CATALOG,
       all_menu_keys: [...ALL_MENU_KEYS].sort(),
     };

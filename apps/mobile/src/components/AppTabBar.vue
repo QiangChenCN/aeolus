@@ -1,5 +1,5 @@
 <template>
-  <!-- 自定义底部标签栏：1:1 还原 menu.html 原型（含未读角标）。
+  <!-- 自定义底部标签栏（含未读角标）。
        图标用 inline SVG 以保留 currentColor 激活变色；H5 优先，
        若后续要上小程序端需替换为 image / iconfont。 -->
   <view class="tabbar">

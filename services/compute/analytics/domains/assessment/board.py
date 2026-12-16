@@ -53,7 +53,7 @@ EXTRA_METRICS = ("call_rate", "im_reply_rate", "visit_rate")
 
 
 def _im_rates_for_range(team_id: str, start: str, end: str):
-    """区间电联率 / IM 及时回复率：从 im_contact.db 按送达日期一次性读取并求和分子分母（线性可加）。
+    """区间电联率 / IM 及时回复率：从 PG 按送达日期一次性读取并求和分子分母（线性可加）。
 
     口径与 period._im_rates 一致（中文列名、按站点过滤）；无数据返回 (None, None)。
     """
@@ -84,7 +84,7 @@ def attach_extra_metrics(result, team_id, start, end, settings, date_type, weath
 
     · realtime=True（当天实时）：三项按满分(+15)假设计入总分——率值不单独取数（记 None，
       前端显示「-」），得分记满分 100；
-    · realtime=False（历史区间）：rates 缺省时自行从 im_contact.db / visit 历史库按 [start,end]
+    · realtime=False（历史区间）：rates 缺省时自行从 PG / visit 历史库按 [start,end]
       读取，算真实率值 + 按目标线算真实得分；值或 tiers 缺失 → None（前端「—」）；
     · 只在 result 上**新增展示字段**，不改 total_score。
     """

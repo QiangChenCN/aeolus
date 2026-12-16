@@ -56,7 +56,7 @@ cd /opt/aeolus
 # 4) Python 虚拟环境 + 依赖（由 uv 接管）
 #    单一来源 = services/compute/pyproject.toml；锁文件 = services/compute/uv.lock（已入库）。
 #    venv 落在 services/compute/.venv，与 deploy/aeolus-compute.service 的 ExecStart、
-#    以及 scripts/manage.sh / watchdog.sh 三处路径保持一致，不再有两套布局。
+#    以及 scripts/manage.sh 的路径保持一致，不再有两套布局。
 #    首次部署的机器通常没有 uv，这里自带安装（已装则跳过）。
 export PATH="$HOME/.local/bin:$PATH"
 command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh

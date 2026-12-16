@@ -1,6 +1,6 @@
 // 骑手看板筛选纯函数：被 StandardView 的 computed 与单元测试共同复用，保证「逻辑即被验证的逻辑」。
 //
-// 在线状态口径（与 python/analytics/rider_dimension.py 的 _status_label 一致）：
+// 在线状态口径（与 services/compute/analytics/domains/standard/rider_dimension.py 的 _status_label 一致）：
 //   workStatus == 3 -> "下线"；== 2 -> "小休"；其余（含 null）-> "在线"。
 // 因此这里直接按展示文案 online_status 过滤，与「在线状态」列完全对应，
 // 避免出现「列里显示在线、却筛不出来」的割裂。

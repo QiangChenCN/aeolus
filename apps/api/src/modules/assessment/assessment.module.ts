@@ -19,7 +19,7 @@ import { AssessmentInternalController } from './assessment-internal.controller';
 /**
  * 考核看板模块（独立看板：取数 / 计算代码自管，不与其他看板共用）。
  *
- * 取数层在 Nest（违规/运单写入 PG 实时表），计算层在 Python `analytics/assessment/`
+ * 取数层在 Nest（违规/运单写入 PG 实时表），计算层在 Python `analytics/domains/assessment/`
  * （其自身目录，基础库 cache/order_rules/
  * teams_config 保留共用）。
  *

@@ -1,15 +1,14 @@
 from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
 
-"""公共模块包：跨流水线复用的共享库（钉钉 HTTP 客户端 / 配色 / 业务配置）。
+"""公共模块包：跨流水线复用的共享库（取数回调 HTTP 客户端 / 业务配置）。
 
 这些模块原本散落在项目根目录，2026-09-07 统一归集到 common/，由 venv_guard
 （及各自 bootstrap）把 common/ 加入 sys.path，从而保持 `import nest_client` 这类
 裸导入继续可用。
 
 包含：
-  nest_client      Python 侧经 HTTP 调用 NestJS 的钉钉模块（发消息 / 读写表 / 群解析）
-  theme_colors     配色唯一来源
+  nest_client      Python 侧调用 NestJS 的取数回调客户端
   groups.json      群相关纯数据
 
 2026-09-23 任务中心迁移后，以下模块已随之删除（能力全部进了 NestJS）：

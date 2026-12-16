@@ -137,7 +137,6 @@ async function bootstrap(): Promise<void> {
   app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
     const method = (req.method || 'GET').toUpperCase();
     if (method !== 'GET' && method !== 'HEAD') return next();
-    // 只处理根路径；深链保持原样，避免用户分享的链接被改写
     if (req.path !== '/') return next();
     // 根路径按 UA + 视图偏好区分，通知代理/CDN 分开缓存
     res.setHeader('Vary', 'User-Agent, Cookie');

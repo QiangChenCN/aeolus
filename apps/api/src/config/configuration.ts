@@ -47,7 +47,7 @@ export const envValidationSchema = Joi.object({
   SESSION_CAP_REMEMBER_SECONDS: Joi.number().integer().min(60).optional(),
   // FastAPI 计算服务（8900）基址；缺省即本机 8900
   PYTHON_COMPUTE_URL: Joi.string().uri().default('http://127.0.0.1:8900'),
-  // 项目根（jobs/、common/ 所在）：后端默认在上层目录
+  // 项目根：后端默认在上层目录
   PROJECT_ROOT: Joi.string().optional(),
   // 任务注册表目录（tasks.json / runs / data）
   WORKBENCH_DIR: Joi.string().optional(),

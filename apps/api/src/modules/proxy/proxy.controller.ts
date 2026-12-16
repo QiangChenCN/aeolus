@@ -13,7 +13,7 @@ import { ImContactConfigService } from '../im-contact';
 import { extractToken } from '../../common/token.util';
 
 /**
- * Python 生态独占端点转发（见 server.py→NestJS 映射文档 §6）。
+ * Python 生态独占端点转发。
  * 这些端点逻辑在 Python 侧（dashboard.standard.* / aeolus_sdk / group_picker），
  * 按 ADR 经 ComputePort 委托；NestJS 在委托前先算数据权限范围（team 维度），
  * 经请求头 x-scope 下发 ——「数据权限在 NestJS 侧执行，再委托 Python 计算」。

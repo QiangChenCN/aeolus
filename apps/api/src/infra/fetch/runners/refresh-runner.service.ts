@@ -551,7 +551,6 @@ export class RefreshRunnerService {
   /**
    * 读「标准达成设置」（standard_grade_settings.json）某月的参与考核站点 =
    * months[month] 下配置了记录的站点 id。
-   * 返回 null 表示文件缺失 / 该月从未配置（调用方回落默认三站）。
    */
   private async globalParticipating(month: string): Promise<string[] | null> {
     const file = path.join(

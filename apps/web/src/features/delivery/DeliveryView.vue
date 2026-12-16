@@ -185,7 +185,7 @@ const filteredColumns = computed(() => {
 function selectAllDraft() {
   drawerKeys.value = columns.value.map((c) => c.key);
 }
-/** 抽屉内「重置」：把草稿恢复为系统默认列集（19 列，随默认集动态增减），需点保存才生效。 */
+/** 抽屉内「重置」：把草稿恢复为系统默认列集（随默认集动态增减），需点保存才生效。 */
 function resetColumns() {
   drawerKeys.value = defaultVisibleKeys();
   colSearch.value = '';

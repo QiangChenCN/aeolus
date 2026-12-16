@@ -78,7 +78,7 @@ export class StationManagersService {
     }
   }
 
-  /** UI 配置文件是否已存在（true = 已保存过；false = 走硬编码默认）。 */
+  /** UI 配置文件是否已存在。 */
   isConfigured(): boolean {
     return this.readFile() != null;
   }

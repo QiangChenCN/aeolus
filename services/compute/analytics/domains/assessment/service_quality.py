@@ -352,8 +352,7 @@ def resolve_date_type(date_str, overrides=None):
     overrides（{ 'YYYY-MM-DD': 'weekday' | 'weekend' }，来自 quality_settings(month)['date_overrides']）。
     覆盖表用于把「原本周中按周末算 / 原本周末按周中算」的日期拉回对应日型。
 
-    注意：评分侧真正按日型选阈值 为后续任务；此函数仅提供「按日期解析日型」的统一入口，
-    避免打分层各自解析日历/覆盖表导致口径漂移。
+    此函数提供「按日期解析日型」的统一入口，避免打分层各自解析日历/覆盖表导致口径漂移。
     """
     s = str(date_str or "").strip()[:10]
     base = "weekday"

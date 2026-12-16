@@ -1,4 +1,4 @@
-// BI 模块请求封装（Phase 1 数据源/语义层 + Phase 2 查询引擎）。沿用主站统一 request：
+// BI 模块请求封装。沿用主站统一 request：
 // 同源会话 Cookie 自动携带，错误码与 401 处理由 @shared/api/request.js 统一负责。
 import { request, requestRaw } from '@shared/api/request.js';
 

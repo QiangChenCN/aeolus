@@ -62,7 +62,7 @@ export class ScheduleFetchService {
    * 单站排班统计 → `result.data`（按天列表）。
    *
    * @param retries 网络/限流的重试次数（沿用 Python 默认 8）
-   * @param cookie  可选；不传则用共享 cookie（缺失才触发 Python 重登）
+   * @param cookie  可选；不传则用共享 cookie
    */
   async query(
     teamId: number | string,

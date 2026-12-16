@@ -11,7 +11,7 @@
   · 超时单量(T8)  = 配送成功 且 超平台期望时间 > 8 分钟（is_t8_timeout）
   · 准时率(T8加权) = (T8准时单 - 虚假报备出餐慢取消单 - 提前点送达单*2) / (有效完单 + 高笔单T8非准时单*1 + 星巴克非准时单*2)
   · 单均复合超时时长 = 考核方案口径（轻度+普通+严重加权超时 / 剔除前有效完单），
-    按【终态时间】归属；实现见 compound.py（字段 compound_overtime_sec /
+    按【终态时间】归属；实现见 analytics/domains/assessment/compound.py（字段 compound_overtime_sec /
     avg_compound_overtime_sec / compound_detail）。单位：秒。
 
   注：原「配送中单量 / 预估超时单量 / 预估准时率」已移除——运单刷新按「运单完成时间」拉数，
@@ -284,7 +284,7 @@ def analyze(orders, date, now_ms, early_delivered=0):
     # 推配送单量 = 导出的全部订单（不再按接单时间归属日过滤）
     pushed = len(orders) if isinstance(orders, list) else len((orders or {}).get("orders") or [])
 
-    # 单均复合超时时长（考核方案口径，终态时间归属，见 compound.py）
+    # 单均复合超时时长（考核方案口径，终态时间归属，见 assessment/compound.py）
     comp = COMP.analyze_daily(orders, date)
 
     # T8 加权准时率（站点级）：分子扣减作弊/违规类「虚高准时」，分母加权难送订单

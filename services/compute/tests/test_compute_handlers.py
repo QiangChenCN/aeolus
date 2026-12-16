@@ -131,7 +131,7 @@ def test_cookie_probes_migrated_to_nest():
     """登录态探针已迁 NestJS（`GET /api/cookies/status`），Python 侧不得再持有。
 
     一旦回流就会出现「两套探针、两套状态判定」——线上表现是顶部胶囊时好时坏且难定位。
-    探针现由 `apps/api/src/modules/fetch/cookie-status.service.ts`（风神 validToken）与
+    探针现由 `apps/api/src/infra/fetch/runners/cookie-status.service.ts`（风神 validToken）与
     `quark-creds.service.ts`（DA 缓存 + 探针）独家提供。
     """
     for fn in ("check_cookie_status", "_check_aeolus_cookie", "_check_quark_cookie"):

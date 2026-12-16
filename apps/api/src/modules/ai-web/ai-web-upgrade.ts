@@ -5,7 +5,7 @@ import { extractToken } from '../../common/token.util';
 import { AiWebProxyService } from './ai-web-proxy.service';
 
 /**
- * WebSocket upgrade 代理：浏览器 /ai/api/remote.mux → DSH 127.0.0.1:3080/api/remote.mux。
+ * WebSocket upgrade 代理：浏览器 /ai-official/api/remote.mux → DSH 127.0.0.1:3080/api/remote.mux。
  *
  * Express 中间件不处理 upgrade，必须挂在 http.Server 的 'upgrade' 事件上。
  * 会话闸门与 HTTP 代理一致（会话 + task:run），Host/Origin 改写为 loopback。

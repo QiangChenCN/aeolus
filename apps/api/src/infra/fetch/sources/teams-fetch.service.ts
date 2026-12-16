@@ -131,7 +131,7 @@ export class TeamsFetchService {
 
   /** 打 xtop 取全量站点；失败抛错，由 fetchAll 决定回落兜底。 */
   private async fetchFromXtop(): Promise<TeamRef[]> {
-    // 复用共享 cookie（缺失才触发 Python 重登）—— 与其它取数同一份登录态。
+    // 复用共享 cookie —— 与其它取数同一份登录态。
     const cookie = await this.aeolus.ensure();
     const { url, body } = await this.sourceConfig.override('teams', {}, TEAMS_API, {});
 

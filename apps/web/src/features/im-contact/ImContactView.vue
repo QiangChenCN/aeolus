@@ -584,10 +584,6 @@ onUnmounted(() => {
 .dv-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
 .v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
 .dv-sel { width: 160px; }
-/* EP 的 daterange 默认宽度 350px 过长，压到 220px（仍容得下两个日期 + 分隔符），
-   flex:none 防止在窄屏被拉伸撑长整条工具栏。 */
-/* daterange 真实宽度由 EP 变量 --el-date-editor-daterange-width(默认350px) 控制，且 class
-   不透传到 date-picker 根元素；用外层包裹 + :deep 命中 .el-date-editor 改该变量。 */
 /* daterange 宽度由全局 element-overrides.css 的 --el-date-editor-daterange-width 统一控制 */
 .dv-date-tag { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
 .dv-range-tag { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }

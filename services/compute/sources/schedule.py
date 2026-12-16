@@ -9,8 +9,8 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 迁移前**逐字一致**（`result.data`，按天列表），调用方（`analytics/achievement.py`、
 `analytics/*`）无需改动。
 
-设计约定（见工作区永久记忆 get_data 约定）：
-- 每个 get_data 模块 = 一个接口；转发层也只负责「把这个接口的原始数据拿回来」
+设计约定：
+- 每个模块 = 一个接口；转发层也只负责「把这个接口的原始数据拿回来」
 - 所有查询参数（cookie / team_id / start_date / end_date）均由调用方传入
 - 禁止在模块内做：自动重登 / 展平(flatten) / 写盘 / CLI
 - 「Session 自动重登 / 调用编排」归调用方；排班展平已收进 `sources.flatten_schedule`
@@ -22,7 +22,7 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 - build_body(team_id, start_date, end_date)   组装请求体（现由 Nest 侧组装，此函数保留作对照）
 - AuthError                                   会话失效异常（由上层作为失败上报）
 
-上游接口地址与请求头**只保留在 Nest 侧**（`apps/api/src/modules/fetch/schedule-fetch.service.ts`）：
+上游接口地址与请求头**只保留在 Nest 侧**（`apps/api/src/infra/fetch/sources/schedule-fetch.service.ts`）：
 本模块不再持有任何风神 URL / headers 常量（2026-09-24 清理）。
 """
 import datetime

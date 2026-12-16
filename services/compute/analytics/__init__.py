@@ -12,5 +12,5 @@
   注意名字相近但不是一回事：本包叫 analytics，数据目录现在叫 apps/api/runtime/raw。
 
 子包：
-  · assessment/ —— 实时看板（运单/违规的近实时聚合）
+  · assessment/ / attend_period/ / bi/ / delivery_timeout/ / im_contact/ / standard/
 """

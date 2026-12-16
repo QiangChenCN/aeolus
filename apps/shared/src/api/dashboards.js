@@ -254,7 +254,7 @@ export function resetUserPw({ username, password }) {
 export function deleteUser(username) { return request('/admin/user/delete', j({ username })); }
 
 export function fetchRoles() { return request('/admin/roles'); }
-/** 菜单目录（带层级），供角色「菜单权限」页渲染勾选树。 */
+/** 菜单目录（带层级），供角色管理弹窗渲染勾选树。 */
 export function fetchMenuCatalog() { return request('/admin/menus'); }
 export function saveRole(op, payload = {}) {
   return request('/admin/role' + (op === 'update' ? '/update' : op === 'delete' ? '/delete' : ''),

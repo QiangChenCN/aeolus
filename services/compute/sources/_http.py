@@ -4,7 +4,7 @@
 背景（ADR 修订 1，2026-09-22）：**取数不是计算** —— 打风神接口的事（分页 / 反爬节奏 /
 限流退避 / 会话重登）整体归 NestJS。`sources/*` 因此从「接口客户端」变成「转发层」：
 把参数交给 Nest 的 `/api/fetch/*`，把 Nest 返回的**原始数据结构**原样交回调用方 ——
-上层（`analytics/*`、`analytics/assessment/*`）无需任何改动。
+上层（`analytics/*`、`analytics/domains/assessment/*`）无需任何改动。
 
 会话失效：Nest 的失败响应里带 `code`；`unwrap` 拿它与 `sources.session.SESSION_CODES`
 比对，命中即抛 `AuthError`。重登已归 Nest 独占（Nest 侧 `AeolusCookieService` 负责 validToken
@@ -26,9 +26,9 @@ _COMMON = os.path.join(PY_HOME, "common")
 if _COMMON not in sys.path:
     sys.path.insert(0, _COMMON)
 
-# 必须复用 `common.nest_client` 这同一个模块对象：main.py / handlers.py 都通过
-# `common.nest_client` 设置会话令牌（`set_session_token`），若此处单独 `import nest_client`
-# 会得到另一个模块实例，其会话令牌全局永远为空，导致考勤等取数请求不带 X-Token 被 Nest 401。
+# 必须复用 `common.nest_client` 这同一个模块对象：会话令牌设置在它上面，
+# 若此处单独 `import nest_client` 会得到另一个模块实例，其会话令牌全局永远为空，
+# 导致考勤等取数请求不带 X-Token 被 Nest 401。
 from common import nest_client  # noqa: E402
 
 
@@ -43,7 +43,7 @@ def call(path, payload=None, timeout=180):
 
 
 def unwrap(j, what):
-    """按 `{ok, code, error}` 拆包；会话类错误统一抛 `AuthError`（触发重登）。
+    """按 `{ok, code, error}` 拆包；会话类错误统一抛 `AuthError`。
 
     返回响应体本身，字段由调用方按各接口的名字自取（考勤是 `raw`、排班是 `rows`、
     违规是 `text`/`file_url`）。

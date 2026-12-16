@@ -1,8 +1,5 @@
 /**
  * 人事/花名册模块公共小工具。
- *
- * 此前 beijingNowStr / str 在 staff、riders、personnel-changes 三个服务各复制一份，
- * 逻辑漂移风险高，统一收敛到这里。
  */
 
 /** null/undefined → ''；其余 String() + 去首尾空白。 */

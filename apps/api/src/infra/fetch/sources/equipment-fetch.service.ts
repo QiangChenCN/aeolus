@@ -3,10 +3,10 @@ import { QuarkCreds, QuarkCredsService } from '../creds/quark-creds.service';
 import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
- * 骑手装备点亮明细取数（移植自 get_data/rider_equipment.py 的取数/解析部分）。
+ * 骑手装备点亮明细取数。
  *
  * 数据接口：Quark/Aeolus FBI 平台报表（reportId=860325）。
- * 凭证（DA cookie / 三件套 token）由 QuarkCredsService 从 Python 取，
+ * 凭证（DA cookie / 三件套 token）由 QuarkCredsService 统一兑换，
  * 本服务只负责「构造 params → POST WidgetAction → 解析二维表」。
  */
 export const EQUIPMENT_URL =

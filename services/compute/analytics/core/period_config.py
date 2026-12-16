@@ -3,7 +3,7 @@
 """时段出勤 —— 各时段起止时间 / 单量要求 / 时段权重配置（按月组织）。
 
 存储方案：单文件单月。每月一个 JSON，文件名即体现月份归属：
-    analytics/period_config_YYYY-MM.json
+    analytics/core/period_config_YYYY-MM.json
 
 选择该方案的理由（性能 / 可维护性权衡）：
   - 配置体量极小（单月 ≤ 数十个时段），单文件 JSON 足够，无需分片或数据库；
