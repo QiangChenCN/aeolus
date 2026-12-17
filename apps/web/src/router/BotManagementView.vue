@@ -65,9 +65,10 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue';
 import { useBotConfig } from '@shared/composables/useBotConfig.js';
-import BotAssemblyView from '../bot-assembly/BotAssemblyView.vue';
-import BotInstancesView from '../bot-instances/BotInstancesView.vue';
-import BotRobotView from '../bot-robot/BotRobotView.vue';
+// 本文件位于架构检查豁免的装配点（src/router/），负责把各 feature 页组装成三页签。
+import BotAssemblyView from '../features/bot-assembly/BotAssemblyView.vue';
+import BotInstancesView from '../features/bot-instances/BotInstancesView.vue';
+import BotRobotView from '../features/bot-robot/BotRobotView.vue';
 
 const tab = ref('overview');
 const diagnosticsLoading = ref(false);

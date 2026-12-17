@@ -56,7 +56,7 @@ import QweatherSettingsView from '../features/qweather-settings/QweatherSettings
 import BotRobotView from '../features/bot-robot/BotRobotView.vue';
 import BotInstancesView from '../features/bot-instances/BotInstancesView.vue';
 import BotAssemblyView from '../features/bot-assembly/BotAssemblyView.vue';
-import BotManagementView from '../features/bot-management/BotManagementView.vue';
+import BotManagementView from './BotManagementView.vue';
 import ProfileInfoView from '../features/profile-info/ProfileInfoView.vue';
 import PhotoRectifyView from '../features/photo-rectify/PhotoRectifyView.vue';
 import AiOfficialFrameView from '../features/ai-assistant/AiOfficialFrameView.vue';

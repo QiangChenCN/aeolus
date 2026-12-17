@@ -7,7 +7,8 @@ const here = dirname(fileURLToPath(import.meta.url));
 const features = resolve(here, '../../src/features');
 const read = (p) => readFileSync(resolve(features, p), 'utf-8');
 
-const manage = read('bot-management/BotManagementView.vue');
+// 三页签装配壳位于架构检查豁免的装配点 src/router/，不再属于某个 feature。
+const manage = readFileSync(resolve(here, '../../src/router/BotManagementView.vue'), 'utf-8');
 const assembly = read('bot-assembly/BotAssemblyView.vue');
 const instances = read('bot-instances/BotInstancesView.vue');
 const robot = read('bot-robot/BotRobotView.vue');
