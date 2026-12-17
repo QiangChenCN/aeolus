@@ -80,7 +80,7 @@ pnpm --filter aeolus-workbench-backend build
 #    单一配置来源 = 仓库根 .env（/opt/aeolus/.env）：systemd 的 EnvironmentFile 注入同一份，
 #    Nest 显式读它，Python 回读它兜底。不再维护 apps/api/.env（避免两份漂移）。
 if [ ! -f /opt/aeolus/.env ]; then
-  cp apps/api/.env.example /opt/aeolus/.env
+  cp .env.example /opt/aeolus/.env
 fi
 
 # 7.5) PostgreSQL 17：安装 + 建角色/库 + 把 DATABASE_URL 写进 .env（幂等，可重复跑）

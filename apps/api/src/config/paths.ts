@@ -2,34 +2,16 @@
  * 跨语言路径契约（monorepo 标准落地）。
  * 取代散落在各 service 的 `path.join(root, 'apps','api','runtime', X)` 硬编码拼接。
  *
- * - 仓库根：env `AEOLUS_REPO_ROOT` 优先；兜底只认 `.git`
- *   （apps/api 自身带 package.json，若用 package.json 兜底会误停在 apps/api，算错仓库根）。
+ * - 仓库根：唯一实现见 ./repo-root（env `AEOLUS_REPO_ROOT` → `PROJECT_ROOT` → `.git`），
  *   与 services/compute/analytics/core/paths.py 同算法、同 env 名。
  * - 子目录位置统一从仓库根 `config/paths.json` 读取，杜绝散落硬编码。
  */
 import * as fs from 'fs';
 import * as path from 'path';
+import { resolveRepoRoot } from './repo-root';
 
-const REPO_ROOT_ENV = 'AEOLUS_REPO_ROOT';
-
-function findRepoRoot(): string {
-  let d = path.resolve(process.cwd());
-  while (d && d !== path.dirname(d)) {
-    if (fs.existsSync(path.join(d, '.git'))) {
-      return d;
-    }
-    d = path.dirname(d);
-  }
-  return path.resolve(process.cwd(), '..');
-}
-
-function resolveRoot(): string {
-  return process.env[REPO_ROOT_ENV]
-    ? path.resolve(process.env[REPO_ROOT_ENV])
-    : process.env.PROJECT_ROOT
-      ? path.resolve(process.env.PROJECT_ROOT)
-      : findRepoRoot();
-}
+// 动态解析：dirs.* 每次调用都重算，以支持测试运行期注入临时根。
+const resolveRoot = (): string => resolveRepoRoot();
 
 // 进程启动时的根（兼容直接 import ROOT 的模块）。
 // dirs.* 内部走 resolveRoot() 动态解析，以支持运行时通过 env 覆盖（如单测注入临时 PROJECT_ROOT）。

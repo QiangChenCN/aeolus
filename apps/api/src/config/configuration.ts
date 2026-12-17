@@ -1,29 +1,21 @@
 import * as Joi from 'joi';
 import * as path from 'path';
-import * as fs from 'fs';
-
-/**
- * 仓库根定位：后端现位于 <repo>/apps/api（旧布局为仓库根级 backend/）。
- * 若仍用 `path.resolve(cwd, '..')` 作 PROJECT_ROOT，会多嵌套一层 apps
- * （如 apps/apps/api/runtime）。向上查找「同时含 apps/ 与 services/」的目录得到仓库根，
- * 与 Python 侧 `_find_repo_root()` 同口径，迁移前后均稳健。
- */
-function resolveRepoRoot(): string {
-  let d = path.resolve(process.cwd());
-  while (d && d !== path.dirname(d)) {
-    if (fs.existsSync(path.join(d, 'apps')) && fs.existsSync(path.join(d, 'services'))) {
-      return d;
-    }
-    d = path.dirname(d);
-  }
-  return path.resolve(process.cwd(), '..');
-}
+import { resolveRepoRoot } from './repo-root';
+import { schemaEntries } from './config.registry';
+import { validateConfigFiles } from './config.schema';
+import { validateRootConfigs } from './config.schema';
 
 // 在 ConfigModule.forRoot 读取前，给 PROJECT_ROOT / WORKBENCH_DIR 可靠默认值。
 // 否则各模块会把路径解析成 cwd-relative，导致运行时目录错位（如 apps/apps/...）。
 if (!process.env.PROJECT_ROOT) {
   process.env.PROJECT_ROOT = resolveRepoRoot();
 }
+
+// 启动期强校验仓库根 config/*.json：存在但结构损坏直接拒绝启动。
+// 放在配置模块加载的最早处，API / worker / bi-worker 三个进程共用本文件，统一 fail-fast。
+// 注：仅校验存在的文件，缺失则跳过（兼容临时根/测试夹具与未部署该文件的旧环境）。
+// 校验条目来自 config.registry 的 schemaEntries()——注册表是「有哪些配置」的唯一声明处。
+validateConfigFiles(resolveRepoRoot(), schemaEntries());
 if (!process.env.WORKBENCH_DIR) {
   // 后端现位于 apps/api（旧布局为仓库根级 backend/），统一收敛到后端自身目录。
   const cwd = process.cwd();
@@ -33,7 +25,7 @@ if (!process.env.WORKBENCH_DIR) {
 
 /**
  * 环境变量校验 Schema（启动时强校验，缺失/非法直接失败）。
- * 新增配置必须同步更新 .env.example 与本 Schema。
+ * 新增配置必须同步更新仓库根 .env.example（全量唯一模板）与本 Schema。
  */
 export const envValidationSchema = Joi.object({
   PORT: Joi.number().default(8787),

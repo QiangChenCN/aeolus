@@ -137,7 +137,7 @@ backend/
 
 - 业务错误抛 `HttpException` 子类或领域异常；由全局 Filter 归一。
 - 第三方/子进程失败必须带上下文字段（taskId、阶段、退出码），便于诊断。
-- 配置变更需同步更新 `.env.example` 与 `configuration.ts` 的校验 schema。
+- 配置变更需同步更新仓库根 `.env.example`（全量唯一 env 模板）与 `configuration.ts` 的 Joi 校验 schema；`apps/api/.env.example`、`deploy/.env.example` 已降级为指向根模板的存根，不再维护副本。
 
 ---
 

@@ -36,9 +36,11 @@ from pathlib import Path
 # （历史坑：旧结构有根 get_data/ 与 dashboard/get_data/ 两个同名包，sys.path 顺序会让裸
 #   import 命中嵌套那个、拿到不完整的成员。2026-09-24 已把嵌套门面合并进 sources/ 并改名，
 #  同名包冲突不复存在 —— 请勿再把任何包目录单独塞进 sys.path 把它变回来。）
-ROOT = str(Path(__file__).resolve().parent.parent)
+# 注意：此处的 COMPUTE_HOME 是 services/compute（计算服务自身目录），
+# 不是仓库根 ROOT（来自 analytics.core.paths）——勿再遮蔽 ROOT，避免误用。
+COMPUTE_HOME = str(Path(__file__).resolve().parent.parent)
 for _d in [
-    ROOT,
+    COMPUTE_HOME,
     os.path.join(PY_HOME, "workbench"),
     os.path.join(PY_HOME, "common"),
     os.path.join(PY_HOME, "tools"),

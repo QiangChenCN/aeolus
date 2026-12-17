@@ -25,14 +25,13 @@ import pytest
 
 
 def _repo_root():
-    d = os.path.dirname(os.path.abspath(__file__))
-    # 仓库根：含 .git 或根 package.json（目录名无关）
-    while d and d != os.path.dirname(d) and not (
-        os.path.exists(os.path.join(d, ".git"))
-        or os.path.exists(os.path.join(d, "package.json"))
-    ):
-        d = os.path.dirname(d)
-    return d
+    # 复用统一路径契约，避免测试与业务代码用两套根定位算法。
+    import sys
+
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+    from analytics.core.paths import repo_root
+
+    return repo_root()
 
 
 def test_architecture_boundaries():

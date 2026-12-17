@@ -22,10 +22,10 @@ cd apps/web && pnpm install --frozen-lockfile && pnpm --filter aeolus-workbench-
 
 echo "== 生成环境文件（.env 被 gitignore，全新部署需从模板生成；含密钥项请运维补全）=="
 # 单一配置来源 = 仓库根 /opt/aeolus/.env（Nest 显式读它，Python 回读它兜底）；该文件缺失会导致
-# systemd 直接拒绝启动（Failed to load environment files）。故缺失时必须从 apps/api/.env.example 生成。
+# systemd 直接拒绝启动（Failed to load environment files）。故缺失时必须从根 .env.example 生成。
 if [ ! -f /opt/aeolus/.env ]; then
-  cp apps/api/.env.example /opt/aeolus/.env
-  echo "已根据 apps/api/.env.example 生成 /opt/aeolus/.env（单一配置来源），请按需补全 AUTH_TOKEN / NEST_AUTH_TOKEN 后重启服务"
+  cp .env.example /opt/aeolus/.env
+  echo "已根据 .env.example 生成 /opt/aeolus/.env（单一配置来源），请按需补全 AUTH_TOKEN / NEST_AUTH_TOKEN 后重启服务"
 fi
 
 echo "== 同步 systemd 单元并重启服务 =="

@@ -10,14 +10,25 @@ import os
 
 
 def _repo_root() -> str:
-    here = os.path.dirname(os.path.abspath(__file__))
-    # 仓库根：含 .git 或根 package.json（目录名无关）
-    while here and here != os.path.dirname(here) and not (
-        os.path.exists(os.path.join(here, ".git"))
-        or os.path.exists(os.path.join(here, "package.json"))
-    ):
-        here = os.path.dirname(here)
-    return here
+    """仓库根：复用统一路径契约（env AEOLUS_REPO_ROOT/PROJECT_ROOT → .git）。
+
+    独立运行时（如单模块脚本、analytics 尚未入 sys.path）回退到同算法内联实现，
+    避免此处再出现「.git 或 package.json」这类会误停在 apps/api 的第三套算法。
+    """
+    try:
+        from analytics.core.paths import repo_root
+
+        return repo_root()
+    except ImportError:
+        env = os.environ.get("AEOLUS_REPO_ROOT") or os.environ.get("PROJECT_ROOT")
+        if env:
+            return os.path.abspath(env)
+        here = os.path.dirname(os.path.abspath(__file__))
+        while here and here != os.path.dirname(here):
+            if os.path.exists(os.path.join(here, ".git")):
+                return here
+            here = os.path.dirname(here)
+        return here
 
 
 def get_database_url() -> "str | None":
