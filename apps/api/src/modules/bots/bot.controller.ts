@@ -1,14 +1,18 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { Body, Controller, Get, Post } from '@nestjs/common';
-import { BotConfigService } from './bot-config.service';
+import { Body, Controller, Get, Inject, Post } from '@nestjs/common';
+import { BotConfigService, SECRET_MASK } from './bot-config.service';
 import { BotRegistryService } from './bot-registry.service';
 import { BotManifestService } from './bot-manifest.service';
 import { BotGatewayService } from './bot-gateway.service';
+import { BotDiagnosticsService } from './bot-diagnostics.service';
+import { BOTS, Bot } from './bot.interface';
+import { listChannelManifests } from './channel-manifest';
+import { SaveBotConfigDto, SaveCredentialsDto, UpdateBotDto } from './bot.dto';
 
 /**
- * 机器人配置端点（前端「机器人」模块调用）。
- * 控制面只依赖网关聚合器，不感知具体渠道实现；新增渠道无需改动本控制器。
- * 路由→权限由 AccessGuard 按 permissions.ts 自动裁决（admin:bot）。
+ * 机器人管理端点（前端「Bot 管理」调用）。
+ * 控制面只依赖网关聚合器与配置服务，不感知具体渠道实现；
+ * 入参由全局 ValidationPipe + DTO 白名单校验（见 main.ts）。
  */
 @Controller('api')
 export class BotController {
@@ -17,16 +21,25 @@ export class BotController {
     private readonly gateway: BotGatewayService,
     private readonly registry: BotRegistryService,
     private readonly manifest: BotManifestService,
+    private readonly diag: BotDiagnosticsService,
+    @Inject(BOTS) private readonly bots: Bot[],
   ) {}
 
-  /** 读取脱敏后的全局开关配置（AI 打字 / 超时 / 总开关）。 */
+  /** 渠道清单：label / 能力 / 凭据字段 / 是否实现，前端据此动态渲染表单。 */
+  @RequirePerm('admin:bot')
+  @Get('bot/channels')
+  channels() {
+    return { ok: true, channels: listChannelManifests(), secretMask: SECRET_MASK };
+  }
+
+  /** 脱敏后的全局开关配置。 */
   @RequirePerm('admin:bot')
   @Get('bot/config')
   getConfig() {
     return { ok: true, config: this.cfg.getConfig() };
   }
 
-  /** 机器人实例清单 + 全渠道连接状态（前端「实例管理」页）。 */
+  /** 实例清单 + 全渠道连接状态。 */
   @RequirePerm('admin:bot')
   @Get('bot/status')
   botStatus() {
@@ -39,59 +52,80 @@ export class BotController {
     };
   }
 
-  /** 保存全局开关并热重载 Stream 长连接（凭据变化即时生效）。打字效果为实例级配置。 */
+  /** 诊断快照：事件环形缓冲 + 计数 + 各实例 check/diag 结果。 */
+  @RequirePerm('admin:bot')
+  @Get('bot/diagnostics')
+  async diagnostics() {
+    const checks = await Promise.all(this.bots.map(async (bot) => {
+      try {
+        const r = await bot.check();
+        return { botId: bot.botId, displayName: bot.displayName, ok: !!r.ok, detail: r.detail || '' };
+      } catch (e) {
+        return { botId: bot.botId, displayName: bot.displayName, ok: false, detail: (e as Error).message };
+      }
+    }));
+    const details = await Promise.all(this.bots.map(async (bot) => {
+      try {
+        return { botId: bot.botId, data: await bot.diag() };
+      } catch (e) {
+        return { botId: bot.botId, data: { error: (e as Error).message } };
+      }
+    }));
+    return { ok: true, ...this.diag.snapshot(), checks, diagnostics: details };
+  }
+
+  /** 保存全局开关（凭据内容变化才需要全量重连）。 */
   @RequirePerm('admin:bot')
   @Post('bot/config')
-  async saveConfig(@Body() b: Record<string, any>) {
-    const config = this.cfg.saveConfig({
-      botEnabled: b?.botEnabled,
-    });
+  async saveConfig(@Body() b: SaveBotConfigDto) {
+    const config = this.cfg.saveConfig({ botEnabled: b.botEnabled });
     const reload = await this.gateway.reload();
+    this.diag.record('config', `总开关保存并重载（${reload.detail}）`);
     return { ok: true, config, reload };
   }
 
-  /** 凭据分组列表（脱敏，secret 不外泄）。 */
+  /** 凭据分组列表（脱敏，secret 只回显占位符）。 */
   @RequirePerm('admin:bot')
   @Get('bot/credentials')
   getCredentials() {
     return { ok: true, groups: this.cfg.listGroups() };
   }
 
-  /** 保存凭据分组（整体替换；secret 留空表示不修改）。保存后热重载连接。 */
+  /** 整体替换凭据分组；secret 留 ****** 表示沿用原值。凭据变化后全量重建连接。 */
   @RequirePerm('admin:bot')
   @Post('bot/credentials')
-  async saveCredentials(@Body() b: Record<string, any>) {
+  async saveCredentials(@Body() b: SaveCredentialsDto) {
     try {
-      const groups = this.cfg.saveGroups(b?.groups || []);
+      const groups = this.cfg.saveGroups(b.groups as unknown as Array<Record<string, unknown>>);
       const reload = await this.gateway.reload();
+      this.diag.record('config', `凭据分组已保存并重载（${groups.length} 组）`);
       return { ok: true, groups, reload };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }
   }
 
-  /** 仅重新连接 Stream（不动配置）。 */
+  /** 全量重连（不动配置）。 */
   @RequirePerm('admin:bot')
   @Post('bot/reload')
   async reload() {
-    return { ok: true, reload: await this.gateway.reload() };
+    const reload = await this.gateway.reload();
+    this.diag.record('connection', `手动重连：${reload.detail}`);
+    return { ok: true, reload };
   }
 
   /**
-   * 单个机器人实例配置：在线启停（enabled）、凭据分组绑定（credentialsRef）、展示名（displayName）。
-   * 仅改 enabled 不需重连；改 credentialsRef 需重建连接（自动 reload）；displayName 仅覆盖展示名。
+   * 实例补丁：启停 / 凭据绑定变化走增量同步，仅展示名与实例参数不触发重连。
    */
   @RequirePerm('admin:bot')
   @Post('bot/bots')
-  async setBot(
-    @Body() b: { botId?: string; enabled?: boolean; credentialsRef?: string; displayName?: string; queryTimeout?: number; aiCardTyping?: boolean; carryMinHours?: number },
-  ) {
-    if (!b?.botId) return { ok: false, error: 'botId 必填' };
-    let needReload = false;
+  async setBot(@Body() b: UpdateBotDto) {
+    let needSync = false;
     if (typeof b.enabled === 'boolean') {
       if (!this.registry.setEnabled(b.botId, b.enabled)) {
         return { ok: false, error: '未知 botId: ' + b.botId };
       }
+      needSync = true;
     }
     if (typeof b.credentialsRef === 'string') {
       const ref = b.credentialsRef.trim();
@@ -108,7 +142,7 @@ export class BotController {
       if (!this.registry.setCredentialsRef(b.botId, ref)) {
         return { ok: false, error: '凭据绑定失败（botId 不存在）' };
       }
-      needReload = true;
+      needSync = true;
     }
     if (typeof b.displayName === 'string') {
       if (!this.manifest.setDisplayName(b.botId, b.displayName)) {
@@ -120,17 +154,8 @@ export class BotController {
         return { ok: false, error: '查询超时设置失败（botId 不存在或数值非法）' };
       }
     }
-    if (typeof b.aiCardTyping === 'boolean') {
-      if (!this.manifest.setAiCardTyping(b.botId, b.aiCardTyping)) {
-        return { ok: false, error: '打字效果保存失败（botId 不存在）' };
-      }
-    }
-    if (typeof b.carryMinHours === 'number') {
-      if (!this.manifest.setCarryMinHours(b.botId, b.carryMinHours)) {
-        return { ok: false, error: '全天背单门槛保存失败（botId 不存在或数值非法，须 0~24 小时）' };
-      }
-    }
-    const reload = needReload ? await this.gateway.reload() : null;
-    return { ok: true, bots: this.registry.listStatus(), reload };
+    const sync = needSync ? await this.gateway.sync(this.registry.activeRefs()) : null;
+    if (sync) this.diag.record('config', `实例 ${b.botId} 变更并同步连接（${sync.detail}）`);
+    return { ok: true, bots: this.registry.listStatus(), reload: sync };
   }
 }

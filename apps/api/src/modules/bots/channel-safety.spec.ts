@@ -32,7 +32,7 @@ describe('渠道安全校验', () => {
       fs: { type: 'feishu' },
     };
     const cfg = { getGroup: (id: string) => groups[id] || null };
-    const registry = new BotRegistryService([bot] as any, manifest as any, cfg as any);
+    const registry = new BotRegistryService([bot] as any, manifest as any, cfg as any, {} as any);
 
     expect(registry.channelMismatch(bot as any, 'ding')).toBe(false);
     expect(registry.channelMismatch(bot as any, 'legacy')).toBe(false);
@@ -40,5 +40,20 @@ describe('渠道安全校验', () => {
     expect(registry.channelMismatch(bot as any, 'fs')).toBe(true);
     // 凭据不存在时不拦截，由网关侧标记 missingCredential
     expect(registry.channelMismatch(bot as any, 'missing')).toBe(false);
+  });
+
+  it('typingEnabledForRef 只按凭据分组与渠道能力判定，与实例清单无关', () => {
+    const groups: Record<string, { type?: string; aiCardTyping?: boolean }> = {
+      ding: { type: 'dingtalk' },
+      dingOff: { type: 'dingtalk', aiCardTyping: false },
+      wc: { type: 'wecom', aiCardTyping: true },
+    };
+    const cfg = { getGroup: (id: string) => groups[id] || null };
+    // 空实例清单 + 空 manifest：证明判定不再遍历 bot 或读取实例覆盖。
+    const registry = new BotRegistryService([] as any, {} as any, cfg as any, {} as any);
+    expect(registry.typingEnabledForRef('ding')).toBe(true);
+    expect(registry.typingEnabledForRef('dingOff')).toBe(false);
+    expect(registry.typingEnabledForRef('wc')).toBe(false);
+    expect(registry.typingEnabledForRef('missing')).toBe(false);
   });
 });

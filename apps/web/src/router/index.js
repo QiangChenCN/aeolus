@@ -56,6 +56,7 @@ import QweatherSettingsView from '../features/qweather-settings/QweatherSettings
 import BotRobotView from '../features/bot-robot/BotRobotView.vue';
 import BotInstancesView from '../features/bot-instances/BotInstancesView.vue';
 import BotAssemblyView from '../features/bot-assembly/BotAssemblyView.vue';
+import BotManagementView from '../features/bot-management/BotManagementView.vue';
 import ProfileInfoView from '../features/profile-info/ProfileInfoView.vue';
 import PhotoRectifyView from '../features/photo-rectify/PhotoRectifyView.vue';
 import AiOfficialFrameView from '../features/ai-assistant/AiOfficialFrameView.vue';
@@ -172,12 +173,14 @@ const routes = [
       {
         path: 'bot',
         name: 'bot-settings',
-        redirect: { name: 'bot-assembly' },
+        redirect: { name: 'bot-manage' },
         children: [
           { path: 'assembly', name: 'bot-assembly', component: BotAssemblyView, meta: { title: '全局配置', kind: 'botcfg', id: 'assembly', perm: 'admin:bot' } },
           { path: 'credentials', name: 'bot-credentials', component: BotRobotView, meta: { title: '凭证管理', kind: 'botcfg', id: 'credentials', perm: 'admin:bot' } },
           { path: 'instances', name: 'bot-instances', component: BotInstancesView, meta: { title: '实例管理', kind: 'botcfg', id: 'instances', perm: 'admin:bot' } },
         ] },
+      // 统一入口：旧三个子路由保留兼容收藏夹深链
+      { path: 'bot/manage', name: 'bot-manage', component: BotManagementView, meta: { title: 'Bot 管理', kind: 'botcfg', id: 'manage', perm: 'admin:bot' } },
       // 外部服务凭证：风神 / MinIO / 和风天气（均为一次性外部凭证写入，极低频）
       {
         path: 'settings/credentials',
@@ -273,9 +276,10 @@ const MENU_KEY_BY_ROUTE = {
   groups: 'tools:groups',
   'ai-assistant': 'aiAssistant',
   'integrations-settings': 'sys:integrations',
-  'bot-assembly': 'bot:assembly',
-  'bot-credentials': 'bot:credentials',
-  'bot-instances': 'bot:instances',
+  'bot-manage': 'bot:manage',
+  'bot-assembly': 'bot:manage',
+  'bot-credentials': 'bot:manage',
+  'bot-instances': 'bot:manage',
   'credentials-settings': 'sys:credentials',
   sources: 'sys:sources',
   rbac: 'sys:rbac',

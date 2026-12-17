@@ -6,7 +6,6 @@ import { formatReply } from './format-reply';
 import { Standard } from './standards';
 import { RiderQueryService, RiderQueryResult, StdAchievementConfig } from './rider-query.service';
 import { ConfigService as AppConfigService } from '../../../config/config.service';
-import { BotManifestService } from '../../bot-manifest.service';
 
 /** 北京时间当前月份 YYYY-MM（运力达成按「月 × 站」取档位）。 */
 function bjMonth(): string {
@@ -36,14 +35,8 @@ export class StdAchievementBot implements Bot {
     private readonly config: ConfigService,
     private readonly riderQuery: RiderQueryService,
     private readonly appConfig: AppConfigService,
-    private readonly manifest: BotManifestService,
   ) {
     this.cfg = this.loadConfig();
-  }
-
-  /** 实例级全天背单门槛（小时）；0 表示不考核。 */
-  private carryMinHours(): number {
-    return this.manifest.getCarryMinHours(this.botId);
   }
 
   private loadConfig(): StdAchievementConfig {
@@ -119,11 +112,11 @@ export class StdAchievementBot implements Bot {
       }
       // 仅对「查到唯一骑手」的情况做运力等级评定；考核设置未配置 → 直接提示错误
       if (data.status === 'ok') {
-        const levels = this.resolveLevels(data.team_id);
-        if (!levels) return this.unconfiguredReply(data.team_id);
+        const std = this.resolveStandard(data.team_id);
+        if (!std) return this.unconfiguredReply(data.team_id);
         return {
           kind: 'markdown',
-          content: formatReply(query, data, true, levels, this.carryMinHours()),
+          content: formatReply(query, data, true, std.levels, std.carryMinHours),
           title: '查询结果',
           state: 'ok',
         };
@@ -146,15 +139,27 @@ export class StdAchievementBot implements Bot {
     }
   }
 
-  /** 解析某站点的运力等级档位；该 (月,站) 未在「考核设置」中配置则返回 null。 */
-  private resolveLevels(teamId: string | number | null | undefined): Standard[] | null {
+  /**
+   * 读取「实时监控 → 考核设置 → 标准达成设置」中该 (月,站) 的档位与全天背单时长门槛。
+   * 站点未参与该月考核时返回 null；门槛缺省/非法按「不考核」处理。
+   */
+  private resolveStandard(teamId: string | number | null | undefined): {
+    levels: Standard[];
+    carryMinHours: number;
+  } | null {
     if (teamId == null) return null;
     const month = bjMonth();
     const settings = this.appConfig.getStandardGradeSettings(month) as {
-      teams?: Record<string, unknown>;
+      teams?: Record<string, { carry_min_hours?: number }>;
+      default?: { carry_min_hours?: number };
     };
-    if (!settings.teams || !settings.teams[String(teamId)]) return null;
-    return this.appConfig.getStandardGradeLevels(month, teamId);
+    const site = settings.teams?.[String(teamId)];
+    if (!site) return null;
+    const n = Number(site.carry_min_hours ?? settings.default?.carry_min_hours);
+    return {
+      levels: this.appConfig.getStandardGradeLevels(month, teamId),
+      carryMinHours: Number.isFinite(n) ? Math.max(0, Math.min(24, n)) : 0,
+    };
   }
 
   /** 考核设置未配置时的错误提示。 */
@@ -177,11 +182,11 @@ export class StdAchievementBot implements Bot {
       const data = await this.riderQuery.query(riderId, this.cfg);
       // 仅对「查到唯一骑手」的情况评级；考核设置未配置 → 直接提示错误
       if (data.status === 'ok') {
-        const levels = this.resolveLevels(data.team_id);
-        if (!levels) return this.unconfiguredReply(data.team_id);
+        const std = this.resolveStandard(data.team_id);
+        if (!std) return this.unconfiguredReply(data.team_id);
         return {
           kind: 'markdown',
-          content: formatReply(riderId, data, true, levels, this.carryMinHours()),
+          content: formatReply(riderId, data, true, std.levels, std.carryMinHours),
           title: '查询结果',
           state: 'ok',
         };

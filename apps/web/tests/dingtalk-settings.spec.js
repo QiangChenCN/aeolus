@@ -67,7 +67,7 @@ test.beforeEach(async ({ page }) => {
         gatewayConnected: true,
         botEnabled: true,
         detail: '',
-        bots: [{ botId: 'std-achievement', displayName: '运力达成查询', type: 'dingtalk', enabled: true, credentialsRef: 'dingtalk:achievement', queryTimeout: 60, aiCardTyping: true }],
+        bots: [{ botId: 'std-achievement', displayName: '运力达成查询', type: 'dingtalk', enabled: true, credentialsRef: 'dingtalk:achievement', queryTimeout: 60 }],
         connections: [{ ref: 'dingtalk:achievement', connected: true }],
       }),
     }),
@@ -77,7 +77,7 @@ test.beforeEach(async ({ page }) => {
       status: 200,
       contentType: 'application/json',
       body: JSON.stringify({
-        groups: [{ id: 'dingtalk:achievement', label: '达成查询', type: 'dingtalk', clientId: 'ding123', hasSecret: true, enabled: true }],
+        groups: [{ id: 'dingtalk:achievement', label: '达成查询', type: 'dingtalk', clientId: 'ding123', hasSecret: true, enabled: true, aiCardTyping: true }],
       }),
     }),
   );

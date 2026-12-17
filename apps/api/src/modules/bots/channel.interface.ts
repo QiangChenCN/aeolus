@@ -1,12 +1,9 @@
 /** 渠道抽象层：把「机器人控制面」与具体 IM 渠道解耦。 */
 
-/** 已支持的渠道类型。新增渠道时在此追加，并在模块里注册对应 ChannelGateway。 */
-export const CHANNEL_TYPES = ['dingtalk', 'wecom', 'feishu'] as const;
-export type ChannelType = (typeof CHANNEL_TYPES)[number];
-
-export function isChannelType(v: unknown): v is ChannelType {
-  return typeof v === 'string' && (CHANNEL_TYPES as readonly string[]).includes(v);
-}
+export { CHANNEL_TYPES, isChannelType } from './channel-manifest';
+export type { ChannelManifest, CredentialFieldDef } from './channel-manifest';
+/** 兼容旧代码中的渠道类型标注；清单驱动后取值仍为 string。 */
+export type ChannelType = string;
 
 /** 统一连接快照（前端状态列 / 网关自检共用）。 */
 export interface ChannelConnection {
@@ -24,12 +21,13 @@ export interface GatewayReloadResult {
 }
 
 /**
- * 渠道网关契约。每个渠道实现一套（建连/断开/收消息/回复），控制面只依赖此接口。
- * 新渠道接入时新建实现并在 bots.module.ts 的 GATEWAYS 注册。
+ * 渠道网关契约。新增渠道时新建实现并在 bots.module.ts 的 GATEWAYS 注册。
+ * sync() 为可选增量同步：只建/断变化的 ref；未实现时聚合器回退到 reload()。
  */
 export interface ChannelGateway {
   readonly channel: string;
   reload(): Promise<GatewayReloadResult>;
+  sync?(refs: string[]): Promise<GatewayReloadResult>;
   listConnections(): ChannelConnection[];
   isConnected(): boolean;
 }

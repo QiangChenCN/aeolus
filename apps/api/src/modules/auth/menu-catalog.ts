@@ -137,9 +137,7 @@ export const MENU_CATALOG: MenuNode[] = [
   },
   {
     key: 'bot', title: 'Bot 管理', icon: 'Robot', children: [
-      { key: 'bot:assembly', title: '全局配置', icon: 'Monitor', kind: 'botcfg', id: 'assembly', perm: 'admin:bot' },
-      { key: 'bot:credentials', title: '凭证管理', icon: 'Key', kind: 'botcfg', id: 'credentials', perm: 'admin:bot' },
-      { key: 'bot:instances', title: '实例管理', icon: 'Cpu', kind: 'botcfg', id: 'instances', perm: 'admin:bot' },
+      { key: 'bot:manage', title: '管理控制台', icon: 'Monitor', kind: 'botcfg', id: 'manage', perm: 'admin:bot' },
     ],
   },
   {

@@ -549,7 +549,11 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const r = this.loadRoles()[role];
     if (!r) return [];
     if (role === 'admin' || r.all || r.menus === undefined) return [...ALL_MENU_KEYS];
-    return [...new Set((r.menus || []).filter((k) => ALL_MENU_KEYS.has(k)))].sort();
+    // Bot 管理三个旧菜单键（assembly/credentials/instances）已合并为 bot:manage，
+    // 历史角色若显式绑定过旧键，映射到新键，避免升级后 Bot 菜单莫名消失。
+    const LEGACY_BOT_MENUS = new Set(['bot:assembly', 'bot:credentials', 'bot:instances']);
+    const keys = (r.menus || []).map((k) => (LEGACY_BOT_MENUS.has(k) ? 'bot:manage' : k));
+    return [...new Set(keys.filter((k) => ALL_MENU_KEYS.has(k)))].sort();
   }
 
   /**

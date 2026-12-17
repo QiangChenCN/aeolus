@@ -48,4 +48,12 @@ export class DingtalkClientProvider {
   invalidate(): void {
     this.cache.clear();
   }
+
+  /**
+   * 单个 ref 断开后必须使其缓存失效：DWClient.disconnect() 后不可复用同一实例重连，
+   * 否则实例禁用→再启用时 connectRef 会拿到已断开的 client，出现「显示已连接但不收消息」。
+   */
+  invalidateRef(ref: string): void {
+    this.cache.delete(ref);
+  }
 }

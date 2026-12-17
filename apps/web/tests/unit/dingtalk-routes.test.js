@@ -42,22 +42,22 @@ describe('机器人与三方集成路由结构', () => {
     expect(routeByPath('/bot/dingtalk').redirect.name).toBe('integrations-settings');
   });
 
-  it('全局配置为第一个子页，也是默认落地页', () => {
+  it('统一入口是默认落地页，旧子页保留兼容', () => {
     const parent = routeByPath('/bot');
-    expect(parent.redirect.name).toBe('bot-assembly');
-    const childOrder = router.getRoutes()
-      .filter((r) => r.name && r.name.startsWith('bot-') && r.path.startsWith('/bot/'))
-      .map((r) => r.path);
-    expect(childOrder[0]).toBe('/bot/assembly');
+    expect(parent.redirect.name).toBe('bot-manage');
+    const manage = routeByPath('/bot/manage');
+    expect(manage.name).toBe('bot-manage');
+    expect(manage.meta.title).toBe('Bot 管理');
+    expect(manage.meta.menuKey).toBe('bot:manage');
   });
 
-  it('三个子页（全局配置/凭证/实例）均为 admin:bot 保护的 botcfg 页面', () => {
-    for (const p of ['/bot/credentials', '/bot/instances', '/bot/assembly']) {
+  it('统一入口与兼容子页均为 admin:bot 保护的 botcfg 页面', () => {
+    for (const p of ['/bot/manage', '/bot/credentials', '/bot/instances', '/bot/assembly']) {
       const r = routeByPath(p);
-      expect(r).toBeTruthy();
-      expect(r.meta.perm).toBe('admin:bot');
-      expect(r.meta.kind).toBe('botcfg');
-      expect(r.meta.menuKey).toBe(`bot:${p.split('/').pop()}`);
+      expect(r, p).toBeTruthy();
+      expect(r.meta.perm, p).toBe('admin:bot');
+      expect(r.meta.kind, p).toBe('botcfg');
+      expect(r.meta.menuKey, p).toBe('bot:manage');
     }
     expect(routeByPath('/bot/assembly').meta.title).toBe('全局配置');
   });

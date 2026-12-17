@@ -1,9 +1,14 @@
 <template>
-  <div class="bi">
-    <h1 class="v-title">实例管理</h1>
-    <p class="muted bi-lead">实例运行参数与连接状态在此管理（连接状态仅在此页呈现）。总开关、重连与凭据绑定请到「全局配置」，应用凭据在「凭证管理」创建。</p>
+  <div class="bi" :class="{ 'bi-embedded': embedded }">
+    <!-- 内嵌到统一管理页时由父页标题与页签承载定位；独立访问旧路由时保留标题与说明 -->
+    <template v-if="!embedded">
+      <h1 class="v-title">实例管理</h1>
+      <p class="muted bi-lead">
+        实例参数、凭据绑定与连接状态在此统一管理。总开关、重连与运行诊断在「总览」，应用凭据在「凭据管理」创建。
+      </p>
+    </template>
 
-    <section class="bi-card">
+    <el-card class="bi-card" shadow="never">
       <h3 class="bi-h">实例清单</h3>
       <div v-if="!status.bots.length" class="bi-empty muted">
         <span>加载中…</span>
@@ -20,6 +25,25 @@
           </template>
         </el-table-column>
         <el-table-column prop="botId" label="botId" min-width="150" />
+        <el-table-column label="实例渠道" width="110">
+          <template #default="{ row }">
+            <el-tag size="default" type="info">{{ typeLabel(row.type) }}</el-tag>
+          </template>
+        </el-table-column>
+        <!-- 组装内聚在此：绑定下拉只列同渠道凭据，历史异渠道绑定保留以便发现 -->
+        <el-table-column label="绑定凭据分组" min-width="250">
+          <template #default="{ row }">
+            <el-select
+              :model-value="row.credentialsRef || ''"
+              size="default"
+              :loading="!!row._binding"
+              placeholder="未绑定"
+              @change="(v) => bindBot(row, v)">
+              <el-option label="未绑定" value="" />
+              <el-option v-for="c in credsFor(row)" :key="c.id" :label="c.label + '（' + c.id + '）'" :value="c.id" />
+            </el-select>
+          </template>
+        </el-table-column>
         <el-table-column label="推送渠道" width="110">
           <template #default="{ row }">
             <el-tag
@@ -29,14 +53,6 @@
               {{ typeLabel(findCred(row.credentialsRef).type) }}
             </el-tag>
             <span v-else class="muted">—</span>
-          </template>
-        </el-table-column>
-        <el-table-column label="凭据分组" min-width="210">
-          <template #default="{ row }">
-            <span v-if="row.credentialsRef && findCred(row.credentialsRef)" class="inst-cred">
-              {{ findCred(row.credentialsRef).label }}（{{ row.credentialsRef }}）
-            </span>
-            <span v-else class="muted">{{ row.credentialsRef || '未绑定' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="查询超时(秒)" width="140">
@@ -49,29 +65,6 @@
               controls-position="right"
               :loading="!!row._saving"
               @change="(v) => setBotTimeout(row, v)" />
-          </template>
-        </el-table-column>
-        <el-table-column label="全天背单门槛(h)" width="150">
-          <template #default="{ row }">
-            <el-input-number
-              :model-value="row.carryMinHours"
-              :min="0"
-              :max="24"
-              :step="0.5"
-              :precision="1"
-              size="default"
-              controls-position="right"
-              :loading="!!row._saving"
-              @change="(v) => setBotCarryHours(row, v)" />
-          </template>
-        </el-table-column>
-        <el-table-column label="打字效果" width="100">
-          <template #default="{ row }">
-            <el-switch
-              :model-value="row.aiCardTyping !== false"
-              size="default"
-              :loading="!!row._saving"
-              @change="(v) => setBotTyping(row, v)" />
           </template>
         </el-table-column>
         <el-table-column label="状态" min-width="140">
@@ -93,9 +86,10 @@
         </el-table-column>
       </el-table>
       <p class="muted bi-tip">
-        「状态」列为本模块唯一的连接状态视图，「打字效果」为实例级开关（钉钉 AI 卡片逐字动画）；「全天背单门槛」用于运力达成评级（单位小时，0 表示不考核，缺省 4）。凭据绑定请在「全局配置」完成——那里一屏看全所有实例的绑定关系；未绑定的实例不参与消息收发。
+        「绑定凭据分组」为本模块唯一的组装入口，下拉只列同渠道凭据（历史异渠道绑定会保留以便发现）；「状态」列是唯一的连接与组装状态视图。
+        运力达成评级的全天背单时长门槛按「实时监控 → 考核设置 → 标准达成设置」的月 × 站点配置读取；钉钉 AI 卡片打字效果按凭据分组配置，在「凭据管理」编辑。未绑定的实例不参与消息收发。
       </p>
-    </section>
+    </el-card>
   </div>
 </template>
 
@@ -104,24 +98,35 @@ import { onMounted, onUnmounted } from 'vue';
 import { useBotConfig } from '@shared/composables/useBotConfig.js';
 
 const {
-  status, loadAll, toggleBot, renameInstance, setBotTimeout, setBotCarryHours, setBotTyping,
+  status, creds, loadAll, toggleBot, bindBot, renameInstance, setBotTimeout,
   refConnected, credExists, credEnabled, credHasSecret, channelMismatch, typeLabel, findCred, activate, deactivate,
 } = useBotConfig();
 
-onMounted(async () => { activate(); await loadAll(); });
-onUnmounted(deactivate);
+// 内嵌到统一管理页时由父页统一加载与轮询；独立访问旧路由时自行加载。
+const props = defineProps({ embedded: { type: Boolean, default: false } });
+
+/** 绑定下拉只列同渠道凭据；历史异渠道绑定保留该项以便发现。 */
+function credsFor(row) {
+  const same = creds.value.filter((c) => (c.type || 'dingtalk') === (row.type || 'dingtalk'));
+  const current = creds.value.find((c) => c.id === row.credentialsRef);
+  return current && !same.includes(current) ? [current, ...same] : same;
+}
+
+onMounted(async () => { if (!props.embedded) { activate(); await loadAll(); } });
+onUnmounted(() => { if (!props.embedded) deactivate(); });
 </script>
 
 <style scoped>
 .bi { padding: var(--sp-20); }
+/* 内嵌到统一管理页时父页已有 20px 留白，避免叠加导致卡片左右不对齐 */
+.bi-embedded { padding: 0; }
 .v-title { margin: 0 0 var(--sp-8); font-size: var(--el-font-size-extra-large); }
 .bi-lead { margin: 0 0 var(--sp-16); }
-.bi-card { background: var(--surface); border: 1px solid var(--el-border-color); border-radius: var(--r-lg); padding: var(--sp-16) var(--sp-20); margin-bottom: var(--sp-16); }
+.bi-card { margin-bottom: var(--sp-16); }
 .bi-h { margin: 0 0 var(--sp-12); font-size: var(--el-font-size-medium); }
 .bi-table { margin-top: var(--sp-8); }
 .bi-table :deep(.el-input-number) { width: 120px; }
 .bi-tip { margin-top: var(--sp-8); }
-.inst-cred { color: var(--el-text-color-primary); }
 .bi-empty { padding: var(--sp-24); }
 .muted { color: var(--el-text-color-secondary); }
 </style>

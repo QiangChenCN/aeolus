@@ -69,4 +69,9 @@ export class WecomClientProvider {
   invalidate(): void {
     this.cache.clear();
   }
+
+  /** 单个 ref 断开后使缓存失效，避免再次启用时复用已断开的 WSClient。 */
+  invalidateRef(ref: string): void {
+    this.cache.delete(ref);
+  }
 }

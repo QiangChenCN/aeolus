@@ -88,12 +88,7 @@ export class DingtalkStreamGateway implements OnModuleInit, OnModuleDestroy, Cha
     this.logger.log('DingTalk Stream 网关共建立 %d 个连接', this.clients.size);
   }
 
-  /**
-   * 热重载：凭据/开关/绑定变化后重连。返回当前状态快照（供前端展示）。
-   *  - 禁用：断开全部，网关停摆。
-   *  - 否则：使凭据缓存失效 → 断开全部 → 按最新 refsToConnect 重建（凭据变化总是全量重建，
-   *    连接数通常为个位数，秒级完成，可接受）。
-   */
+  /** 热重载：凭据内容变化后全量断连重建（保留历史语义）。 */
   async reload(): Promise<GatewayReloadResult> {
     if (!this.cfg.isBotEnabled()) {
       this.detachAll();
@@ -110,15 +105,56 @@ export class DingtalkStreamGateway implements OnModuleInit, OnModuleDestroy, Cha
     };
   }
 
-  private detachAll(): void {
-    for (const client of this.clients.values()) {
-      try {
-        client.disconnect();
-      } catch {
-        /* ignore */
+  /**
+   * 增量同步：实例启停 / 凭据绑定变化时调用。
+   * 凭据内容未变，client 缓存可直接复用——只断开不再引用的 ref、新建新增的 ref。
+   */
+  async sync(desiredRefs: string[]): Promise<GatewayReloadResult> {
+    if (!this.cfg.isBotEnabled()) {
+      this.detachAll();
+      return { ok: true, started: false, detail: '机器人已禁用，网关未启动' };
+    }
+    const avail = new Set(this.clientProvider.availableRefs());
+    const desired = new Set(desiredRefs.filter((r) => avail.has(r)));
+    let removed = 0;
+    for (const ref of [...this.clients.keys()]) {
+      if (!desired.has(ref)) {
+        this.detachRef(ref);
+        removed++;
       }
     }
-    this.clients.clear();
+    let added = 0;
+    for (const ref of desired) {
+      if (!this.clients.has(ref)) {
+        this.connectRef(ref);
+        added++;
+      }
+    }
+    const n = this.clients.size;
+    return {
+      ok: true,
+      started: n > 0,
+      detail: added || removed
+        ? `增量同步：新建 ${added}，断开 ${removed}，当前 ${n} 个连接`
+        : `连接无变化（${n} 个）`,
+    };
+  }
+
+  private detachRef(ref: string): void {
+    const client = this.clients.get(ref);
+    if (!client) return;
+    try {
+      client.disconnect();
+    } catch {
+      /* ignore */
+    }
+    this.clients.delete(ref);
+    // 必须同时失效 provider 缓存：SDK client 断开后不可复用，否则再次启用会拿到死连接。
+    this.clientProvider.invalidateRef(ref);
+  }
+
+  private detachAll(): void {
+    for (const ref of [...this.clients.keys()]) this.detachRef(ref);
   }
 
   /** 当前是否至少有一条「真实建立」的连接（供状态查询）。

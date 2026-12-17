@@ -277,6 +277,10 @@ export function setBotCredentialsRef(botId, ref) { return request('/bot/bots', j
 export function patchBot(botId, patch = {}) { return request('/bot/bots', j(Object.assign({ botId }, patch))); }
 export function fetchBotCredentials() { return request('/bot/credentials'); }
 export function saveBotCredentials(groups) { return request('/bot/credentials', j({ groups })); }
+/** 渠道清单（label / 能力 / 凭据字段 / 是否实现），由后端 Manifest 驱动表单 */
+export function fetchBotChannels() { return request('/bot/channels'); }
+/** 诊断快照：事件、计数、实例自检结果 */
+export function fetchBotDiagnostics() { return request('/bot/diagnostics'); }
 
 /* ============ 钉钉授权（设备流 WebUI） ============ */
 export function dingAuthStart() { return request('/ding/auth/device-login', { ...j({}), timeout: 30000 }); }

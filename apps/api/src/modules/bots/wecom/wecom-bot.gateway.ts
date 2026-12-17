@@ -86,7 +86,7 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
     this.logger.log(`企微长连接网关共建立 ${this.clients.size} 个连接`);
   }
 
-  /** 热重载：凭据/开关/绑定变化后重连；返回当前状态快照（供前端展示）。 */
+  /** 热重载：凭据内容变化后全量断连重建。 */
   async reload(): Promise<GatewayReloadResult> {
     if (!this.cfg.isBotEnabled()) {
       this.detachAll();
@@ -103,15 +103,53 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
     };
   }
 
-  private detachAll(): void {
-    for (const client of this.clients.values()) {
-      try {
-        client.disconnect();
-      } catch {
-        /* ignore */
+  /** 增量同步：实例启停 / 绑定变化时只建/断变化的 ref。 */
+  async sync(desiredRefs: string[]): Promise<GatewayReloadResult> {
+    if (!this.cfg.isBotEnabled()) {
+      this.detachAll();
+      return { ok: true, started: false, detail: '机器人已禁用，企微网关未启动' };
+    }
+    const avail = new Set(this.clientProvider.availableRefs());
+    const desired = new Set(desiredRefs.filter((r) => avail.has(r)));
+    let removed = 0;
+    for (const ref of [...this.clients.keys()]) {
+      if (!desired.has(ref)) {
+        this.detachRef(ref);
+        removed++;
       }
     }
-    this.clients.clear();
+    let added = 0;
+    for (const ref of desired) {
+      if (!this.clients.has(ref)) {
+        this.connectRef(ref);
+        added++;
+      }
+    }
+    const n = this.clients.size;
+    return {
+      ok: true,
+      started: n > 0,
+      detail: added || removed
+        ? `企微增量同步：新建 ${added}，断开 ${removed}，当前 ${n} 个连接`
+        : `企微连接无变化（${n} 个）`,
+    };
+  }
+
+  private detachRef(ref: string): void {
+    const client = this.clients.get(ref);
+    if (!client) return;
+    try {
+      client.disconnect();
+    } catch {
+      /* ignore */
+    }
+    this.clients.delete(ref);
+    // 断开后失效缓存，避免再次启用时复用已断开的 WSClient（企微同机器人只允许一条有效长连接）。
+    this.clientProvider.invalidateRef(ref);
+  }
+
+  private detachAll(): void {
+    for (const ref of [...this.clients.keys()]) this.detachRef(ref);
   }
 
   /** 当前是否至少有一条真实建立的连接（以 SDK isConnected 为准）。 */

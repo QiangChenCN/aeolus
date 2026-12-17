@@ -85,12 +85,10 @@ const navItems = computed(() => {
     items.push({ type: 'parent', key: 'work', name: '工作任务', icon: 'List', children: workChildren });
   }
 
-  // 机器人：全局配置（绑定组装与整体状态）置首，其后是凭证管理（凭据定义）与实例管理（实例参数）。
-  // 钉钉授权 / SSO / DWS 仍归在系统设置下。
+  // 机器人：统一入口（总览/实例/凭据/诊断四个页签）；与后端 menu-catalog 的 bot:manage 一致。
+  // 旧三个子路由仅作深链兼容，不再作为菜单入口。钉钉授权 / SSO / DWS 仍归在系统设置下。
   const botSubs = vis([
-    { type: 'leaf', key: 'bot:assembly', kind: 'botcfg', id: 'assembly', name: '全局配置', icon: 'Monitor', perm: 'admin:bot' },
-    { type: 'leaf', key: 'bot:credentials', kind: 'botcfg', id: 'credentials', name: '凭证管理', icon: 'Key', perm: 'admin:bot' },
-    { type: 'leaf', key: 'bot:instances', kind: 'botcfg', id: 'instances', name: '实例管理', icon: 'Cpu', perm: 'admin:bot' },
+    { type: 'leaf', key: 'bot:manage', kind: 'botcfg', id: 'manage', name: '管理控制台', icon: 'Monitor', perm: 'admin:bot' },
   ]);
   if (botSubs.length) {
     items.push({ type: 'parent', key: 'bot', name: 'Bot 管理', icon: 'Robot', children: botSubs });
