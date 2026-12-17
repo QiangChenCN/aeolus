@@ -1,0 +1,42 @@
+diff --git a/index.js b/index.js
+index f40ceacb4cc2769efa6bbe2ca0e06ec6c6836ca0..c08cfee08e63fc0c17fbe56f522f8318d396494b 100644
+--- a/index.js
++++ b/index.js
+@@ -1,7 +1,6 @@
+ var fs = require('fs')
+ var url = require('url')
+ var path = require('path')
+-var request = require('phin')
+ var parseASCII = require('parse-bmfont-ascii')
+ var parseXML = require('parse-bmfont-xml')
+ var readBinary = require('parse-bmfont-binary')
+@@ -46,8 +45,15 @@ module.exports = function loadFont(opt, cb) {
+   }
+ 
+   if (url.parse(file).host) {
+-    request(opt).then(function (res) {
+-      handleData(null, res)
++    fetch(file, {
++      method: opt.method || 'GET',
++      headers: opt.headers,
++      body: opt.data,
++    }).then(function (res) {
++      if (!res.ok) throw new Error('HTTP ' + res.status)
++      return res.arrayBuffer()
++    }).then(function (buf) {
++      handleData(null, Buffer.from(buf))
+     }).catch(function (err) {
+       handleData(err)
+     })
+diff --git a/package.json b/package.json
+index 270eaa4556576c7fb079a43597f298324e24e1cf..cf352e6c9a950b81a0bab1894521f4a9444f91ac 100644
+--- a/package.json
++++ b/package.json
+@@ -16,7 +16,6 @@
+     "parse-bmfont-ascii": "^1.0.3",
+     "parse-bmfont-binary": "^1.0.5",
+     "parse-bmfont-xml": "^1.1.4",
+-    "phin": "^3.7.1",
+     "xhr": "^2.0.1",
+     "xtend": "^4.0.0"
+   },

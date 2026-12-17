@@ -27,31 +27,36 @@ console.log(`[shared] monorepo name = ${AEOLUS_MONOREPO_NAME}`);
 function initOtel() {
   if (import.meta.env.VITE_OTEL_ENABLED !== 'true') return;
   Promise.all([
-    import('@opentelemetry/sdk-trace-web'), // 同时导出 WebTracerProvider 与 BatchSpanProcessor
+    import('@opentelemetry/sdk-trace'), // TracerProvider 与 BatchSpanProcessor
     import('@opentelemetry/exporter-trace-otlp-http'),
     import('@opentelemetry/instrumentation-fetch'),
     import('@opentelemetry/instrumentation'),
     import('@opentelemetry/resources'),
     import('@opentelemetry/context-zone'),
+    import('@opentelemetry/api'),
   ])
     .then(
       ([
-        { WebTracerProvider, BatchSpanProcessor },
+        { TracerProvider, BatchSpanProcessor },
         { OTLPTraceExporter },
         { FetchInstrumentation },
         { registerInstrumentations },
-        { Resource },
+        { resourceFromAttributes },
         { ZoneContextManager },
+        { trace, context },
       ]) => {
-        const provider = new WebTracerProvider({
-          resource: new Resource({ 'service.name': 'aeolus-web' }),
+        const provider = new TracerProvider({
+          resource: resourceFromAttributes({ 'service.name': 'aeolus-web' }),
+          spanProcessors: [
+            new BatchSpanProcessor({
+              exporter: new OTLPTraceExporter({
+                url: import.meta.env.VITE_OTEL_COLLECTOR,
+              }),
+            }),
+          ],
         });
-        provider.addSpanProcessor(
-          new BatchSpanProcessor(
-            new OTLPTraceExporter({ url: import.meta.env.VITE_OTEL_COLLECTOR }),
-          ),
-        );
-        provider.register({ contextManager: new ZoneContextManager() });
+        trace.setGlobalTracerProvider(provider);
+        context.setGlobalContextManager(new ZoneContextManager());
         registerInstrumentations({
           instrumentations: [
             new FetchInstrumentation({ propagateTraceHeaderCorsUrls: [/.+/] }),

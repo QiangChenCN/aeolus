@@ -19,5 +19,18 @@
   },
   "devDependencies": {
     "turbo": "^2.3.0"
+  },
+  "pnpm": {
+    "overrides": {
+      "@vue/server-renderer": "3.5.44",
+      "glob": "15.0.5",
+      "jimp": "0.22.12",
+      "test-exclude": "8.0.0"
+    },
+    "patchedDependencies": {
+      "load-bmfont@1.4.2": "patches/load-bmfont@1.4.2.patch",
+      "fetch-blob@3.2.0": "patches/fetch-blob@3.2.0.patch",
+      "fork-ts-checker-webpack-plugin@9.1.0": "patches/fork-ts-checker-webpack-plugin@9.1.0.patch"
+    }
   }
 }

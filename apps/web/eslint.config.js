@@ -1,5 +1,5 @@
 import globals from "globals";
-import importPlugin from "eslint-plugin-import";
+import importPlugin from "eslint-plugin-import-x";
 
 /* 前端源码静态检查。
    重点防「模块化拆分后漏 import / 路径写错」这类**构建期捕获不到**的运行时
