@@ -44,7 +44,6 @@ import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
 import PolicyView from '../features/policy/PolicyView.vue';
-import SystemSettingsView from '../features/system-settings/SystemSettingsView.vue';
 import SettingsTabShell from '../features/system-settings/SettingsTabShell.vue';
 import SourceRegistryView from '../features/source-registry/SourceRegistryView.vue';
 import RbacView from '../features/rbac/RbacView.vue';
@@ -57,6 +56,7 @@ import BotRobotView from '../features/bot-robot/BotRobotView.vue';
 import BotInstancesView from '../features/bot-instances/BotInstancesView.vue';
 import BotAssemblyView from '../features/bot-assembly/BotAssemblyView.vue';
 import BotManagementView from './BotManagementView.vue';
+import BotSectionView from '../features/bot-console/BotSectionView.vue';
 import ProfileInfoView from '../features/profile-info/ProfileInfoView.vue';
 import PhotoRectifyView from '../features/photo-rectify/PhotoRectifyView.vue';
 import AiOfficialFrameView from '../features/ai-assistant/AiOfficialFrameView.vue';
@@ -147,7 +147,8 @@ const routes = [
       // 保留 Aeolus 顶栏/侧栏，官方界面与功能 100% 原生。
       { path: 'ai', name: 'ai-assistant', component: AiOfficialFrameView, meta: { title: 'AI 助手', kind: 'aiAssistant', id: '' } },
       { path: 'groups', name: 'groups', component: GroupsView, meta: { title: '群组', kind: 'groups', id: '' } },
-      { path: 'settings', name: 'system-settings', component: SystemSettingsView, meta: { title: '系统设置', kind: 'syscfg' } },
+      // 系统设置不再有一级页面（侧栏分组只负责展开子菜单）；旧 /settings 收藏地址落到个人中心
+      { path: 'settings', redirect: { name: 'profile' } },
       // 三方集成：钉钉授权 / SSO / DWS 与企业微信 CLI 合并为同一入口的两个 tab
       // （复用 SettingsTabShell，与「外部凭证」同范式）。父路由保留原 name/meta，
       // 旧钉钉深链重定向仍指向 integrations-settings，会落到默认钉钉 tab。
@@ -179,8 +180,14 @@ const routes = [
           { path: 'credentials', name: 'bot-credentials', component: BotRobotView, meta: { title: '凭证管理', kind: 'botcfg', id: 'credentials', perm: 'admin:bot' } },
           { path: 'instances', name: 'bot-instances', component: BotInstancesView, meta: { title: '实例管理', kind: 'botcfg', id: 'instances', perm: 'admin:bot' } },
         ] },
-      // 统一入口：旧三个子路由保留兼容收藏夹深链
+      // 一级仪表盘：Bot 管理侧栏节点点击直达；旧三个子路由保留兼容收藏夹深链
       { path: 'bot/manage', name: 'bot-manage', component: BotManagementView, meta: { title: 'Bot 管理', kind: 'botcfg', id: 'manage', perm: 'admin:bot' } },
+      // LangBot 式二级菜单：同一装配壳按 meta.section 渲染，数据均来自现有控制面/工作台。
+      { path: 'bot/schedules', name: 'bot-schedules', component: BotSectionView, meta: { title: '定时任务', kind: 'bot-schedules', section: 'schedules', perm: 'admin:bot' } },
+      { path: 'bot/bots', name: 'bot-bots', component: BotSectionView, meta: { title: '机器人', kind: 'bot-accounts', section: 'accounts', perm: 'admin:bot' } },
+      { path: 'bot/processors', name: 'bot-processors', component: BotSectionView, meta: { title: '处理器', kind: 'bot-runners', section: 'runners', perm: 'admin:bot' } },
+      { path: 'bot/knowledge', name: 'bot-knowledge', component: BotSectionView, meta: { title: '知识库', kind: 'bot-knowledge', section: 'knowledge', perm: 'admin:bot' } },
+      { path: 'bot/extensions', name: 'bot-extensions', component: BotSectionView, meta: { title: '扩展', kind: 'bot-extensions', section: 'extensions', perm: 'admin:bot' } },
       // 外部服务凭证：风神 / MinIO / 和风天气（均为一次性外部凭证写入，极低频）
       {
         path: 'settings/credentials',
@@ -277,6 +284,11 @@ const MENU_KEY_BY_ROUTE = {
   'ai-assistant': 'aiAssistant',
   'integrations-settings': 'sys:integrations',
   'bot-manage': 'bot:manage',
+  'bot-schedules': 'bot:schedules',
+  'bot-bots': 'bot:bots',
+  'bot-processors': 'bot:processors',
+  'bot-knowledge': 'bot:knowledge',
+  'bot-extensions': 'bot:extensions',
   'bot-assembly': 'bot:manage',
   'bot-credentials': 'bot:manage',
   'bot-instances': 'bot:manage',

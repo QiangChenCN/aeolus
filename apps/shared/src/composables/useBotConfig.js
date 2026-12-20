@@ -5,6 +5,7 @@ import {
   fetchBotCredentials, saveBotCredentials, patchBot,
   fetchBotChannels, fetchBotDiagnostics,
 } from '../api/dashboards.js';
+import { coerceExtra, isDisplayField, serializeFieldValue } from '../utils/dynamic-form.js';
 
 /** 与后端 BotConfigService.SECRET_MASK 保持一致。 */
 export const SECRET_MASK = '******';
@@ -66,7 +67,7 @@ let consumerCount = 0;
 
 /** 优先用后端清单，兜底静态元数据（避免接口异常时整页空白）。 */
 export function channelMeta(t) {
-  const item = channels.value.find((c) => c.type === t);
+  const item = channels.value.find((c) => c.type === t || c.aliases?.includes(t));
   if (item) {
     const clientField = item.credentialFields?.find((f) => f.key === 'clientId');
     const secretField = item.credentialFields?.find((f) => f.secret);
@@ -75,8 +76,9 @@ export function channelMeta(t) {
       clientIdLabel: clientField?.label || '应用ID',
       secretLabel: secretField?.label || 'Secret',
       secretHint: item.description || '',
+      // 只留可填写的凭据字段：内置槽位与展示型字段（扫码入口 / 只读系统项）不是凭据。
       extra: (item.credentialFields || [])
-        .filter((f) => f.key !== 'clientId' && f.key !== 'secret')
+        .filter((f) => f.key !== 'clientId' && f.key !== 'secret' && !isDisplayField(f))
         .map((f) => ({ ...f, key: f.key.startsWith('extra.') ? f.key.slice(6) : f.key })),
     };
   }
@@ -240,7 +242,9 @@ export function useBotConfig() {
       id: row.id, label: row.label, clientId: row.clientId,
       secret: row.hasSecret ? SECRET_MASK : '',
       enabled: row.enabled, hasSecret: !!row.hasSecret,
-      type: row.type || 'dingtalk', extra: { ...(row.extra || {}) },
+      type: row.type || 'dingtalk',
+      // 后端把 extra 存成字符串，按字段类型还原（布尔开关否则会被当成真值）。
+      extra: coerceExtra(row.extra || {}, channelMeta(row.type || 'dingtalk').extra),
       aiCardTyping: row.aiCardTyping !== false,
     });
     credEditing.value = true;
@@ -250,9 +254,19 @@ export function useBotConfig() {
   function credToPayload(c) {
     const base = {
       id: c.id, label: c.label || c.id, clientId: c.clientId, secret: c.secret || '',
-      enabled: c.enabled !== false, type: c.type || 'dingtalk', extra: c.extra || {},
+      enabled: c.enabled !== false, type: c.type || 'dingtalk', extra: serializeExtra(c),
     };
     return canCardTyping(base.type) ? { ...base, aiCardTyping: c.aiCardTyping !== false } : base;
+  }
+  /** 动态字段按清单类型转成字符串：后端只接受字符串形式的 extra。 */
+  function serializeExtra(c) {
+    const fields = channelMeta(c.type || 'dingtalk').extra || [];
+    const out = {};
+    for (const [k, v] of Object.entries(c.extra || {})) {
+      const f = fields.find((x) => x.key === k);
+      out[k] = f ? serializeFieldValue(f, v) : String(v ?? '');
+    }
+    return out;
   }
   function typeLabel(t) {
     return channelLabel(t);

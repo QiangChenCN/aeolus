@@ -30,6 +30,34 @@ export interface ChannelGateway {
   sync?(refs: string[]): Promise<GatewayReloadResult>;
   listConnections(): ChannelConnection[];
   isConnected(): boolean;
+  /**
+   * 主动向会话发一条消息（会话提醒等「到点说话」的场景）。
+   *
+   * 没有入站消息就没有回执 webhook，只能走平台的主动发送接口。
+   * 渠道未实现时该方法不存在——调用方据此如实告知「该渠道不支持主动发送」，
+   * 不伪造发送成功。
+   */
+  sendMessage?(params: ProactiveSendParams): Promise<ProactiveSendResult>;
+}
+
+/** 主动发送的入参。 */
+export interface ProactiveSendParams {
+  /** 凭据分组 ref（多连接网关据此选连接）。 */
+  ref: string;
+  /** 目标类型：群 / 人。 */
+  targetType: 'person' | 'group';
+  /** 目标 id（群 id / 用户 id）。 */
+  targetId: string;
+  /** 正文。 */
+  text: string;
+  /** 标题（部分渠道用于消息卡片标题）。 */
+  title?: string;
+}
+
+/** 主动发送的结果。 */
+export interface ProactiveSendResult {
+  ok: boolean;
+  detail: string;
 }
 
 /** 多网关注入令牌（显式数组工厂，规避 Symbol+multi 在部分 Nest 版本的坑）。 */

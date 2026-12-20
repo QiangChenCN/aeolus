@@ -38,6 +38,34 @@ describe('BotMessagePipeline', () => {
     await pipeline.run(ctx());
     expect(spy).not.toHaveBeenCalled();
   });
+
+  it('一条消息只定稿一次分类，后写覆盖前写（plugin → ai）', async () => {
+    const diag = new BotDiagnosticsService();
+    const pipeline = new BotMessagePipeline([
+      { name: 'dispatch', handle: async (c, next) => {
+        c.metadata.routeRoute = { botId: 'bot-1', bindingId: 'r1', category: 'plugin' };
+        await next();
+      } },
+      { name: 'llm', handle: async (c, next) => {
+        await next();
+        const r = c.metadata.routeRoute as { category: string };
+        r.category = 'ai';
+      } },
+    ], diag);
+    await pipeline.run(ctx());
+    expect(diag.routeCountsFor('bot-1')).toEqual({
+      r1: { ai: 1, command: 0, plugin: 0, policy: 0 },
+    });
+  });
+
+  it('无分类标记时不计数', async () => {
+    const diag = new BotDiagnosticsService();
+    const pipeline = new BotMessagePipeline([
+      { name: 'noop', handle: async (_c, next) => { await next(); } },
+    ], diag);
+    await pipeline.run(ctx());
+    expect(diag.routeCountsFor('bot-1')).toEqual({});
+  });
 });
 
 describe('DedupeMiddleware', () => {

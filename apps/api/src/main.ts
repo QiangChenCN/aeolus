@@ -8,7 +8,7 @@ import * as path from 'path';
 import compression from 'compression';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { normalizeRequestPath } from './common/guards/access.guard';
+import { hasApiPathStructureAnomaly } from './common/api-path-variant';
 import { loadAppConfig } from './config/configuration';
 import { injectMachineToken, resolveIndexHtml } from './common/serve-html.util';
 import { dirs } from './config/paths';
@@ -101,12 +101,17 @@ async function bootstrap(): Promise<void> {
   app.use(express.json({ limit: BODY_LIMIT }));
   app.use(express.urlencoded({ extended: true, limit: BODY_LIMIT }));
 
-  // 拒绝 API 路径变体（尾斜杠 / 大小写 / 重复斜杠 / 百分号编码）：
-  // Express 路由容忍这些变体，而 Guard 的权限表按规范化路径查表 —— 若放任，二者口径
-  // 不一致会让 `/api/admin/user/`、`/API/ADMIN/USER` 以 view 权限命中管理员接口。
+  // 拒绝 API 路径的结构性变体（连续斜杠 / 尾斜杠）。
+  //
+  // 这里曾按「整条路径规范化后是否变化」来拒绝（含大小写与百分号编码），动机是防
+  // 「Express 容忍路径变体、Guard 权限表却按规范化路径查表」的越权。但权限早已改为
+  // 只取实际命中 handler 上的 @RequirePerm，路径变体命中同一 handler、权限一致，
+  // 该越权路径已不存在；继续按整条路径比较反而误杀合法请求：
+  // 会话 id 含大写字母（钉钉 conversationId 是 base64 风格）与需要百分号编码
+  // （前端 encodeURIComponent，`=` → `%3D%3D`）的群聊会话会被判成变体直接 404。
   app.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
     const raw = (req.url || '/').split('?')[0];
-    if (raw.startsWith('/api') && raw !== normalizeRequestPath(raw)) {
+    if (raw.startsWith('/api') && hasApiPathStructureAnomaly(raw)) {
       res.status(404).json({ code: 404, message: 'Not Found', path: raw });
       return;
     }

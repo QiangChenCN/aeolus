@@ -82,6 +82,30 @@ jobs:
       - name: Architecture guard (api/web/compute boundaries)
         run: pnpm check:arch
 
+      # ---------- LangBot 字段同步校验 ----------
+      # 渠道凭据字段由上游源码生成（apps/api/scripts/gen-langbot-fields.mjs）。
+      # 按固定 commit 浅拉上游并重新生成比对，防止生成文件与上游漂移。
+      # 拉取本身失败（网络抖动 / 上游改仓名）只告警不阻塞：真正要拦的是「拉到之后校验不过」的漂移。
+      - name: LangBot fields sync check
+        run: |
+          LANGBOT_REF=.langbot-reference
+          LANGBOT_COMMIT=44adf39ae340977919511c8b0288870da0387c34
+          if (
+            set -e
+            git init -q "$LANGBOT_REF"
+            cd "$LANGBOT_REF"
+            git remote remove origin >/dev/null 2>&1 || true
+            git remote add origin https://github.com/langbot-app/LangBot.git
+            git fetch -q --depth 1 --filter=blob:none origin "$LANGBOT_COMMIT"
+            git sparse-checkout init --cone
+            git sparse-checkout set src/langbot/pkg/platform
+            git checkout -q -f FETCH_HEAD
+          ); then
+            pnpm check:langbot
+          else
+            echo "::warning::未能拉取 LangBot 源码（commit $LANGBOT_COMMIT），本次跳过字段同步校验"
+          fi
+
       # ---------- Compute (Python) ----------
       - name: Setup uv
         uses: astral-sh/setup-uv@v5

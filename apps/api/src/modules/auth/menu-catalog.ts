@@ -135,9 +135,17 @@ export const MENU_CATALOG: MenuNode[] = [
       },
     ],
   },
+  // Bot 管理作为一级分组，自身即仪表盘页；原版各模块作为二级菜单承载。
+  // 归属按原版纠正：机器人=渠道账号、处理器=业务 Runner、模型配置在扩展下。
+  // 所有 key 原样保留，历史角色菜单绑定不失效。
   {
-    key: 'bot', title: 'Bot 管理', icon: 'Robot', children: [
-      { key: 'bot:manage', title: '管理控制台', icon: 'Monitor', kind: 'botcfg', id: 'manage', perm: 'admin:bot' },
+    key: 'bot', title: 'Bot 管理', icon: 'Robot', kind: 'botcfg', id: 'manage', perm: 'admin:bot', children: [
+      { key: 'bot:manage', title: '仪表盘', kind: 'botcfg', id: 'manage', perm: 'admin:bot', hidden: true },
+      { key: 'bot:schedules', title: '定时任务', icon: 'AlarmClock', kind: 'bot-schedules', perm: 'admin:bot' },
+      { key: 'bot:bots', title: '机器人', icon: 'Robot', kind: 'bot-accounts', perm: 'admin:bot' },
+      { key: 'bot:processors', title: '处理器', icon: 'Cpu', kind: 'bot-runners', perm: 'admin:bot' },
+      { key: 'bot:knowledge', title: '知识库', icon: 'Collection', kind: 'bot-knowledge', perm: 'admin:bot' },
+      { key: 'bot:extensions', title: '扩展', icon: 'Puzzle', kind: 'bot-extensions', perm: 'admin:bot' },
     ],
   },
   {

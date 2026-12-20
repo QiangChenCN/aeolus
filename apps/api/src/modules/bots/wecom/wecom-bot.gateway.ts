@@ -1,10 +1,12 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import type { WsFrame } from '@wecom/aibot-node-sdk';
+import { decryptFile, type WsFrame } from '@wecom/aibot-node-sdk';
 import { BotRegistryService } from '../bot-registry.service';
 import { BotReply, IncomingMessage } from '../bot.interface';
 import { BotConfigService } from '../bot-config.service';
 import { ChannelConnection, ChannelGateway, GatewayReloadResult } from '../channel.interface';
 import { WecomClientProvider } from './wecom-client.provider';
+import { BotMediaService } from '../bot-media.service';
+import { buildWecomElements } from './wecom-elements';
 
 type WsClient = ReturnType<WecomClientProvider['getClient']>;
 type TextFrame = WsFrame<{
@@ -28,6 +30,10 @@ type TextFrame = WsFrame<{
  * 回复走 SDK 的 reply(frame, {msgtype:'markdown', markdown:{content}})（默认 cmd
  * aibot_respond_msg，透传回调 req_id，SDK 内部串行队列 + 回执等待）。
  *
+ * 入站消息除文本外还订阅图片/图文混排/文件/语音（对齐 LangBot 的 wecombot
+ * 适配器）：媒体是加密下载的（url + aeskey），由 BotMediaService 下载解密后
+ * 落对象存储，回填对象键——会话监控才能渲染真实附件。
+ *
  * 注意：企微规定同一机器人同一时间只能有一个有效长连接，新连接会踢掉旧连接；
  * SDK 内置心跳（30s）、指数退避重连与断线事件，本项目只在配置变更时全量 reload 重建。
  */
@@ -42,6 +48,7 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
     private readonly clientProvider: WecomClientProvider,
     private readonly cfg: BotConfigService,
     private readonly registry: BotRegistryService,
+    private readonly media: BotMediaService,
   ) {}
 
   onModuleInit(): void {
@@ -66,10 +73,14 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
       return;
     }
     this.clients.set(ref, client);
-    // 只订阅文本消息：第一版查询机器人只处理文本，其余消息类型由 SDK 内部忽略。
-    client.on('message.text', (frame: TextFrame) => {
-      void this.handle(frame, ref);
-    });
+    // 订阅入站消息类型：文本 + 图片/图文混排/文件/语音。
+    // 只订阅文本会让图片消息完全无响应——对齐 LangBot 的 wecombot 适配器，
+    // 这里把媒体类型一并接住，交给媒体服务落库后再进业务处理。
+    for (const event of ['message.text', 'message.image', 'message.mixed', 'message.file', 'message.voice']) {
+      client.on(event as 'message.text', (frame: TextFrame) => {
+        void this.handle(frame, ref);
+      });
+    }
     client.on('authenticated', () => this.logger.log(`企微长连接已认证 ref=${ref}`));
     client.on('disconnected', (reason: string) =>
       this.logger.warn(`企微长连接断开 ref=${ref}: ${reason || '未知原因'}`),
@@ -177,10 +188,18 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
     this.detachAll();
   }
 
-  private toIncoming(frame: TextFrame, messageId: string): IncomingMessage {
+  private toIncoming(frame: TextFrame, messageId: string, botName = ''): IncomingMessage {
     const b = frame.body || {};
+    const elements = buildWecomElements(b as unknown as Record<string, unknown>, { botName });
+    // 正文取元素链里的 Plain 拼接（图片等无正文的消息为空串）。
+    const rawText = elements
+      .filter((e) => e.type === 'Plain')
+      .map((e) => e.text ?? '')
+      .join('')
+      .trim();
     return {
-      rawText: b.text?.content ?? '',
+      rawText,
+      elements,
       conversationId: b.chatid ?? '',
       msgId: b.msgid ?? messageId,
       senderNick: '',
@@ -191,14 +210,36 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
       conversationType: b.chattype === 'group' ? '2' : '1',
       senderId: b.from?.userid ?? '',
       senderCorpId: '',
+      // 平台事件调试：保留适配器收到的原始负载（诊断层按字节上限裁剪）。
+      rawEvent: { type: 'MessageReceived', adapter: 'wecom', data: b as unknown as Record<string, unknown> },
     };
+  }
+
+  /**
+   * 企微媒体解密（url + aeskey 成对，AES-256-CBC）。
+   *
+   * 解不开返回 null——媒体服务据此降级保留原始直链，不阻断消息处理。
+   */
+  private decryptMedia(el: { aesKey?: string }, buffer: Buffer): { buffer: Buffer } | null {
+    const key = el?.aesKey;
+    if (!key) return null;
+    try {
+      return { buffer: decryptFile(buffer, key) };
+    } catch (e) {
+      this.logger.warn(`企微媒体解密失败: ${(e as Error).message}`);
+      return null;
+    }
   }
 
   private async handle(frame: TextFrame, ref: string): Promise<void> {
     const reqId = frame.headers?.req_id ?? '';
     const messageId = frame.body?.msgid ?? reqId;
     try {
-      const msg = this.toIncoming(frame, messageId);
+      // 机器人在企微里的显示名（凭据分组标签）用于剥离群聊里的 @机器人。
+      const botName = this.cfg.getGroup(ref)?.label || '';
+      const msg = this.toIncoming(frame, messageId, botName);
+      // 附件落库（下载 → 解密 → 对象存储），失败只降级。
+      await this.media.enrich(msg, { decrypt: (el, buf) => this.decryptMedia(el, buf) });
       const reply = await this.queryWithTimeout(msg, ref);
       const client = this.clients.get(ref);
       if (!client) {
@@ -221,12 +262,15 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
   private async queryWithTimeout(msg: IncomingMessage, ref: string): Promise<BotReply> {
     const timeoutSec = this.registry.timeoutForRef(ref);
     let reply: BotReply | void;
+    // 计时器必须在 finally 里清掉：否则正常返回后定时器仍挂着，
+    // 长连接进程会攒下一堆无效句柄。
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       reply = await Promise.race([
         this.registry.dispatch(msg, ref),
-        new Promise<BotReply>((_, reject) =>
-          setTimeout(() => reject(new Error('timeout')), timeoutSec * 1000),
-        ),
+        new Promise<BotReply>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('timeout')), timeoutSec * 1000);
+        }),
       ]);
     } catch {
       return {
@@ -237,6 +281,8 @@ export class WecomBotGateway implements OnModuleInit, OnModuleDestroy, ChannelGa
         title: '查询超时',
         state: 'timeout',
       };
+    } finally {
+      if (timer) clearTimeout(timer);
     }
     return (
       reply ?? { kind: 'markdown', content: '（无返回）', title: '查询结果', state: 'ok' }

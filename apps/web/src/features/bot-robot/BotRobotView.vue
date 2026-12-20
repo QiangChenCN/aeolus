@@ -73,9 +73,13 @@
             v-model="credForm.secret" type="password" show-password
             :placeholder="credEditing && credForm.hasSecret ? '已配置：保留 ****** 或留空即不修改' : '应用密钥'" />
         </el-form-item>
-        <el-form-item v-for="f in activeMeta.extra" :key="f.key" :label="f.label">
-          <el-input v-model="credForm.extra[f.key]" :placeholder="f.placeholder" />
-        </el-form-item>
+        <DynamicCredentialField
+          v-for="f in activeMeta.extra"
+          :key="f.key"
+          :field="f"
+          :model-value="credForm.extra[f.key]"
+          @update:model-value="credForm.extra[f.key] = $event"
+        />
         <el-form-item v-if="typingAvailable" label="AI 卡片打字效果">
           <el-switch v-model="credForm.aiCardTyping" />
           <span class="muted" style="margin-left:8px">按凭据分组生效；关闭后直接展示终态，不再逐字推送</span>
@@ -95,6 +99,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted } from 'vue';
 import { useBotConfig } from '@shared/composables/useBotConfig.js';
+import DynamicCredentialField from '../../components/DynamicCredentialField.vue';
 
 const {
   status, creds, credsLoading, channels, credDialog, credEditing, savingCred, credForm,

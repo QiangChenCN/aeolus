@@ -35,6 +35,7 @@ function makeBot(settings: Record<string, unknown>, data: RiderQueryResult = rid
     { get: () => undefined } as any,
     riderQuery as any,
     appConfig as any,
+    { get: () => 'cookie', file: () => '/tmp/cookie.txt' } as any,
   );
 }
 
@@ -65,5 +66,25 @@ describe('StdAchievementBot 背单时长门槛', () => {
     const reply = await bot.onMessage(msg);
     expect(reply!.state).toBe('error');
     expect(reply!.content).toContain('考核设置');
+  });
+
+  it('自检列出未配置考核标准与风神 Cookie 缺失', async () => {
+    const okBot = makeBot({ default: { carry_min_hours: 4 }, teams: { '917521130': {} } });
+    const ok = await okBot.check();
+    expect(ok.ok).toBe(true);
+    expect(ok.detail).toContain('风神 Cookie 已就绪');
+
+    const badBot = new StdAchievementBot(
+      { get: () => undefined } as any,
+      { query: jest.fn() } as any,
+      { getStandardGradeSettings: () => ({ default: {}, teams: {} }), getStandardGradeLevels: () => LEVELS } as any,
+      { get: () => null, file: () => '/tmp/cookie.txt' } as any,
+    );
+    const bad = await badBot.check();
+    expect(bad.ok).toBe(false);
+    expect(bad.detail).toContain('考核设置未配置站点档位');
+    expect(bad.detail).toContain('风神 Cookie 未就绪');
+    const diag = await badBot.diag();
+    expect((diag.grade as any).expectedTeamIds).toContain('917521130');
   });
 });

@@ -3,6 +3,7 @@ import { BOTS, Bot, BotReply, IncomingMessage } from './bot.interface';
 import { BotManifestService } from './bot-manifest.service';
 import { BotConfigService, normalizeChannelType, supportsStreamTyping } from './bot-config.service';
 import { BotMessagePipeline } from './bot-pipeline';
+import { BotDiagnosticsService } from './bot-diagnostics.service';
 
 /**
  * bot 注册表（控制面）：持有全部实例定义，提供状态查询、绑定校验、连接目标计算。
@@ -17,6 +18,7 @@ export class BotRegistryService {
     private readonly manifest: BotManifestService,
     private readonly cfg: BotConfigService,
     private readonly pipeline: BotMessagePipeline,
+    private readonly diag: BotDiagnosticsService,
   ) {}
 
   refOf(botId: string): string | undefined {
@@ -51,8 +53,23 @@ export class BotRegistryService {
     return group.aiCardTyping !== false;
   }
 
-  /** 经消息管线分发：切面与路由均可在管线中扩展，注册表不再感知具体处理逻辑。 */
+  /**
+   * 经消息管线分发：切面与路由均可在管线中扩展，注册表不再感知具体处理逻辑。
+   *
+   * 平台适配器收到的原始事件在进入管线之前记录（对齐 LangBot 的
+   * _record_adapter_event 位置）：去重与路由都发生在其后，原始负载不能等到那里再留。
+   */
   dispatch(msg: IncomingMessage, ref: string): Promise<BotReply | void> {
+    const raw = msg.rawEvent;
+    if (raw) {
+      this.diag.recordAdapterEvent({
+        eventType: raw.type,
+        eventData: raw.data,
+        adapter: raw.adapter,
+        ref,
+        sessionId: msg.conversationId,
+      });
+    }
     return this.pipeline.run({ msg, ref, metadata: {} });
   }
 
@@ -67,10 +84,20 @@ export class BotRegistryService {
   /** 启用且渠道一致的实例所引用的凭据分组集合（供网关决定建连）。 */
   activeRefs(): string[] {
     const refs = new Set<string>();
+    // 编译期实例（历史行为）
     for (const b of this.bots) {
       if (!this.manifest.getEnabled(b.botId)) continue;
       const r = this.refOf(b.botId);
       if (r && !this.channelMismatch(b, r)) refs.add(r);
+    }
+    // v3 定义：新建 bot 不进 BOTS 静态数组，按定义里的 enable / 渠道 / ref 建连。
+    for (const def of this.cfg.listBots()) {
+      if (!def.enable) continue;
+      const r = this.cfg.credentialsRefOf(def.id);
+      if (!r) continue;
+      const group = this.cfg.getGroup(r);
+      if (group && normalizeChannelType(group.type) !== normalizeChannelType(def.adapter)) continue;
+      refs.add(r);
     }
     return [...refs];
   }

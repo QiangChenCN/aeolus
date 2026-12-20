@@ -33,7 +33,6 @@ export function navTo(it) {
     case 'rbac-pw': return '/settings/rbac/pw';
     case 'rbac': return '/settings/rbac';
     case 'profile': return '/settings/profile';
-    case 'syscfg': return '/settings';
     case 'sys-integrations': return '/settings/integrations';
     case 'sys-credentials': return '/settings/credentials';
     case 'sys-sources': return '/settings/sources';
@@ -48,6 +47,12 @@ export function navTo(it) {
     case 'aiAssistant': return '/ai';
     case 'aiOfficial': return '/ai-official/';
     case 'botcfg': return '/bot/' + (it.id || 'instances');
+    case 'bot-schedules': return '/bot/schedules';
+    // 旧 kind 兼容历史深链；新归属：机器人=渠道账号，处理器=业务 Runner
+    case 'bot-accounts': case 'bot-bots': return '/bot/bots';
+    case 'bot-runners': case 'bot-processors': return '/bot/processors';
+    case 'bot-knowledge': return '/bot/knowledge';
+    case 'bot-extensions': return '/bot/extensions';
     default: return '/';
   }
 }
@@ -120,12 +125,18 @@ export function navBusy(it) {
   return ids.includes(rid);
 }
 
-/** 深链/刷新进入子页时，展开其所有祖先父级（含嵌套）。只展开、不收起。 */
+/**
+ * 深链/刷新进入子页时，展开其所有祖先父级（含嵌套）。只展开、不收起。
+ * 父节点自身就是当前页时（如 /bot/manage、/settings）也展开，避免刷新后
+ * 「一级页面在、子菜单却收起」的不一致。
+ */
 export function openActiveAncestors(list, route) {
   const app = useAppStore();
   for (const it of list) {
     if (it.type === 'parent') {
-      if (it.children.some((c) => navIsActive(c, route))) app.setNavOpen(it.key, true);
+      const childHit = it.children.some((c) => navIsActive(c, route));
+      const selfHit = !!(it.kind && navMatch(it, route));
+      if (childHit || selfHit) app.setNavOpen(it.key, true);
       openActiveAncestors(it.children, route);
     }
   }

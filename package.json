@@ -15,10 +15,13 @@
     "lint": "turbo run lint",
     "test": "turbo run test",
     "check:arch": "node apps/api/scripts/check-arch.mjs && node apps/web/scripts/check-arch.mjs && node services/compute/scripts/check-arch.mjs",
-    "check:arch:strict": "node apps/api/scripts/check-arch.mjs --strict && node apps/web/scripts/check-arch.mjs --strict && node services/compute/scripts/check-arch.mjs --strict"
+    "check:arch:strict": "node apps/api/scripts/check-arch.mjs --strict && node apps/web/scripts/check-arch.mjs --strict && node services/compute/scripts/check-arch.mjs --strict",
+    "gen:langbot": "node apps/api/scripts/gen-langbot-fields.mjs",
+    "check:langbot": "node apps/api/scripts/gen-langbot-fields.mjs --check"
   },
   "devDependencies": {
-    "turbo": "^2.3.0"
+    "turbo": "^2.3.0",
+    "yaml": "^2.8.1"
   },
   "pnpm": {
     "overrides": {

@@ -52,9 +52,21 @@ const EXEMPT_MACHINE = new Set([
 ]);
 
 /**
- * 路径规范化：Guard 的路由→权限表是精确字符串匹配，而 Express/Nest 路由大小写不敏感且
- * 容忍尾斜杠。若直接拿原始 req.url 查表，`/api/admin/user/`、`/API/ADMIN/USER` 都会
- * 落回默认，但 Express 仍会路由到管理员接口 —— 低权限用户可借此提权。
+ * 机器令牌豁免的前缀（公开入站端点）。
+ *
+ * 机器人会话推送 webhook 的公开入站端点把 token 放在路径里
+ * （LangBot 口径 /open-apis/bot/v2/hook/{token}），精确路径表兜不住，
+ * 只能按前缀豁免。它的安全性由 token + 可选签名 + 限流保证，不依赖站点令牌。
+ */
+const EXEMPT_MACHINE_PREFIXES = ['/open-apis/bot/v2/hook/'];
+
+/**
+ * 路径规范化：只用于**精确集合比对**（机器令牌豁免端点、审计日志里的路径）。
+ *
+ * 注意这里的语义与「路由是否放行」无关：权限点来自实际命中 handler 上的 @RequirePerm，
+ * 路径变体命中的是同一个 handler，权限要求完全一致。因此**不能**拿规范化结果去判断
+ * 请求是否为「非法变体」—— 那会误杀含大写字母或需要百分号编码的路径参数
+ * （如群聊 session_id）。变体检测见 common/api-path-variant.ts。
  */
 export function normalizeRequestPath(url: string): string {
   let p = (url || '/').split('?')[0];
@@ -114,7 +126,7 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     if (path === '/' || path === '/index.html') return true;
 
     // 认证端点豁免机器令牌闸门
-    if (EXEMPT_MACHINE.has(path)) {
+    if (EXEMPT_MACHINE.has(path) || EXEMPT_MACHINE_PREFIXES.some((prefix) => path.startsWith(prefix))) {
       if (path === '/api/auth/logout' && !this.auth.getSession(this.token(req))) {
         throw new UnauthorizedException('not logged in');
       }

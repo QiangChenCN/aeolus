@@ -57,6 +57,13 @@ const TABLES = {
     'rbac_policy',
     'rbac_sessions',
     'rbac_audit',
+    'bot_event_log',
+    'bot_tool_call',
+    'bot_reminder',
+    'bot_session',
+    'bot_message',
+    'bot_llm_call',
+    'bot_error',
   ],
   bi: [
     'bi_datasource',

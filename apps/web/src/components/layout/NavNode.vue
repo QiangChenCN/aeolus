@@ -14,6 +14,31 @@
     </RouterLink>
   </template>
 
+  <!-- 可跳转的一级页面：整行进入页面，同时展开二级菜单；箭头只负责展开/收起 -->
+  <template v-else-if="node.kind">
+    <div class="nv nv-parent" :class="{ open: isOpen, 'parent-on': navParentOn(node, route) }" :style="indent">
+      <RouterLink :to="navTo(node)" class="nv-main" :class="{ on: navIsActive(node, route) }" @click.stop="openSelf">
+        <el-icon class="ic"><component :is="node.icon" /></el-icon>
+        <span class="nm">{{ node.name }}</span>
+        <span v-if="node.count != null" class="ct">{{ node.count }}</span>
+      </RouterLink>
+      <button v-if="node.children && node.children.length" class="nv-arrow-btn" :title="isOpen ? '收起子菜单' : '展开子菜单'" @click.stop="toggle">
+        <el-icon class="nv-arw"><ArrowRight /></el-icon>
+      </button>
+    </div>
+    <div class="nv-subs-wrap" :class="{ open: isOpen }">
+      <div class="nv-subs">
+        <NavNode
+          v-for="c in node.children"
+          :key="childKey(c)"
+          :node="c"
+          :depth="depth + 1"
+          :siblings="childKeys"
+        />
+      </div>
+    </div>
+  </template>
+
   <template v-else>
     <div class="nv nv-parent" :class="{ open: isOpen, 'parent-on': navParentOn(node, route) }" :style="indent" @click="toggle">
       <el-icon class="ic"><component :is="node.icon" /></el-icon>
@@ -64,10 +89,21 @@ function childKey(c) {
 // 手风琴：展开本节点时，收起同级其它父节点（互斥）；只做展开/收起，不跳转
 function toggle() {
   const willOpen = !isOpen.value;
+  collapseSiblings();
+  app.setNavOpen(props.node.key, willOpen);
+}
+
+// 一级页面入口：进入该页面并同时展开它的二级菜单（箭头仍是唯一的收起入口）。
+// 与 toggle 一样遵循手风琴互斥：展开本节点时收起同级其它父节点。
+function openSelf() {
+  collapseSiblings();
+  app.setNavOpen(props.node.key, true);
+}
+
+function collapseSiblings() {
   props.siblings.forEach((k) => {
     if (k !== props.node.key) app.setNavOpen(k, false);
   });
-  app.setNavOpen(props.node.key, willOpen);
 }
 </script>
 
@@ -108,6 +144,11 @@ function toggle() {
 }
 .nv-parent .nv-arw { transition: transform 0.18s ease; color: var(--el-text-color-secondary); }
 .nv-parent.open .nv-arw { transform: rotate(90deg); }
+/* 可跳转的一级页面：链接占据整行主体，箭头按钮独立承担展开/收起 */
+.nv-main { display: flex; align-items: center; gap: var(--sp-10); flex: 1; min-width: 0; color: inherit; text-decoration: none; }
+.nv-main.on { color: var(--el-color-primary); font-weight: var(--fw-semibold); }
+.nv-arrow-btn { display: inline-flex; align-items: center; padding: 2px; border: none; background: transparent; color: var(--el-text-color-secondary); cursor: pointer; }
+.nv-arrow-btn:hover { color: var(--el-color-primary); }
 /* 仅「含当前选中子项」的父菜单加粗 */
 .nv-parent.parent-on { color: var(--el-color-primary); font-weight: var(--fw-semibold); }
 /* 手风琴折叠动画：grid-template-rows 0fr→1fr，无需知道子项数量 */

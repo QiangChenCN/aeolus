@@ -35,9 +35,68 @@ export interface AiCardContext {
   /** '2' 群聊，'1' 单聊 */
   conversationType: string;
   senderId: string;
+  /**
+   * 发送者的员工 ID（钉钉回调里的 senderStaffId，全域唯一）。
+   *
+   * 单聊卡片投放的场域 ID 必须用它，不能用 senderId：
+   * 官方 dingtalk_stream SDK 与上游 LangBot 都是 `IM_ROBOT.<sender_staff_id>`，
+   * 用 senderId（企业内 userId）会投递失败——卡片根本到不了用户手里。
+   */
+  senderStaffId: string;
   senderCorpId: string;
   msgId: string;
   robotCode: string;
+}
+
+/**
+ * 解析投放卡片所需的 robotCode（对齐 LangBot 的 `robot_code or client_id`，
+ * 见 langbot libs/dingtalk_api/api.py）。
+ *
+ * 优先级：入站消息自带 > 渠道配置的 robot_code > AppKey。
+ * 群聊投放时 `imGroupOpenDeliverModel.robotCode` 必填，而「一键创建应用」扫码
+ * 拿不到该值（钉钉开发者后台 > 应用 > 机器人配置里手动复制），故需要兜底。
+ */
+export function resolveRobotCode(
+  inbound: string | undefined,
+  extra?: Record<string, string>,
+  clientId?: string,
+): string {
+  const fromInbound = (inbound || '').trim();
+  if (fromInbound) return fromInbound;
+  const configured = (extra?.robot_code || '').trim();
+  return configured || (clientId || '').trim();
+}
+
+/**
+ * 构造卡片投放体（POST /v1.0/card/instances/deliver）。
+ *
+ * 场域 ID 的口径对齐官方 dingtalk_stream SDK（card_replier.py:122-158）
+ * 与上游 LangBot（create_and_card）：
+ *  - 单聊：dtv1.card//IM_ROBOT.<sender_staff_id>
+ *  - 群聊：dtv1.card//IM_GROUP.<conversation_id> + imGroupOpenDeliverModel.robotCode
+ *
+ * 单聊必须用 staff id：用 senderId（企业内 userId）会导致投放被拒，
+ * 表现是「回复已生成、会话监控里有，用户却什么都没收到」。
+ */
+export function buildDeliverBody(
+  ctx: AiCardContext,
+  outTrackId: string,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { outTrackId, userIdType: 1 };
+  if (ctx.conversationType === '1') {
+    // 两个标识都拿不到时，投到空场域必然失败；直接抛错让调用方降级 webhook，
+    // 比发一个注定被拒的请求更可控。
+    const staffId = (ctx.senderStaffId || ctx.senderId).trim();
+    if (!staffId) {
+      throw new Error('单聊卡片投放缺少发送者标识（senderStaffId 与 senderId 均为空）');
+    }
+    body.openSpaceId = `dtv1.card//IM_ROBOT.${staffId}`;
+    body.imRobotOpenDeliverModel = { spaceType: 'IM_ROBOT' };
+  } else {
+    body.openSpaceId = `dtv1.card//IM_GROUP.${ctx.conversationId}`;
+    body.imGroupOpenDeliverModel = { robotCode: ctx.robotCode || '' };
+  }
+  return body;
 }
 
 @Injectable()
@@ -96,7 +155,6 @@ export class DingtalkAiCardService {
   async create(ctx: AiCardContext, client: DWClient, loadingTitle: string, loadingText: string): Promise<{ outTrackId: string; cardInstanceId: string }> {
     const token = await this.token(client);
     const outTrackId = this.genCardId(ctx);
-    const robotCode = ctx.robotCode || '';
     const paramMap = {
       flowStatus: AICardStatus.PROCESSING,
       msgTitle: loadingTitle,
@@ -129,14 +187,7 @@ export class DingtalkAiCardService {
     }
 
     // 步骤 2：投放到会话（robotCode 来自入站消息，确保使用正确机器人的空间）
-    const deliver: Record<string, unknown> = { outTrackId, userIdType: 1 };
-    if (ctx.conversationType === '1') {
-      deliver.openSpaceId = `dtv1.card//IM_ROBOT.${ctx.senderId}`;
-      deliver.imRobotOpenDeliverModel = { spaceType: 'IM_ROBOT' };
-    } else {
-      deliver.openSpaceId = `dtv1.card//IM_GROUP.${ctx.conversationId}`;
-      deliver.imGroupOpenDeliverModel = { robotCode };
-    }
+    const deliver = buildDeliverBody(ctx, outTrackId);
     await this.post(`${OPENAPI}/card/instances/deliver`, deliver, token);
 
     this.logger.log('AI 卡片已创建并投放 outTrackId=%s instanceId=%s', outTrackId, cardInstanceId);

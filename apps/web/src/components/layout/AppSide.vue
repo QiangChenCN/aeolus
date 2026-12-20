@@ -85,13 +85,18 @@ const navItems = computed(() => {
     items.push({ type: 'parent', key: 'work', name: '工作任务', icon: 'List', children: workChildren });
   }
 
-  // 机器人：统一入口（总览/实例/凭据/诊断四个页签）；与后端 menu-catalog 的 bot:manage 一致。
-  // 旧三个子路由仅作深链兼容，不再作为菜单入口。钉钉授权 / SSO / DWS 仍归在系统设置下。
+  // Bot 管理一级分组：点击进仪表盘，箭头展开二级菜单。
+  // 二级归属按原版纠正：机器人=渠道账号、处理器=业务 Runner、模型配置在扩展下。
   const botSubs = vis([
-    { type: 'leaf', key: 'bot:manage', kind: 'botcfg', id: 'manage', name: '管理控制台', icon: 'Monitor', perm: 'admin:bot' },
+    { type: 'leaf', key: 'bot:schedules', kind: 'bot-schedules', id: '', name: '定时任务', icon: 'AlarmClock', perm: 'admin:bot' },
+    { type: 'leaf', key: 'bot:bots', kind: 'bot-accounts', id: '', name: '机器人', icon: 'Robot', perm: 'admin:bot' },
+    { type: 'leaf', key: 'bot:processors', kind: 'bot-runners', id: '', name: '处理器', icon: 'Cpu', perm: 'admin:bot' },
+    { type: 'leaf', key: 'bot:knowledge', kind: 'bot-knowledge', id: '', name: '知识库', icon: 'Collection', perm: 'admin:bot' },
+    { type: 'leaf', key: 'bot:extensions', kind: 'bot-extensions', id: '', name: '扩展', icon: 'Puzzle', perm: 'admin:bot' },
   ]);
-  if (botSubs.length) {
-    items.push({ type: 'parent', key: 'bot', name: 'Bot 管理', icon: 'Robot', children: botSubs });
+  // 一级节点自带页面，以 bot:manage 可见性为准：历史角色只勾它时仪表盘入口仍在。
+  if (visible({ key: 'bot:manage', perm: 'admin:bot' })) {
+    items.push({ type: 'parent', key: 'bot', name: 'Bot 管理', icon: 'Robot', kind: 'botcfg', id: 'manage', perm: 'admin:bot', children: botSubs });
   }
 
   // 人事管理：骑手花名册 + 人员花名册（除骑手）+ 站点配置（业务线/城市/站点归属 + 负责人通知路由）
@@ -128,8 +133,9 @@ const navItems = computed(() => {
     { type: 'leaf', key: 'sys:rbac', kind: 'rbac', id: '', name: '权限管理', icon: 'Tools', perm: 'admin:users' },
     { type: 'leaf', key: 'sys:operationLog', kind: 'operationLog', id: '', name: '操作日志', icon: 'Document', perm: 'admin:roles' },
   ]);
+  // 系统设置：纯分组，无一级页面（点击整行只展开/收起子菜单）；旧 /settings 地址仍可直达个人中心
   if (sysSubs.length) {
-    items.push({ type: 'parent', key: 'sys', name: '系统设置', icon: 'Setting', kind: 'syscfg', children: sysSubs });
+    items.push({ type: 'parent', key: 'sys', name: '系统设置', icon: 'Setting', children: sysSubs });
   }
   return items;
 });

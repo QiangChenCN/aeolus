@@ -271,6 +271,25 @@ export function fetchBotConfig() { return request('/bot/config'); }
 export function saveBotConfig(patch = {}) { return request('/bot/config', j(patch)); }
 export function reloadBot() { return request('/bot/reload', j({})); }
 export function fetchBotStatus() { return request('/bot/status'); }
+/** Bot v3 列表（对齐 LangBot Bot 实体，adapter_config 内嵌且 secret 脱敏） */
+export function fetchBots() { return request('/bot/bots'); }
+const jPut = (body) => ({
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+/** 新建 Bot（name/adapter 必填；默认停用并指向已有处理器） */
+export function createBotDefinition(payload = {}) { return request('/bot/bots/create', j(payload)); }
+/** Bot v3 整包更新；secret 传 ****** 表示沿用原值 */
+export function updateBotDefinition(id, patch = {}) { return request(`/bot/bots/${enc(id)}`, jPut(patch)); }
+/** 路由干跑：{ chatType, isAtBot, text } → { matched, rule, steps } */
+export function dryRunBotRoute(id, input = {}) { return request(`/bot/bots/${enc(id)}/route-dry-run`, j(input)); }
+/** 最近路由匹配计数（来自诊断事件流） */
+export function fetchBotRouteMatches(id) { return request(`/bot/bots/${enc(id)}/route-matches`); }
+/** 路由状态记录（对齐 LangBot event-routes/status：内存 trace 聚合，重启清空） */
+export function fetchBotEventRouteStatuses(id) { return request(`/bot/bots/${enc(id)}/event-routes/status`); }
+/** 删除 bot 定义并移除运行时连接 */
+export function deleteBotDefinition(id) { return request(`/bot/bots/${enc(id)}`, { method: 'DELETE' }); }
 export function setBotEnabled(botId, enabled) { return request('/bot/bots', j({ botId, enabled })); }
 export function setBotCredentialsRef(botId, ref) { return request('/bot/bots', j({ botId, credentialsRef: ref })); }
 /** 通用实例补丁：可同时/分别传 enabled / credentialsRef / displayName。 */
@@ -279,8 +298,58 @@ export function fetchBotCredentials() { return request('/bot/credentials'); }
 export function saveBotCredentials(groups) { return request('/bot/credentials', j({ groups })); }
 /** 渠道清单（label / 能力 / 凭据字段 / 是否实现），由后端 Manifest 驱动表单 */
 export function fetchBotChannels() { return request('/bot/channels'); }
+/**
+ * 事件目录与路由过滤字段目录（对齐 LangBot 的「支持的事件」弹窗与条件构建器）：
+ * 事件中文名/描述、命名空间分组、可用的过滤字段与操作符。
+ */
+export function fetchBotEvents() { return request('/bot/events'); }
+/* ============ 扫码登录（对齐 LangBot 的 qr-code-login 字段） ============ */
+/** 拉起扫码：返回 sessionId 与二维码内容 URL（前端本地渲染成图片） */
+export function startBotQrLogin(platform) { return request('/bot/login/qr/start', j({ platform })); }
+/**
+ * 轮询扫码状态；verifyCode 用于微信「手机显示数字」那一步。
+ * 超时放宽到 20s：上游（微信）是长轮询，后端会阻塞到上游返回或自身超时（12s）。
+ */
+export function fetchBotQrLoginStatus(sessionId, verifyCode) {
+  const q = verifyCode ? `?sessionId=${encodeURIComponent(sessionId)}&verifyCode=${encodeURIComponent(verifyCode)}` : `?sessionId=${encodeURIComponent(sessionId)}`;
+  return request(`/bot/login/qr/status${q}`, { timeout: 20000 });
+}
+/** 放弃扫码会话 */
+export function cancelBotQrLogin(sessionId) { return request('/bot/login/qr/cancel', j({ sessionId })); }
 /** 诊断快照：事件、计数、实例自检结果 */
 export function fetchBotDiagnostics() { return request('/bot/diagnostics'); }
+/** 控制台管理面：供应商/模型/知识库/扩展/系统命令清单 */
+export function fetchBotConsole() { return request('/bot/console'); }
+/** 控制台清单变更：section=providers|models|knowledge|extensions，op=add|remove|update */
+export function saveBotConsole(section, op, payload = {}) {
+  return request('/bot/console', j({ section, op, payload }));
+}
+/** 知识库全文检索测试 */
+export function searchBotConsole(q, base = '') { return request('/bot/console/search', j({ q, base })); }
+/** 仪表盘执行指标（原版口径）+ 分钟级趋势 */
+export function fetchBotConsoleMetrics(range = 1440) { return request(`/bot/console/metrics?range=${range}`); }
+/** 模型回落与会话上下文设置 */
+export function saveBotLlmSettings(patch) { return request('/bot/console/llm', j(patch)); }
+/** 真实调用一次模型（管理端连通性测试） */
+export function testBotModel(model, prompt = '') { return request('/bot/console/llm/test', j({ model, prompt })); }
+/** 消息策略（黑白名单、忽略规则、限速、内容过滤、出口处理） */
+export function fetchBotPolicy() { return request('/bot/policy'); }
+export function saveBotPolicy(patch) { return request('/bot/policy', j(patch)); }
+/**
+ * 消息策略元数据（对齐 LangBot 的 get_message_policy_metadata）：
+ * { ok, neutral, sections:[{ key, blocks:[{ key, fields:[{ key, kind }] }] }] }。
+ * neutral 是中性策略基线，sections 给出三段十二块的字段清单。
+ */
+export function fetchBotPolicyMetadata() { return request('/bot/policy/metadata'); }
+/**
+ * 会话清单（对齐 LangBot 会话监控）：真实进程内会话表。
+ * { ok, sessions:[{ id, type, userId, turns, contextTurns, createdAt, lastActiveAt, active }] }
+ */
+export function fetchBotSessions() { return request('/bot/sessions'); }
+/** 结束会话：清掉该会话的上下文与轮次。 */
+export function removeBotSession(id) { return request(`/bot/sessions/${enc(id)}`, { method: 'DELETE' }); }
+/** 发布公众号自定义菜单（对齐 LangBot 的 menu.publish）。 */
+export function publishBotMenu(id) { return request(`/bot/bots/${enc(id)}/menu/publish`, { method: 'POST' }); }
 
 /* ============ 钉钉授权（设备流 WebUI） ============ */
 export function dingAuthStart() { return request('/ding/auth/device-login', { ...j({}), timeout: 30000 }); }

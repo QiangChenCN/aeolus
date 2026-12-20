@@ -129,4 +129,93 @@ export class MinioService {
     this.logger.log(`图片已上传 MinIO: ${url}`);
     return url;
   }
+
+  /**
+   * 上传内存字节流（平台入站图片/文件），返回对象键（不是直链）。
+   *
+   * 键名规则与 upload() 一致：业务前缀 + 内容 SHA256 前 16 位，天然幂等——
+   * 同一张图永远同一对象名，不同内容必得不同名。
+   *
+   * 返回键而不是直链，是因为入站图片要经本项目的媒体读取路由对外提供
+   * （对齐 LangBot 的 /api/v1/files/image/<key>），直链会绕过该路由。
+   */
+  async uploadBuffer(
+    buf: Buffer,
+    prefix: string,
+    opts: { ext?: string; contentType?: string } = {},
+  ): Promise<string> {
+    const { client, cfg } = this.getClient();
+    await this.ensureBucketPublic(client, cfg.bucket);
+    const token = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
+    const ext = (opts.ext || 'bin').replace(/^\./, '').toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const obj = `${prefix}/${token}.${ext}`;
+    await client.putObject(cfg.bucket, obj, buf, buf.length, {
+      'Content-Type': opts.contentType || 'application/octet-stream',
+    });
+    this.logger.log(`对象已上传 MinIO: ${obj}`);
+    return obj;
+  }
+
+  /**
+   * 读取对象字节流。
+   *
+   * 键必须先过 normalizeObjectKey：拒绝绝对路径与 `..` 穿越，
+   * 否则读取接口会被构造成任意对象读取。
+   */
+  async getObject(key: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+    const safe = normalizeObjectKey(key);
+    if (!safe) return null;
+    const { client, cfg } = this.getClient();
+    const stream = await client.getObject(cfg.bucket, safe);
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream) chunks.push(chunk as Buffer);
+    return { buffer: Buffer.concat(chunks), contentType: guessContentType(safe) };
+  }
+}
+
+/** 对象键白名单：只允许 `前缀/名字.扩展` 形态，拒绝 `..`、绝对路径与空段。 */
+export function normalizeObjectKey(key: string): string | null {
+  const raw = String(key || '').trim();
+  if (!raw || raw.length > 512) return null;
+  if (raw.includes('..') || raw.startsWith('/') || raw.includes('\\')) return null;
+  if (!/^[A-Za-z0-9_\-/]+\.[A-Za-z0-9]+$/.test(raw)) return null;
+  const segs = raw.split('/');
+  if (segs.some((s) => !s || s === '.' || s === '..')) return null;
+  return raw;
+}
+
+/** 按扩展名推断 Content-Type（对齐 LangBot files.py 的 mime 猜测）。 */
+export function guessContentType(key: string): string {
+  const ext = key.slice(key.lastIndexOf('.') + 1).toLowerCase();
+  switch (ext) {
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'gif':
+      return 'image/gif';
+    case 'webp':
+      return 'image/webp';
+    case 'avif':
+      return 'image/avif';
+    case 'svg':
+      return 'image/svg+xml';
+    case 'bmp':
+      return 'image/bmp';
+    case 'pdf':
+      return 'application/pdf';
+    case 'txt':
+      return 'text/plain; charset=utf-8';
+    case 'json':
+      return 'application/json';
+    case 'mp3':
+      return 'audio/mpeg';
+    case 'amr':
+      return 'audio/amr';
+    case 'wav':
+      return 'audio/wav';
+    default:
+      return 'application/octet-stream';
+  }
 }

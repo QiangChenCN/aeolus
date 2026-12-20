@@ -14,6 +14,18 @@ import { GATEWAYS } from './channel.interface';
 import { BOT_MANIFEST } from './bots.manifest';
 import { channelManifest } from './channel-manifest';
 import { GatewayReloadResult } from './channel.interface';
+import { BotCommandMiddleware, BotPolicyMiddleware, BotSessionService } from './bot-policy';
+import { BotConsoleService } from './bot-console.service';
+import { BotLlmService } from './bot-llm.service';
+import { LlmFallbackMiddleware } from './bot-llm.middleware';
+import { BotLoginService } from './bot-login.service';
+import { BotPushDeliveryService } from './bot-push-delivery.service';
+import { BotFeedbackService } from './bot-feedback.service';
+import { BotToolCallService } from './bot-tool-call.service';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service';
+import { BotRunService } from './bot-run.service';
+import { BotPluginService } from './bot-plugin.service';
+import { PgService } from '../pg/pg.service';
 
 const fakeBot: Bot = {
   botId: 'test-bot', type: 'dingtalk', displayName: '测试',
@@ -43,11 +55,22 @@ describe('Bot 模块依赖装配', () => {
       providers: [
         { provide: ConfigService, useValue: { get: () => undefined } },
         BotConfigService, BotManifestService, BotDiagnosticsService,
-        DedupeMiddleware, ErrorBoundaryMiddleware, DispatchMiddleware,
+        BotSessionService, BotLlmService, BotConsoleService, BotLoginService,
+        BotPushDeliveryService,
+        BotFeedbackService,
+        BotToolCallService,
+        BotMonitoringStoreService,
+        BotRunService,
+        BotPluginService,
+        { provide: PgService, useValue: { isEnabled: false, query: async () => [] } },
+        DedupeMiddleware, ErrorBoundaryMiddleware, BotPolicyMiddleware, BotCommandMiddleware,
+        DispatchMiddleware, LlmFallbackMiddleware,
         { provide: BotMessagePipeline, useFactory:
-          (d: DedupeMiddleware, e: ErrorBoundaryMiddleware, s: DispatchMiddleware) =>
-            new BotMessagePipeline([d, e, s]),
-          inject: [DedupeMiddleware, ErrorBoundaryMiddleware, DispatchMiddleware] },
+          (d: DedupeMiddleware, e: ErrorBoundaryMiddleware, p: BotPolicyMiddleware, c: BotCommandMiddleware,
+           s: DispatchMiddleware, f: LlmFallbackMiddleware) =>
+            new BotMessagePipeline([d, e, p, c, s, f]),
+          inject: [DedupeMiddleware, ErrorBoundaryMiddleware, BotPolicyMiddleware,
+            BotCommandMiddleware, DispatchMiddleware, LlmFallbackMiddleware] },
         { provide: BOTS, useValue: [fakeBot] },
         { provide: GATEWAYS, useValue: [fakeGateway] },
         BotRegistryService, BotGatewayService,
@@ -58,6 +81,16 @@ describe('Bot 模块依赖装配', () => {
     expect(moduleRef.get(BotRegistryService)).toBeDefined();
     expect(moduleRef.get(BotMessagePipeline)).toBeDefined();
     expect(moduleRef.get(BotGatewayService).listConnections()).toEqual([]);
+    // webhook 测试端点：未知 hook 诚实返回失败，不伪造成功
+    const ctrl = moduleRef.get(BotController);
+    expect(await ctrl.testPushWebhook('test-bot', 'missing', {})).toEqual({ ok: false, error: '推送 webhook 不存在' });
+    // 停用的 hook 同样如实返回失败
+    const cfg = moduleRef.get(BotConfigService);
+    jest.spyOn(cfg, 'getPushWebhook').mockReturnValue({
+      uuid: 'hook-1', name: '停用推送', target_type: 'person', target_id: 'u1001',
+      token: 't', keywords: [], enabled: false, created_at: 0, updated_at: 0,
+    });
+    expect(await ctrl.testPushWebhook('test-bot', 'hook-1', {})).toEqual({ ok: false, error: 'Webhook disabled' });
     await moduleRef.close();
   });
 });

@@ -9,7 +9,7 @@
  * 然后：
  *   import { AEOLUS_MONOREPO_NAME, sleep } from '@aeolus/shared';
  *
- * 本包以 CommonJS 产物（dist/index.js + .d.ts）对外，NestJS（CJS）与 Vite（CJS 互操作）均可直接消费。
+ * 本包同时产出 CJS（dist/cjs）与 ESM（dist/esm），NestJS 与 Vite 按需消费。
  */
 /** 仓库 / 产品统一名（跨端保持一致，避免各处硬编码）。 */
 export const AEOLUS_MONOREPO_NAME = 'aeolus';

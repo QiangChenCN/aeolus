@@ -10,7 +10,7 @@
  * 然后：
  *   import { AEOLUS_MONOREPO_NAME, sleep } from '@aeolus/shared';
  *
- * 本包以 CommonJS 产物（dist/index.js + .d.ts）对外，NestJS（CJS）与 Vite（CJS 互操作）均可直接消费。
+ * 本包同时产出 CJS（dist/cjs）与 ESM（dist/esm），NestJS 与 Vite 按需消费。
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
