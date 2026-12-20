@@ -42,7 +42,7 @@ export class BotReminderScheduler implements OnModuleInit, OnModuleDestroy {
     }, TICK_MS);
     // 不阻塞进程退出。
     this.timer.unref?.();
-    this.logger.log('会话提醒调度器已启动（每 %d 秒检查一次）', Math.round(TICK_MS / 1000));
+    this.logger.log(`会话提醒调度器已启动（每 ${Math.round(TICK_MS / 1000)} 秒检查一次）`);
   }
 
   onModuleDestroy(): void {

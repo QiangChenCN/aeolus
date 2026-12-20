@@ -67,7 +67,7 @@ export class DingtalkStreamGateway implements OnModuleInit, OnModuleDestroy, Cha
   private connectRef(ref: string): void {
     const client = this.clientProvider.getClient(ref);
     if (!client) {
-      this.logger.warn('凭据分组 %s 缺少凭据，跳过建连', ref);
+      this.logger.warn(`凭据分组 ${ref} 缺少凭据，跳过建连`);
       return;
     }
     this.clients.set(ref, client);
@@ -82,13 +82,13 @@ export class DingtalkStreamGateway implements OnModuleInit, OnModuleDestroy, Cha
     client.registerAllEventListener(() => ({ status: EventAck.SUCCESS }));
     client
       .connect()
-      .catch((e) => this.logger.error('Stream 连接失败 ref=%s: %s', ref, (e as Error).message));
-    this.logger.log('DingTalk Stream 网关已启动 ref=%s', ref);
+      .catch((e) => this.logger.error(`Stream 连接失败 ref=${ref}: ${(e as Error).message}`));
+    this.logger.log(`DingTalk Stream 网关已启动 ref=${ref}`);
   }
 
   private connectAll(): void {
     for (const ref of this.refsToConnect()) this.connectRef(ref);
-    this.logger.log('DingTalk Stream 网关共建立 %d 个连接', this.clients.size);
+    this.logger.log(`DingTalk Stream 网关共建立 ${this.clients.size} 个连接`);
   }
 
   /** 热重载：凭据内容变化后全量断连重建（保留历史语义）。 */
@@ -314,7 +314,7 @@ private toElements(data: RobotMessageShape): MessageElement[] {
   private async replyWithCard(msg: IncomingMessage, ctx: AiCardContext, ref: string): Promise<void> {
     const client = this.clients.get(ref);
     if (!client) {
-      this.logger.warn('ref %s 无可用连接，跳过消息', ref);
+      this.logger.warn(`ref ${ref} 无可用连接，跳过消息`);
       this.recordDelivery(false, 'no-connection', `凭据分组 ${ref} 没有可用连接`, msg, ref);
       return;
     }
@@ -498,13 +498,13 @@ private toElements(data: RobotMessageShape): MessageElement[] {
       const raw = await resp.text().catch(() => '');
       if (!resp.ok) {
         const detail = `钉钉主动发送失败 HTTP ${resp.status}: ${raw.slice(0, 200)}`;
-        this.logger.warn('%s', detail);
+        this.logger.warn(detail);
         return { ok: false, detail };
       }
       return { ok: true, detail: '已通过钉钉主动发送接口投递' };
     } catch (e) {
       const detail = `钉钉主动发送异常: ${(e as Error).message}`;
-      this.logger.warn('%s', detail);
+      this.logger.warn(detail);
       return { ok: false, detail };
     }
   }

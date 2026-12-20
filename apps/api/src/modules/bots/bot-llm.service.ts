@@ -252,7 +252,7 @@ export class BotLlmService {
         errorMessage: message,
         details: { requester: r.requester },
       });
-      this.logger.warn('模型 %s 调用失败: %s', r.model.name, message);
+      this.logger.warn(`模型 ${r.model.name} 调用失败: ${message}`);
       if (message.startsWith('模型请求失败 HTTP') || message.startsWith('模型响应')) throw e;
       throw describeNetError('模型请求', e);
     } finally {

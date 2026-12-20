@@ -45,7 +45,7 @@ export class BotManifestService {
   setEnabled(botId: string, enabled: boolean): boolean {
     if (!this.exists(botId)) return false;
     this.cfg.setOverride(botId, { enabled });
-    this.logger.log('bot %s 启用态已设为 %s', botId, enabled);
+    this.logger.log(`bot ${botId} 启用态已设为 ${enabled}`);
     return true;
   }
 
@@ -53,7 +53,7 @@ export class BotManifestService {
     if (!this.exists(botId)) return false;
     // 空串表示显式解除绑定，保留该键以区分「从未设置过绑定」。
     this.cfg.setOverride(botId, { credentialsRef: ref && ref.trim() ? ref.trim() : '' });
-    this.logger.log('bot %s 凭据绑定已设为 %s', botId, ref || '(未绑定)');
+    this.logger.log(`bot ${botId} 凭据绑定已设为 ${ref || '(未绑定)'}`);
     return true;
   }
 
@@ -67,7 +67,7 @@ export class BotManifestService {
     if (!this.exists(botId)) return false;
     const n = name && name.trim() ? name.trim() : undefined;
     this.cfg.setOverride(botId, { displayName: n });
-    this.logger.log('bot %s 展示名已设为 %s', botId, n || '(默认)');
+    this.logger.log(`bot ${botId} 展示名已设为 ${n || '(默认)'}`);
     return true;
   }
 
@@ -85,7 +85,7 @@ export class BotManifestService {
     const v = Number(sec);
     if (!Number.isFinite(v) || v < 5 || v > 600) return false;
     this.cfg.setOverride(botId, { queryTimeout: Math.floor(v) });
-    this.logger.log('bot %s 查询超时已设为 %d 秒', botId, Math.floor(v));
+    this.logger.log(`bot ${botId} 查询超时已设为 ${Math.floor(v)} 秒`);
     return true;
   }
 

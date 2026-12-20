@@ -180,7 +180,7 @@ export class DispatchMiddleware implements BotMiddleware {
           result: reply ? { kind: reply.kind, state: reply.state || 'ok' } : null,
         });
       } catch (e) {
-        this.logger.error('bot %s 处理消息异常: %s', bot.botId, (e as Error).message);
+        this.logger.error(`bot ${bot.botId} 处理消息异常: ${(e as Error).message}`);
         this.diag.record('error', `bot ${bot.botId} 处理异常: ${(e as Error).message}`, {
           channel: ctx.ref,
           ref: ctx.ref,
@@ -207,7 +207,7 @@ export class DispatchMiddleware implements BotMiddleware {
       if (!this.manifest.getEnabled(bot.botId)) continue;
       if (this.manifest.getCredentialsRef(bot.botId) !== ctx.ref) continue;
       if (!channelMatches(bot, ctx.ref, this.cfg)) {
-        this.logger.warn('bot %s 渠道与凭据 %s 不一致，跳过分发', bot.botId, ctx.ref);
+        this.logger.warn(`bot ${bot.botId} 渠道与凭据 ${ctx.ref} 不一致，跳过分发`);
         continue;
       }
       await invoke(bot, 'manifest');

@@ -190,7 +190,7 @@ export class DingtalkAiCardService {
     const deliver = buildDeliverBody(ctx, outTrackId);
     await this.post(`${OPENAPI}/card/instances/deliver`, deliver, token);
 
-    this.logger.log('AI 卡片已创建并投放 outTrackId=%s instanceId=%s', outTrackId, cardInstanceId);
+    this.logger.log(`AI 卡片已创建并投放 outTrackId=${outTrackId} instanceId=${cardInstanceId}`);
     return { outTrackId, cardInstanceId };
   }
 

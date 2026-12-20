@@ -63,20 +63,20 @@ export class WeixinBotGateway implements OnModuleInit, OnModuleDestroy, ChannelG
 
   private connectAll(): void {
     for (const ref of this.refsToConnect()) this.connectRef(ref);
-    this.logger.log('微信长轮询网关共建立 %d 个轮询', this.states.size);
+    this.logger.log(`微信长轮询网关共建立 ${this.states.size} 个轮询`);
   }
 
   private connectRef(ref: string): void {
     const client = this.clientProvider.getClient(ref);
     if (!client) {
-      this.logger.warn('凭据分组 %s 缺少微信令牌或渠道不符，跳过建连', ref);
+      this.logger.warn(`凭据分组 ${ref} 缺少微信令牌或渠道不符，跳过建连`);
       return;
     }
     this.clients.set(ref, client);
     const state: PollState = { stop: false, buf: '', alive: true };
     this.states.set(ref, state);
     void this.pollLoop(ref, client, state);
-    this.logger.log('微信长轮询已启动 ref=%s account=%s', ref, this.clientProvider.getAccountId(ref) || '-');
+    this.logger.log(`微信长轮询已启动 ref=${ref} account=${this.clientProvider.getAccountId(ref) || '-'}`);
   }
 
   /** 轮询主循环（退避策略对齐 LangBot：1s 起，10s 封顶）。 */
@@ -90,7 +90,7 @@ export class WeixinBotGateway implements OnModuleInit, OnModuleDestroy, ChannelG
         const expired =
           resp.errcode === SESSION_EXPIRED_ERRCODE || resp.ret === SESSION_EXPIRED_ERRCODE;
         if (expired) {
-          this.logger.error('微信会话已过期（errcode=%s），请重新扫码登录', resp.errcode ?? resp.ret);
+          this.logger.error(`微信会话已过期（errcode=${resp.errcode ?? resp.ret}），请重新扫码登录`);
           state.stop = true;
           break;
         }
@@ -113,12 +113,12 @@ export class WeixinBotGateway implements OnModuleInit, OnModuleDestroy, ChannelG
           try {
             await this.handle(raw, ref, client);
           } catch (e) {
-            this.logger.warn('处理微信入站消息异常 ref=%s: %s', ref, (e as Error).message);
+            this.logger.warn(`处理微信入站消息异常 ref=${ref}: ${(e as Error).message}`);
           }
         }
       } catch (e) {
         if (state.stop) break;
-        this.logger.warn('微信轮询异常 ref=%s: %s', ref, (e as Error).message);
+        this.logger.warn(`微信轮询异常 ref=${ref}: ${(e as Error).message}`);
         await this.sleep(backoff);
         backoff = Math.min(backoff * 2, maxBackoff);
       }
