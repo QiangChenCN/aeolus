@@ -180,6 +180,84 @@
         </el-table>
         <p class="muted bs-tip">规则处理器处理骑手运力查询；模型回落承接规则未命中的消息。Runner 编排（运营日报/客服问答等）需要跨进程插件运行时，属后续批次。</p>
       </el-card>
+      <!-- 独立流水线（对齐 LangBot LegacyPipeline：列表 / 多实体 / 详情编辑；机器人通过事件路由绑定） -->
+      <el-card shadow="never">
+        <div class="bs-h">
+          <h3>流水线</h3>
+          <div class="bs-pipeline-actions">
+            <el-button size="small" type="primary" :loading="pipelineLoading" @click="createPipelineEntry">新建流水线</el-button>
+            <el-button size="small" :loading="pipelineLoading" @click="loadPipelines">刷新</el-button>
+          </div>
+        </div>
+        <div class="bs-pipeline-body">
+          <div class="bs-pipeline-list">
+            <div v-for="p in pipelines" :key="p.id" class="bs-pipeline-item"
+              :class="{ active: selectedPipelineId === p.id }" @click="selectPipeline(p.id)">
+              <span class="bs-pipeline-emoji">{{ p.emoji }}</span>
+              <span class="bs-pipeline-name">{{ p.name }}</span>
+              <el-tag v-if="p.is_default" size="small" effect="plain">默认</el-tag>
+            </div>
+            <el-empty v-if="!pipelines.length" description="暂无流水线" :image-size="60" />
+          </div>
+          <div class="bs-pipeline-detail">
+            <template v-if="selectedPipeline">
+              <div class="bs-h">
+                <div class="bs-pipeline-title">
+                  <el-input v-model="pipelineDraft.name" size="small" placeholder="流水线名称" style="width: 220px" />
+                  <el-input v-model="pipelineDraft.emoji" size="small" style="width: 64px" />
+                </div>
+                <div class="bs-pipeline-actions">
+                  <el-button size="small" type="primary" :loading="pipelineSaving" @click="savePipelineEntry">保存</el-button>
+                  <el-button size="small" :loading="pipelineSaving" @click="copyPipelineEntry">复制</el-button>
+                  <el-button size="small" type="danger" plain :loading="pipelineSaving" @click="deletePipelineEntry">删除</el-button>
+                </div>
+              </div>
+              <el-tabs v-model="pipelineRunTab" @tab-change="onPipelineTabChange">
+                <el-tab-pane label="配置" name="config">
+                  <el-input v-model="pipelineDraft.description" size="small" placeholder="描述" style="margin-bottom: 10px" />
+                  <BotPipelineConfigPanel v-model="pipelineDraft.config" :bot-id="selectedPipeline.id" />
+                </el-tab-pane>
+                <el-tab-pane label="运行日志" name="runs">
+                  <div class="bs-pipeline-runs" v-loading="pipelineRunsLoading">
+                    <div class="bs-h" style="margin-bottom: 8px">
+                      <span class="muted">按消息聚合：命中 / 投递 / 失败与耗时（对齐 LangBot 流水线监控）。</span>
+                      <el-button size="small" :loading="pipelineRunsLoading" @click="loadPipelineRuns">刷新</el-button>
+                    </div>
+                    <div v-if="pipelineRuns?.overview" class="bs-run-overview">
+                      <span>消息 <b>{{ pipelineRuns.overview.total }}</b></span>
+                      <span>成功率 <b>{{ pipelineRuns.overview.successRate }}%</b></span>
+                      <span>失败 <b>{{ pipelineRuns.overview.failed }}</b></span>
+                      <span>平均耗时 <b>{{ pipelineRuns.overview.avgDurationMs }}ms</b></span>
+                    </div>
+                    <el-table :data="pipelineRuns?.runs || []" stripe border size="small" empty-text="暂无运行日志">
+                      <el-table-column label="时间" width="150">
+                        <template #default="{ row }">{{ fmtRunTime(row.timestamp) }}</template>
+                      </el-table-column>
+                      <el-table-column prop="text" label="消息" min-width="120" show-overflow-tooltip />
+                      <el-table-column prop="hit" label="命中" width="64" />
+                      <el-table-column prop="delivered" label="投递" width="64" />
+                      <el-table-column prop="failure" label="失败" width="64" />
+                      <el-table-column prop="durationMs" label="耗时(ms)" width="90" />
+                      <el-table-column label="状态" width="80">
+                        <template #default="{ row }">
+                          <el-tag :type="row.status === 'failed' ? 'danger' : 'success'" size="small">
+                            {{ row.status === 'failed' ? '失败' : '成功' }}
+                          </el-tag>
+                        </template>
+                      </el-table-column>
+                      <el-table-column prop="reason" label="原因" min-width="140" show-overflow-tooltip />
+                    </el-table>
+                    <p class="muted bs-tip">
+                      命中/投递/失败来自路由记录，耗时来自处理器调用；未绑定该流水线的消息不会计入。
+                    </p>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
+            </template>
+            <el-empty v-else description="从左侧选择一条流水线" :image-size="60" />
+          </div>
+        </div>
+      </el-card>
       <el-card shadow="never">
         <h3>处理器自检</h3>
         <el-table :data="diagnostics.checks" stripe border size="small" empty-text="暂无自检数据">
@@ -413,11 +491,16 @@ import {
   fetchCron, fetchBots, createBotDefinition, fetchBotConsole, saveBotConsole, searchBotConsole,
   saveBotLlmSettings, testBotModel, fetchBotChannels,
 } from '@shared/api/dashboards.js';
+import {
+  fetchPipelines, fetchPipelineRuns, createPipeline, updatePipeline, copyPipeline, deletePipeline,
+} from './bot-api.js';
 import { useBotConfig } from '@shared/composables/useBotConfig.js';
 import { defaultFieldValue, fieldVisible, isDisplayField, serializeFieldValue } from '@shared/utils/dynamic-form.js';
 import BotDetailView from './BotDetailView.vue';
 import DynamicCredentialField from '../../components/DynamicCredentialField.vue';
 import QrCodeLoginDialog from './QrCodeLoginDialog.vue';
+import BotPipelineConfigPanel from './BotPipelineConfigPanel.vue';
+import { normalizePipelineConfig } from './bot-pipeline-config.js';
 import { applyQrCredentialsFlat } from './qr-credentials.js';
 import { adapterIconUrl } from './adapter-icon.js';
 
@@ -471,6 +554,142 @@ async function loadBots() {
     ElMessage.error(e.message || '加载机器人列表失败');
   } finally {
     botsLoading.value = false;
+  }
+}
+
+/**
+ * 独立流水线（对齐 LangBot LegacyPipeline 列表 + 详情编辑）。
+ * 机器人通过事件路由的 target_type='pipeline' + target_uuid 绑定，绑定在机器人配置页完成。
+ */
+const pipelines = ref([]);
+const selectedPipelineId = ref('');
+const pipelineDraft = reactive({ name: '', description: '', emoji: '⚙️', config: normalizePipelineConfig({}) });
+const pipelineLoading = ref(false);
+const pipelineSaving = ref(false);
+const selectedPipeline = computed(() => pipelines.value.find((p) => p.id === selectedPipelineId.value) || null);
+
+function fillPipelineDraft(p) {
+  pipelineDraft.name = p?.name || '';
+  pipelineDraft.description = p?.description || '';
+  pipelineDraft.emoji = p?.emoji || '⚙️';
+  pipelineDraft.config = normalizePipelineConfig(p?.config);
+}
+function selectPipeline(id) {
+  selectedPipelineId.value = id;
+  fillPipelineDraft(pipelines.value.find((p) => p.id === id));
+  pipelineRunTab.value = 'config';
+  pipelineRuns.value = null;
+}
+
+/** 流水线运行日志（对齐 LangBot PipelineMonitoringTab：命中/投递/失败与耗时）。 */
+const pipelineRunTab = ref('config');
+const pipelineRuns = ref(null);
+const pipelineRunsLoading = ref(false);
+
+function fmtRunTime(ts) {
+  if (!ts) return '-';
+  const d = new Date(ts);
+  return Number.isNaN(d.getTime()) ? '-' : d.toLocaleString('zh-CN', { hour12: false });
+}
+
+async function loadPipelineRuns() {
+  if (!selectedPipelineId.value) { pipelineRuns.value = null; return; }
+  pipelineRunsLoading.value = true;
+  try {
+    const r = await fetchPipelineRuns(selectedPipelineId.value);
+    if (r?.ok === false) throw new Error(r.error || '加载失败');
+    pipelineRuns.value = r;
+  } catch (e) {
+    ElMessage.error(e.message || '加载流水线运行日志失败');
+    pipelineRuns.value = null;
+  } finally {
+    pipelineRunsLoading.value = false;
+  }
+}
+
+function onPipelineTabChange(name) {
+  if (name === 'runs') void loadPipelineRuns();
+}
+async function loadPipelines() {
+  pipelineLoading.value = true;
+  try {
+    const r = await fetchPipelines();
+    if (r?.ok === false) throw new Error(r.error || '加载失败');
+    pipelines.value = Array.isArray(r?.pipelines) ? r.pipelines : [];
+    const keep = pipelines.value.find((p) => p.id === selectedPipelineId.value) || pipelines.value[0];
+    selectedPipelineId.value = keep?.id || '';
+    fillPipelineDraft(keep);
+  } catch (e) {
+    ElMessage.error(e.message || '加载流水线失败');
+  } finally {
+    pipelineLoading.value = false;
+  }
+}
+async function createPipelineEntry() {
+  pipelineSaving.value = true;
+  try {
+    const r = await createPipeline({ name: '新流水线', description: '', emoji: '⚙️' });
+    if (r?.ok === false) throw new Error(r.error || '创建失败');
+    await loadPipelines();
+    selectPipeline(r.pipeline?.id);
+    ElMessage.success('已创建流水线');
+  } catch (e) {
+    ElMessage.error(e.message || '创建失败');
+  } finally {
+    pipelineSaving.value = false;
+  }
+}
+async function savePipelineEntry() {
+  if (!selectedPipelineId.value) return;
+  if (!String(pipelineDraft.name || '').trim()) { ElMessage.warning('请填写流水线名称'); return; }
+  pipelineSaving.value = true;
+  try {
+    const r = await updatePipeline(selectedPipelineId.value, {
+      name: pipelineDraft.name,
+      description: pipelineDraft.description,
+      emoji: pipelineDraft.emoji,
+      config: JSON.parse(JSON.stringify(pipelineDraft.config || {})),
+    });
+    if (r?.ok === false) throw new Error(r.error || '保存失败');
+    await loadPipelines();
+    ElMessage.success('流水线已保存');
+  } catch (e) {
+    ElMessage.error(e.message || '保存失败');
+  } finally {
+    pipelineSaving.value = false;
+  }
+}
+async function copyPipelineEntry() {
+  if (!selectedPipelineId.value) return;
+  pipelineSaving.value = true;
+  try {
+    const r = await copyPipeline(selectedPipelineId.value);
+    if (r?.ok === false) throw new Error(r.error || '复制失败');
+    await loadPipelines();
+    selectPipeline(r.pipeline?.id);
+    ElMessage.success('已复制流水线');
+  } catch (e) {
+    ElMessage.error(e.message || '复制失败');
+  } finally {
+    pipelineSaving.value = false;
+  }
+}
+async function deletePipelineEntry() {
+  if (!selectedPipelineId.value) return;
+  try {
+    await ElMessageBox.confirm('确认删除这条流水线？', '删除流水线', { type: 'warning' });
+  } catch { return; }
+  pipelineSaving.value = true;
+  try {
+    const r = await deletePipeline(selectedPipelineId.value);
+    if (r?.ok === false) throw new Error(r.error || '删除失败');
+    selectedPipelineId.value = '';
+    await loadPipelines();
+    ElMessage.success('流水线已删除');
+  } catch (e) {
+    ElMessage.error(e.message || '删除失败');
+  } finally {
+    pipelineSaving.value = false;
   }
 }
 
@@ -736,6 +955,7 @@ async function loadSection() {
   try {
     const jobs = [loadAll(), fetchBotConsole().then(applyCatalog)];
     if (section.value === 'accounts') jobs.push(loadBots());
+    if (section.value === 'runners') jobs.push(loadPipelines());
     if (['schedules', 'extensions'].includes(section.value)) jobs.push(fetchCron().then((r) => { cronItems.value = Array.isArray(r?.items) ? r.items : (Array.isArray(r) ? r : []); }));
     await Promise.all(jobs);
   } catch (e) { ElMessage.error(e.message || '加载失败'); }
@@ -886,6 +1106,18 @@ onUnmounted(deactivate);
 .bs .el-card h3 { margin: 0 0 var(--sp-12); font-size: var(--el-font-size-medium); }
 .bs-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--sp-12); }
 .bs-h h3 { margin: 0; }
+.bs-pipeline-actions { display: flex; align-items: center; gap: 8px; }
+.bs-pipeline-body { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 14px; align-items: start; }
+.bs-pipeline-list { border-right: 1px solid var(--el-border-color-lighter); padding-right: 10px; }
+.bs-pipeline-item { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: 6px; cursor: pointer; }
+.bs-pipeline-item:hover { background: var(--el-fill-color-light); }
+.bs-pipeline-item.active { background: var(--el-color-primary-light-9); }
+.bs-pipeline-emoji { font-size: 16px; }
+.bs-pipeline-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.bs-pipeline-detail { min-width: 0; }
+.bs-pipeline-title { display: flex; align-items: center; gap: 8px; }
+.bs-run-overview { display: flex; flex-wrap: wrap; gap: var(--sp-16); margin-bottom: var(--sp-10); font-size: 12px; color: var(--el-text-color-secondary); }
+.bs-run-overview b { color: var(--el-text-color-primary); font-size: 14px; margin-left: 4px; }
 .bs-sub { margin: var(--sp-14) 0 var(--sp-8); font-weight: var(--fw-semibold); }
 .bs-tip { margin: var(--sp-10) 0 0; font-size: 12px; }
 .bs-search { display: flex; gap: var(--sp-8); margin-bottom: var(--sp-12); }

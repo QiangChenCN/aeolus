@@ -91,13 +91,8 @@
               </div>
               <div v-if="formErrors.adapter" class="bl-field-error">{{ formErrors.adapter }}</div>
               <div class="bl-hint">{{ adapterNote(draft.adapter) }}</div>
-              <div v-if="capabilityLabels(draft.adapter)" class="bl-hint">
-                支持能力：{{ capabilityLabels(draft.adapter) }}
-              </div>
-              <div v-if="hasLegacyAdapters" class="bl-hint bl-legacy-hint">
-                <span>旧版适配器</span>
-                <BotLegacyAdapterHelp />
-              </div>
+              <!-- 主动消息能力提示（对齐 LangBot 适配器描述下方的 ProactiveNotice） -->
+              <ProactiveNotice :info="activeManifest?.proactive" />
               <div v-if="activeManifest && !activeManifest.supported" class="bl-hint bl-warn">当前适配器无网关实现，保存后仅保留配置，不会建连。</div>
             </div>
 
@@ -153,7 +148,7 @@
             <div v-if="supportsTyping" class="bl-toggle-card">
               <div>
                 <div class="bl-toggle-title">使用卡片回复</div>
-                <div class="bl-toggle-desc">使用内置 A2UI 卡片提供 Markdown、流式回复和交互能力，无需配置卡片模板。</div>
+                <div class="bl-toggle-desc">使用内置 A2UI 卡片提供 Markdown、流式回复和交互能力，无需配置卡片模板。应用必须开通 AICard.Instance.Write 权限。</div>
               </div>
               <el-switch v-model="draft.adapter_config.aiCardTyping" />
             </div>
@@ -173,9 +168,6 @@
               </el-tab-pane>
               <el-tab-pane label="消息策略" name="policy">
                 <template #label><span class="bl-subtab-label"><el-icon><CircleCheck /></el-icon>消息策略</span></template>
-              </el-tab-pane>
-              <el-tab-pane label="处理器配置" name="pipeline">
-                <template #label><span class="bl-subtab-label"><el-icon><Setting /></el-icon>处理器配置</span></template>
               </el-tab-pane>
             </el-tabs>
 
@@ -222,11 +214,6 @@
                 :bindings="draft.event_bindings"
                 @update:bindings="setPolicyBindings"
               />
-            </div>
-
-            <!-- 处理器配置（对齐 LangBot 的流水线配置编辑器） -->
-            <div v-else class="bl-pipeline">
-              <BotPipelineConfigPanel v-model="draft.pipeline_config" :bot-id="bot.id" />
             </div>
           </div>
         </div>
@@ -368,22 +355,8 @@
       <el-tab-pane name="sessions">
         <template #label><span class="bl-tab-label"><el-icon><User /></el-icon>会话监控</span></template>
 
-        <!-- 管理员（LangBot 的管理员在会话监控里设置，本项目存 command_settings.admins） -->
-        <div class="bl-session-admins">
-          <div class="bl-card-title">管理员</div>
-          <div class="bl-card-desc">
-            设为「仅管理员」的系统命令只有这里的管理员能用。填聊天用户 id，与命令面板同一份数据。
-          </div>
-          <el-input
-            :model-value="adminText"
-            placeholder="输入聊天用户 id 后回车，如 u1001"
-            @update:model-value="onAdminsInput"
-          />
-          <div class="bl-hint">
-            {{ admins.length ? `当前有 ${admins.length} 位管理员。` : '还没有设置管理员。' }}
-          </div>
-        </div>
-
+        <!-- 管理员对齐 LangBot：只在会话监控左栏头「配置管理员」对话框里设置，
+             这里不再另放一份文本输入框（避免与命令面板/会话监控三处重复）。 -->
         <BotSessionMonitorPanel
           :bot-id="current?.id || ''"
           :admins="admins"
@@ -426,7 +399,7 @@ import {
 import {
   normalizeRouteStatuses, routeStatusLabel, routeStatusDetail, formatRouteStatusTime,
 } from './bot-route-status.js';
-import { fetchBotPlugins } from './bot-api.js';
+import { fetchBotPlugins, fetchPipelines } from './bot-api.js';
 import { normalizePlugins } from './bot-plugin-market.js';
 import QrCodeLoginDialog from './QrCodeLoginDialog.vue';
 import DynamicCredentialField from '../../components/DynamicCredentialField.vue';
@@ -438,10 +411,10 @@ import BotLogPanel from './BotLogPanel.vue';
 import BotSessionMonitorPanel from './BotSessionMonitorPanel.vue';
 import BotMessagePolicyPanel from './BotMessagePolicyPanel.vue';
 import BotRoutingHelp from './BotRoutingHelp.vue';
-import BotLegacyAdapterHelp from './BotLegacyAdapterHelp.vue';
+import ProactiveNotice from './ProactiveNotice.vue';
 import BotCommandPanel from './BotCommandPanel.vue';
+
 import BotWxoaMenuPanel from './BotWxoaMenuPanel.vue';
-import BotPipelineConfigPanel from './BotPipelineConfigPanel.vue';
 import { defaultPipelineConfig, normalizePipelineConfig } from './bot-pipeline-config.js';
 import { adapterIconUrl } from './adapter-icon.js';
 import { findRouteConflicts } from './route-rules.js';
@@ -496,15 +469,8 @@ const routeStatusLoading = ref(false);
 const routeStatusError = ref('');
 /** 「支持的事件」弹窗开关。 */
 const eventsVisible = ref(false);
-/** 机器人管理员（command_settings.admins）：仅管理员命令的使用者。 */
+/** 机器人管理员（command_settings.admins）：仅管理员命令的使用者，由会话监控面板维护。 */
 const admins = computed(() => draft.value.command_settings?.admins || []);
-const adminText = computed(() => admins.value.join(', '));
-
-/** 管理员名单编辑：与命令面板共用同一份数据。 */
-function onAdminsInput(v) {
-  const list = String(v || '').split(/[,，\n]/).map((x) => x.trim()).filter(Boolean);
-  draft.value.command_settings = { ...draft.value.command_settings, admins: list };
-}
 
 /** 事件目录与路由过滤字段目录（后端 GET api/bot/events）。 */
 const eventCatalog = ref([]);
@@ -571,18 +537,23 @@ const dryRunEventGroups = computed(() => {
  * 目录取不到时退回内置处理器，保证路由规则仍可编辑。
  */
 const processorCatalog = ref([]);
+const pipelineCatalog = ref([]);
 const processorTargets = computed(() => {
-  const list = props.targets?.length ? props.targets : processorCatalog.value;
-  return list.length ? list : [{ id: 'std-achievement', name: '运力达成查询' }];
+  const processors = (props.targets?.length ? props.targets : processorCatalog.value)
+    .map((p) => ({ ...p, type: p.type || 'processor' }));
+  const pipelines = pipelineCatalog.value.map((p) => ({ id: p.id, name: p.name, type: 'pipeline' }));
+  const list = [...processors, ...pipelines];
+  return list.length ? list : [{ id: 'std-achievement', name: '运力达成查询', type: 'processor' }];
 });
 
-/** 拉取处理器目录（插件市场目录，本部署真实注册的处理器）。 */
+/** 拉取处理器目录（插件市场目录 + 独立流水线），对齐 LangBot 路由目标的 agents/pipelines 分组。 */
 async function loadProcessorCatalog() {
-  try {
-    const r = await fetchBotPlugins('');
-    processorCatalog.value = normalizePlugins(r?.plugins).map((p) => ({ id: p.id, name: p.name }));
-  } catch {
-    // 目录取不到时保留兜底，不影响路由规则编辑。
+  const [plugins, pipes] = await Promise.allSettled([fetchBotPlugins(''), fetchPipelines()]);
+  if (plugins.status === 'fulfilled') {
+    processorCatalog.value = normalizePlugins(plugins.value?.plugins).map((p) => ({ id: p.id, name: p.name, type: 'processor' }));
+  }
+  if (pipes.status === 'fulfilled' && pipes.value?.ok !== false) {
+    pipelineCatalog.value = Array.isArray(pipes.value?.pipelines) ? pipes.value.pipelines : [];
   }
 }
 const CATEGORY_ORDER = ['popular', 'china', 'global', 'protocol'];
@@ -614,10 +585,6 @@ const adapterGroups = computed(() => {
   if (legacy.length) groups.push({ ...LEGACY_GROUP, items: legacy });
   return groups;
 });
-/** 清单里是否有旧版适配器（有才提示旧版与新版的差别）。 */
-const hasLegacyAdapters = computed(() => props.channels.some(
-  (c) => c.legacy && (c.selectable !== false || c.type === (activeManifest.value?.type || draft.value.adapter)),
-));
 const configFields = computed(() => (activeManifest.value?.credentialFields || [])
   // clientId/secret/aiCardTyping 走内置槽位，不能再作为动态字段重复渲染。
   .filter((f) => !['clientId', 'secret', 'aiCardTyping'].includes(f.key))
@@ -711,12 +678,6 @@ function adapterDoc(a) {
 /** 渠道图标（对齐 LangBot 适配器画廊里的图标）。 */
 function iconOf(c) {
   return adapterIconUrl(c);
-}
-/** 渠道支持的能力（text / markdown / card / stream）。 */
-function capabilityLabels(a) {
-  const m = props.channels.find((c) => c.type === a || c.aliases?.includes(a));
-  const labels = { text: '文本', markdown: 'Markdown', card: 'AI 卡片', stream: '流式' };
-  return (m?.capabilities || []).map((x) => labels[x] || x).join('、');
 }
 /** 切换适配器：同步 type，清空旧凭据，按新 manifest 初始化动态字段。 */
 function onAdapterChange() {
@@ -1238,7 +1199,6 @@ onMounted(async () => {
 .bl-adapter-icon { width: 20px; height: 20px; flex: none; object-fit: contain; }
 .bl-adapter-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bl-hint { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 6px; line-height: 1.5; }
-.bl-legacy-hint { display: inline-flex; align-items: center; gap: 4px; }
 .bl-warn { color: var(--el-color-warning); }
 .bl-app-card { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 14px; border: 1px solid var(--el-border-color-lighter); border-radius: 8px; background: var(--el-fill-color-lighter); }
 .bl-app-icon { width: 40px; height: 40px; border-radius: 8px; background: #eef2ff; color: #4f6ef7; display: flex; align-items: center; justify-content: center; font-size: 22px; flex: none; }

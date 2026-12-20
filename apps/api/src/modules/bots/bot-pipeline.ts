@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import { BOTS, Bot, BotReply, IncomingMessage } from './bot.interface';
 import { BotConfigService, normalizeChannelType } from './bot-config.service';
 import { BotManifestService } from './bot-manifest.service';
@@ -6,6 +6,9 @@ import { BotDiagnosticsService } from './bot-diagnostics.service';
 import { chatContextOf, matchBinding } from './bot-route-match';
 import { type RouteTraceInput } from './bot-route-status';
 import { BotToolCallService } from './bot-tool-call.service';
+import { type PipelineConfig } from './bot-pipeline-config';
+import { resolvePipelineConfig, processorIdsOf } from './bot-pipeline-resolve';
+import { type BotPipelineService } from './bot-pipeline.service';
 
 /** 消息在管线中流转的上下文；中间件只通过它交换结果。 */
 export interface BotMessageContext {
@@ -27,6 +30,18 @@ export interface BotMessageContext {
    * order：处理器 id → 调用顺序（未出现 = 沿用路由命中顺序）。
    */
   processors?: { flags: Record<string, boolean>; order: Record<string, number> };
+  /**
+   * 会话作用域解析出的命中路由（分发阶段据此识别 pipeline 目标）。
+   * 与 pipelineConfig 配套：两者都是「入站时实时解析一次」的结果，整条管线共用。
+   */
+  pipelineMatch?: {
+    defId: string;
+    bindingId: string;
+    targetType: string;
+    targetUuid: string;
+  };
+  /** 命中路由的生效流水线配置（pipeline 目标 = 独立实体实时配置，否则 = bot 定义配置）。 */
+  pipelineConfig?: PipelineConfig;
 }
 
 /** 某阶段是否启用（没配置视为启用）。 */
@@ -127,6 +142,7 @@ export class DispatchMiddleware implements BotMiddleware {
     private readonly cfg: BotConfigService,
     private readonly diag: BotDiagnosticsService,
     private readonly toolCalls: BotToolCallService,
+    @Optional() private readonly pipelines?: BotPipelineService,
   ) {}
 
   async handle(ctx: BotMessageContext, next: () => Promise<void>): Promise<void> {
@@ -221,7 +237,12 @@ export class DispatchMiddleware implements BotMiddleware {
       chatId: ctx.msg.conversationId,
       msgType: ctx.msg.msgtype,
     });
-    const traceMeta = { ref: ctx.ref, sessionId: ctx.msg.conversationId };
+    const traceMeta = {
+      ref: ctx.ref,
+      sessionId: ctx.msg.conversationId,
+      // 流水线运行日志按消息聚合命中/投递/失败，这里带上真实 msgId（对齐 LangBot 的 message_id）。
+      messageId: ctx.msg.msgId || '',
+    };
     // 命中路由先收集起来，等编排表（启用 + 顺序）定了再按序分发。
     const pending: Array<{
       bot: Bot; defId: string; base: Omit<RouteTraceInput, 'status'>; seq: number;
@@ -252,6 +273,51 @@ export class DispatchMiddleware implements BotMiddleware {
         ctx.metadata.routeRoute = {
           botId: def.id, bindingId: binding.id, category: 'plugin' as const,
         };
+      }
+      if (binding.target_type === 'pipeline') {
+        // pipeline 目标：target_uuid 是流水线 id，不是处理器 id。
+        // 生效配置优先复用会话作用域已解析的那份（同一条路由、同一份实时配置）；
+        // 多路由命中、该路由不是被会话作用域选中的那条时，实时再查一次。
+        const reuse = ctx.pipelineMatch
+          && ctx.pipelineMatch.defId === def.id
+          && ctx.pipelineMatch.bindingId === binding.id
+          && ctx.pipelineMatch.targetType === 'pipeline'
+          && ctx.pipelineMatch.targetUuid === binding.target_uuid;
+        let config = reuse ? ctx.pipelineConfig : undefined;
+        if (!config) {
+          const resolved = await resolvePipelineConfig(binding, def.pipeline_config, this.pipelines);
+          if (!resolved.fromPipeline) {
+            // 流水线查不到：记为失败，不静默把它当处理器 id 去找（对齐 LangBot processor_not_found 的思路）。
+            this.diag.recordRouteTrace({
+              ...base, status: 'failed', failureCode: 'pipeline_not_found', reason: '所选流水线不存在。',
+            });
+            continue;
+          }
+          config = resolved.config;
+        }
+        const processorIds = processorIdsOf(config);
+        if (!processorIds.length) {
+          this.diag.recordRouteTrace({
+            ...base, status: 'failed', failureCode: 'pipeline_no_processors', reason: '该流水线没有配置处理器。',
+          });
+          continue;
+        }
+        for (const pid of processorIds) {
+          const processor = this.bots.find((b) => b.botId === pid);
+          const procBase: Omit<RouteTraceInput, 'status'> = {
+            ...base, details: { ...traceMeta, processorId: pid },
+          };
+          if (!processor) {
+            // 流水线编排里点了不存在的处理器（对齐 LangBot processor_not_found）。
+            this.diag.recordRouteTrace({
+              ...procBase, status: 'failed',
+              failureCode: 'processor_not_found', reason: '所选处理器不可用。',
+            });
+            continue;
+          }
+          pending.push({ bot: processor, defId: def.id, base: procBase, seq: pending.length });
+        }
+        continue;
       }
       const processor = this.bots.find((b) => b.botId === hit.targetUuid);
       if (!processor) {

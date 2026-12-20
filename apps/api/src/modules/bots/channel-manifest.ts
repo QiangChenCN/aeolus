@@ -104,6 +104,12 @@ export interface ChannelManifest {
   supportedApis?: { required: string[]; optional: string[] };
   /** 平台特有 API（LangBot spec.platform_specific_apis）。 */
   platformSpecificApis?: Array<{ action: string; description?: string }>;
+  /**
+   * 机器人能否主动发消息（对齐 LangBot proactive_info，注入到 spec.proactive）。
+   * 前端在适配器描述下方渲染 ProactiveNotice：yes 显示「允许」，limited 显示限制说明。
+   * notes 已取简体中文（本项目无 i18n 框架）。
+   */
+  proactive?: { level: string; notes: string[]; source?: string; checked?: string };
   /** 是否有真实网关实现；false 的渠道只保存定义，禁止建连。 */
   supported: boolean;
   /** 是否出现在新建机器人选择器中；false 用于保留历史渠道。 */
@@ -180,35 +186,22 @@ const NATIVE_FIELD_PLACEHOLDERS: Record<string, Record<string, string>> = {
   },
 };
 
-/**
- * 扫码入口的补充说明（LangBot 的描述之外，本项目要额外提醒的点）。
- * 钉钉扫码会由服务端推送一段默认欢迎语，文案不可控，只能提前说明。
- */
-const NATIVE_LOGIN_NOTES: Record<string, string> = {
-  'dingtalk-omni':
-    '钉钉会随后向扫码账号推送一段默认欢迎语，其中显示的接入方名称来自钉钉接入方标识'
-    + '（当前为 DING_DWS_CLAW）；若不想收到该推送，可跳过扫码，直接在上方填写自建应用的 AppKey / AppSecret。',
-};
-
 /** 生成原生渠道的凭据字段：取 LangBot 字段集，剔除网关未实现的，并清理随之失效的条件。 */
 function nativeCredentialFields(platformName: string): CredentialFieldDef[] {
   const def = LANGBOT_PLATFORMS[platformName];
   const dropped = new Set(NATIVE_UNSUPPORTED_FIELDS[platformName] || []);
   const placeholders = NATIVE_FIELD_PLACEHOLDERS[platformName] || {};
-  const note = NATIVE_LOGIN_NOTES[platformName];
   return (def?.fields || [])
     .filter((f) => !dropped.has(f.key))
     .map((f) => {
       const showIf = f.showIf && dropped.has(f.showIf.field) ? undefined : f.showIf;
       const disableIf = f.disableIf && dropped.has(f.disableIf.field) ? undefined : f.disableIf;
       const placeholder = placeholders[f.key];
-      const description = f.loginPlatform && note ? `${f.description || ''}\n${note}` : f.description;
       return {
         ...f,
         showIf,
         disableIf,
         placeholder: placeholder || f.placeholder,
-        description,
       };
     });
 }
@@ -238,6 +231,7 @@ function nativeManifest(
     supportedEvents: def.supportedEvents,
     supportedApis: def.supportedApis,
     platformSpecificApis: def.platformSpecificApis,
+    proactive: def.proactive,
     credentialFields: nativeCredentialFields(platformName),
   };
 }

@@ -50,6 +50,9 @@ export const ROUTE_FAILURE_TEXT: Record<string, string> = {
   route_not_found: '没有路由命中此事件。',
   processor_not_found: '所选处理器不可用。',
   processor_incompatible: '所选处理器无法处理此事件。',
+  // 本项目扩展：pipeline 目标指向的独立流水线不存在 / 没配置处理器。
+  pipeline_not_found: '所选流水线不存在。',
+  pipeline_no_processors: '该流水线没有配置处理器。',
   // 本项目扩展：处理器在本机器人的编排表里被停用。
   // LangBot 没有对应场景（它的流水线里插件是默认全启的），故用等义说法。
   processor_disabled: '该处理器在本机器人的编排里已停用。',

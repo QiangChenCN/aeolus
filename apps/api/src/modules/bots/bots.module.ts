@@ -38,6 +38,9 @@ import { BotMonitoringStoreService } from './bot-monitoring-store.service';
 import { BotReminderService } from './bot-reminder.service';
 import { BotReminderScheduler } from './bot-reminder.scheduler';
 import { BotReminderController } from './bot-reminder.controller';
+import { BotPipelineService } from './bot-pipeline.service';
+import { BotPipelineController } from './bot-pipeline.controller';
+import { BotPipelineRunsService } from './bot-pipeline-runs.service';
 import { BotRunService } from './bot-run.service';
 import { SessionAdmissionMiddleware } from './bot-session-admission';
 import { SessionScopeMiddleware } from './bot-session-scope';
@@ -58,7 +61,7 @@ import { MediaModule } from '../media/media.module';
   imports: [FetchModule, ConfigModule, MediaModule],
   controllers: [
     BotController, BotPushIngressController, BotMediaController, BotFeedbackController,
-    BotPluginController, BotReminderController,
+    BotPluginController, BotReminderController, BotPipelineController,
   ],
   providers: [
     BotConfigService,
@@ -76,6 +79,8 @@ import { MediaModule } from '../media/media.module';
     BotMonitoringStoreService,
     BotReminderService,
     BotReminderScheduler,
+    BotPipelineService,
+    BotPipelineRunsService,
     BotRunService,
     BotPluginService,
     SessionScopeMiddleware,

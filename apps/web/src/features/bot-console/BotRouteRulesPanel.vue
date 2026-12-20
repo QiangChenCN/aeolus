@@ -151,15 +151,12 @@
             allow-create
             default-first-option
             class="bl-rule-select"
-            placeholder="选择处理器"
+            placeholder="选择处理器或流水线"
             @update:model-value="(v) => patchTarget(rule, v)"
           >
-            <el-option
-              v-for="t in targets"
-              :key="t.id"
-              :label="t.name"
-              :value="t.id"
-            />
+            <el-option-group v-for="g in targetGroups" :key="g.label" :label="g.label">
+              <el-option v-for="t in g.items" :key="t.id" :label="t.name" :value="t.id" />
+            </el-option-group>
           </el-select>
           <span v-if="rule.target_name" class="bl-rule-hint">当前目标：{{ rule.target_name }}</span>
         </div>
@@ -355,10 +352,24 @@ function patch(rule, changes) {
   emit('update:rules', props.rules.map((r) => (r.id === rule.id ? { ...r, ...changes } : r)));
 }
 
-/** 选目标处理器时同步显示名称。 */
+/** 目标项按类型分组：processor（处理器）/ pipeline（流水线），对齐 LangBot 的 agents/pipelines 分组。 */
+const targetGroups = computed(() => {
+  const processors = props.targets.filter((t) => t.type !== 'pipeline');
+  const pipelines = props.targets.filter((t) => t.type === 'pipeline');
+  const groups = [];
+  if (processors.length) groups.push({ label: '处理器', items: processors });
+  if (pipelines.length) groups.push({ label: '流水线', items: pipelines });
+  return groups;
+});
+
+/** 选目标时同步名称与目标类型（pipeline 目标要写 target_type='pipeline'）。 */
 function patchTarget(rule, uuid) {
-  const name = props.targets.find((t) => t.id === uuid)?.name || '';
-  patch(rule, { target_uuid: uuid, target_name: name });
+  const target = props.targets.find((t) => t.id === uuid);
+  patch(rule, {
+    target_uuid: uuid,
+    target_name: target?.name || '',
+    target_type: target?.type === 'pipeline' ? 'pipeline' : 'processor',
+  });
 }
 
 /* ── 拖拽排序（对齐 LangBot 的 dnd-kit 口径） ── */

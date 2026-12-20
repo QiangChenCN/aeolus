@@ -251,8 +251,11 @@ export interface BotCommandSettings {
 export interface EventBinding {
   id: string;
   event_pattern: string;
-  /** 本项目 target_type 固定为 processor（规则处理器），不引入 pipeline/agent/workflow。 */
-  target_type: 'processor';
+  /**
+   * 目标类型：processor 是本项目自有处理器；其余对齐 LangBot
+   * （pipeline / agent / workflow / discard）。pipeline 指向独立流水线实体 id。
+   */
+  target_type: 'processor' | 'pipeline' | 'agent' | 'workflow' | 'discard';
   target_uuid: string;
   target_name: string;
   /** 过滤条件：chat_type=person/group、is_at_bot=true，对齐 LangBot 默认规则。 */

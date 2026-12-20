@@ -367,6 +367,19 @@ export class BotDiagnosticsService {
   }
 
   /**
+   * 取某条流水线的路由 trace（最新在前），供流水线运行日志聚合。
+   * pipeline 目标的 target_uuid 就是流水线 id（processor 目标不会命中这里）。
+   */
+  routeTracesForPipeline(pipelineId: string): RouteTrace[] {
+    const id = String(pipelineId || '');
+    if (!id) return [];
+    return this.routeTraces
+      .filter((t) => t.targetType === 'pipeline' && t.targetUuid === id)
+      .slice()
+      .reverse();
+  }
+
+  /**
    * 记一次路由处理分类（对齐 LangBot 的入站事件日志一条消息一行）。
    *
    * 按 msgId 去重、后写覆盖前写：策略/命令/规则/LLM 各决策点都可以调用，

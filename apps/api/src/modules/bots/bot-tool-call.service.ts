@@ -175,12 +175,14 @@ export class BotToolCallService implements OnModuleInit {
   async list(opts: {
     botId?: string;
     sessionId?: string;
+    pipelineId?: string;
     limit?: number;
     offset?: number;
   } = {}): Promise<{ records: BotToolCallRecord[]; total: number }> {
     let rows = await this.loadAll();
     if (opts.botId) rows = rows.filter((r) => r.bot_id === opts.botId);
     if (opts.sessionId) rows = rows.filter((r) => r.session_id === opts.sessionId);
+    if (opts.pipelineId) rows = rows.filter((r) => r.pipeline_id === opts.pipelineId);
     rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
     const total = rows.length;
     const offset = Math.max(0, Number(opts.offset) || 0);
@@ -198,10 +200,11 @@ export class BotToolCallService implements OnModuleInit {
   }
 
   /** 工具调用统计（口径对齐 LangBot 的 tool_stats）。 */
-  async stats(opts: { botId?: string; sessionId?: string } = {}): Promise<BotToolCallStats> {
+  async stats(opts: { botId?: string; sessionId?: string; pipelineId?: string } = {}): Promise<BotToolCallStats> {
     let rows = await this.loadAll();
     if (opts.botId) rows = rows.filter((r) => r.bot_id === opts.botId);
     if (opts.sessionId) rows = rows.filter((r) => r.session_id === opts.sessionId);
+    if (opts.pipelineId) rows = rows.filter((r) => r.pipeline_id === opts.pipelineId);
     const totalCalls = rows.length;
     const successCalls = rows.filter((r) => r.status === 'success').length;
     const errorCalls = rows.filter((r) => r.status === 'error').length;

@@ -592,20 +592,23 @@ export class BotMonitoringStoreService implements OnModuleInit {
 
   /** 某会话的消息（PG 优先，合并内存里 PG 还没写进去的消息），按时间正序。 */
   async listMessages(opts: {
-    sessionId: string;
+    sessionId?: string;
     botId?: string;
+    pipelineId?: string;
   }): Promise<BotMessageRecord[]> {
     const sessionId = String(opts.sessionId || '');
-    if (!sessionId) return [];
+    if (!sessionId && !opts.botId && !opts.pipelineId) return [];
     const merged = new Map<string, BotMessageRecord>();
     for (const r of await this.loadMessages()) {
-      if (r.session_id !== sessionId) continue;
+      if (sessionId && r.session_id !== sessionId) continue;
       if (opts.botId && r.bot_id && r.bot_id !== opts.botId) continue;
+      if (opts.pipelineId && r.pipeline_id !== opts.pipelineId) continue;
       merged.set(r.id, r);
     }
     for (const r of this.messages.values()) {
-      if (r.session_id !== sessionId) continue;
+      if (sessionId && r.session_id !== sessionId) continue;
       if (opts.botId && r.bot_id && r.bot_id !== opts.botId) continue;
+      if (opts.pipelineId && r.pipeline_id !== opts.pipelineId) continue;
       const prev = merged.get(r.id);
       if (!prev || r.ts >= prev.ts) merged.set(r.id, r);
     }
@@ -613,16 +616,18 @@ export class BotMonitoringStoreService implements OnModuleInit {
   }
 
   /** 某会话的模型调用（按时间正序）。 */
-  async listLlmCalls(opts: { sessionId?: string; botId?: string } = {}): Promise<BotLlmCallRecord[]> {
+  async listLlmCalls(opts: { sessionId?: string; botId?: string; pipelineId?: string } = {}): Promise<BotLlmCallRecord[]> {
     const merged = new Map<string, BotLlmCallRecord>();
     for (const r of await this.loadLlmCalls()) {
       if (opts.sessionId && r.session_id !== opts.sessionId) continue;
       if (opts.botId && r.bot_id && r.bot_id !== opts.botId) continue;
+      if (opts.pipelineId && r.pipeline_id !== opts.pipelineId) continue;
       merged.set(r.id, r);
     }
     for (const r of this.llmCalls.values()) {
       if (opts.sessionId && r.session_id !== opts.sessionId) continue;
       if (opts.botId && r.bot_id && r.bot_id !== opts.botId) continue;
+      if (opts.pipelineId && r.pipeline_id !== opts.pipelineId) continue;
       const prev = merged.get(r.id);
       if (!prev || r.ts >= prev.ts) merged.set(r.id, r);
     }
@@ -630,16 +635,18 @@ export class BotMonitoringStoreService implements OnModuleInit {
   }
 
   /** 某会话的错误（按时间正序）。 */
-  async listErrors(opts: { sessionId?: string; botId?: string } = {}): Promise<BotErrorRecord[]> {
+  async listErrors(opts: { sessionId?: string; botId?: string; pipelineId?: string } = {}): Promise<BotErrorRecord[]> {
     const merged = new Map<string, BotErrorRecord>();
     for (const r of await this.loadErrors()) {
       if (opts.sessionId && r.session_id !== opts.sessionId) continue;
       if (opts.botId && r.bot_id && r.bot_id !== opts.botId) continue;
+      if (opts.pipelineId && r.pipeline_id !== opts.pipelineId) continue;
       merged.set(r.id, r);
     }
     for (const r of this.errors.values()) {
       if (opts.sessionId && r.session_id !== opts.sessionId) continue;
       if (opts.botId && r.bot_id && r.bot_id !== opts.botId) continue;
+      if (opts.pipelineId && r.pipeline_id !== opts.pipelineId) continue;
       const prev = merged.get(r.id);
       if (!prev || r.ts >= prev.ts) merged.set(r.id, r);
     }

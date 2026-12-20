@@ -207,3 +207,20 @@ export function setBotPluginEnabled(pluginId, botId, enabled) {
     body: JSON.stringify({ botId, enabled: !!enabled }),
   });
 }
+
+/* ---- 独立流水线（对齐 LangBot /api/v1/pipelines 的 CRUD + copy） ---- */
+
+const jPut = (body) => ({
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body || {}),
+});
+
+export function fetchPipelines() { return request('/bot/pipelines'); }
+export function fetchPipeline(id) { return request(`/bot/pipelines/${enc(id)}`); }
+/** 流水线运行日志（命中/投递/失败与耗时，对齐 LangBot PipelineMonitoringTab）。 */
+export function fetchPipelineRuns(id, limit = 50) { return request(`/bot/pipelines/${enc(id)}/runs?limit=${limit}`); }
+export function createPipeline(payload) { return request('/bot/pipelines', j(payload)); }
+export function updatePipeline(id, payload) { return request(`/bot/pipelines/${enc(id)}`, jPut(payload)); }
+export function copyPipeline(id) { return request(`/bot/pipelines/${enc(id)}/copy`, j({})); }
+export function deletePipeline(id) { return request(`/bot/pipelines/${enc(id)}`, { method: 'DELETE' }); }

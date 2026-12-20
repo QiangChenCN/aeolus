@@ -50,6 +50,7 @@ export const LANGBOT_CATALOG: ChannelManifest[] = Object.entries(LANGBOT_PLATFOR
       supportedEvents: def.supportedEvents,
       supportedApis: def.supportedApis,
       platformSpecificApis: def.platformSpecificApis,
+      proactive: def.proactive,
       legacy: def.legacy,
       supported: decision.supported,
       selectable: decision.selectable,

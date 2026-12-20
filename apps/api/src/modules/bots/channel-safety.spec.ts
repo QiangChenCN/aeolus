@@ -79,6 +79,10 @@ describe('渠道安全校验', () => {
       'one-click-create', 'clientId', 'secret', 'aiCardTyping',
     ]);
     expect(dingtalk?.credentialFields.map((f) => f.key)).not.toContain('robot_code');
+    // 主动消息能力取自 LangBot proactive.py（钉钉 level=yes + 两条中文说明）。
+    expect(dingtalk?.proactive?.level).toBe('yes');
+    expect(dingtalk?.proactive?.notes).toContain('机器人需要已安装到组织并开启单聊能力。');
+    expect(dingtalk?.proactive?.notes).toContain('群自定义机器人（Webhook）：每分钟最多 20 条，超出后限流 10 分钟。');
     const wecom = all.find((m) => m.type === 'wecom');
     expect(wecom?.supportedEvents).toHaveLength(6);
   });

@@ -690,6 +690,10 @@ export class BotController {
     const before = this.cfg.getBotRaw(id);
     if (!before) return { ok: false, error: '未知 botId: ' + id };
     const patch: Record<string, unknown> = { ...b };
+
+    // 绑定流水线不再把它的 config 镜像进 bot.pipeline_config：
+    // 运行时按 event_bindings 里的 target_type/target_uuid 实时查独立流水线实体，
+    // 改流水线配置立即生效，无需重存机器人（对齐 LangBot 的绑定语义）。
     const updated = this.cfg.updateBot(id, patch as never);
     if (!updated) return { ok: false, error: '更新失败' };
 

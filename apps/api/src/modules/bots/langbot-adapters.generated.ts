@@ -25,6 +25,12 @@ export interface LangBotPlatformDef {
   supportedApis?: { required: string[]; optional: string[] };
   /** 平台特有 API（对齐 LangBot spec.platform_specific_apis）。 */
   platformSpecificApis?: Array<{ action: string; description?: string }>;
+  /**
+   * 机器人能否主动发消息（对齐 LangBot proactive_info，注入到 spec.proactive）。
+   * level=yes 显示「允许」；limited 显示限制说明；unknown/缺失不显示。
+   * notes 已取简体中文；checked 为官方规则核对日期；source 为规则来源链接。
+   */
+  proactive?: { level: string; notes: string[]; source?: string; checked?: string };
   /** 旧版适配器：前端归入「旧版适配器」折叠分组。 */
   legacy?: boolean;
   /** 社区维护适配器。 */
@@ -52,6 +58,13 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "aiocqhttp",
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "非官方客户端：没有公开限额，但频繁主动发消息可能导致 QQ 账号被风控。"
+      ],
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -143,6 +156,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "通过 downloadCode 下载钉钉图片并转为 base64"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "机器人需要已安装到组织并开启单聊能力。",
+        "群自定义机器人（Webhook）：每分钟最多 20 条，超出后限流 10 分钟。"
+      ],
+      "source": "https://open.dingtalk.com/document/orgapp/custom-robots-send-group-messages",
+      "checked": "2026-12-02"
+    },
     "nativeCovered": true,
     "fields": [
       {
@@ -191,6 +213,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "discord",
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "可以发到机器人有权限的频道；用户不接受私信时私信会失败。",
+        "每个机器人每秒最多 50 次请求；各频道的限额随响应返回。"
+      ],
+      "source": "https://docs.discord.com/developers/topics/rate-limits",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -302,6 +333,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "发送正在输入状态"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "可以发到机器人有权限的频道；用户不接受私信时私信会失败。",
+        "每个机器人每秒最多 50 次请求；各频道的限额随响应返回。"
+      ],
+      "source": "https://docs.discord.com/developers/topics/rate-limits",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "clientId",
@@ -341,6 +381,13 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "reply_message"
       ],
       "optional": []
+    },
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "发送到你的回调地址，没有平台限额。"
+      ],
+      "checked": "2026-12-02"
     },
     "fields": [
       {
@@ -424,6 +471,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "kook",
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "每个开发者账号每天最多 10000 条，所有机器人共用。"
+      ],
+      "source": "https://developer.kookapp.cn/doc/rate-limit",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "communityMaintained": true,
     "fields": [
@@ -499,6 +554,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "发送 KOOK 私聊消息"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "每个开发者账号每天最多 10000 条，所有机器人共用。"
+      ],
+      "source": "https://developer.kookapp.cn/doc/rate-limit",
+      "checked": "2026-12-02"
+    },
     "communityMaintained": true,
     "fields": [
       {
@@ -533,6 +596,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "lark",
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "对应用可用范围内的用户；群聊中机器人需要在群里且允许发言。",
+        "每个用户、每个群每秒最多 5 条。"
+      ],
+      "source": "https://open.feishu.cn/document/server-docs/im-v1/message/create",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -743,6 +815,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "下载消息图片/文件资源"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "对应用可用范围内的用户；群聊中机器人需要在群里且允许发言。",
+        "每个用户、每个群每秒最多 5 条。"
+      ],
+      "source": "https://open.feishu.cn/document/server-docs/im-v1/message/create",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "domain",
@@ -890,6 +971,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "LINE",
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "只能发给加了好友且没有屏蔽账号的用户。",
+        "主动推送占用 LINE 套餐的每月额度（日本免费方案每月 200 条）；回复不计数。"
+      ],
+      "source": "https://developers.line.biz/en/docs/messaging-api/pricing/",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -966,6 +1056,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "调用 LINE 群组摘要接口"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "只能发给加了好友且没有屏蔽账号的用户。",
+        "主动推送占用 LINE 套餐的每月额度（日本免费方案每月 200 条）；回复不计数。"
+      ],
+      "source": "https://developers.line.biz/en/docs/messaging-api/pricing/",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "webhook_url",
@@ -1000,6 +1099,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
       "protocol"
     ],
     "aliases": [],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "机器人已加入的房间；受 Homeserver 限流（Synapse 默认约每 5 秒 1 条，可突发 10 条）。"
+      ],
+      "source": "https://element-hq.github.io/synapse/latest/usage/configuration/config_documentation.html",
+      "checked": "2026-12-02"
+    },
     "communityMaintained": true,
     "fields": [
       {
@@ -1061,6 +1168,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
       "global"
     ],
     "aliases": [],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "服务器限流默认关闭；开启后默认每秒 10 次请求。"
+      ],
+      "source": "https://docs.mattermost.com/administration-guide/configure/rate-limiting-configuration-settings.html",
+      "checked": "2026-12-02"
+    },
     "communityMaintained": true,
     "fields": [
       {
@@ -1100,6 +1215,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "officialaccount",
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "客服消息：用户发消息后 48 小时内最多 5 条；点击菜单、关注或扫码后 1 分钟内最多 3 条。",
+        "超出这个时间窗后，只有认证服务号能发送模板消息或用户订阅过的通知。"
+      ],
+      "source": "https://developers.weixin.qq.com/doc/service/api/customer/message/api_sendcustommessage.html",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -1224,6 +1348,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "删除通过接口发布的自定义菜单"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "客服消息：用户发消息后 48 小时内最多 5 条；点击菜单、关注或扫码后 1 分钟内最多 3 条。",
+        "超出这个时间窗后，只有认证服务号能发送模板消息或用户订阅过的通知。"
+      ],
+      "source": "https://developers.weixin.qq.com/doc/service/api/customer/message/api_sendcustommessage.html",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "__system.outbound_ips",
@@ -1417,6 +1550,13 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "检查是否可以发送语音"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "非官方客户端：没有公开限额，但频繁主动发消息可能导致 QQ 账号被风控。"
+      ],
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "connection_mode",
@@ -1489,6 +1629,13 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
       "en": "https://langbot.app/docs/en/usage/platforms/readme"
     },
     "aliases": [],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "非官方协议：主动发消息可能导致微信账号受限。"
+      ],
+      "checked": "2026-12-02"
+    },
     "nativeCovered": true,
     "fields": [
       {
@@ -1559,6 +1706,16 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "qqofficial",
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "收到消息后 60 分钟内可以回复（私聊最多 4 条，群聊 5 条）。",
+        "私聊：之后只能在用户最后一次发言后 30 天内按时间段各发 1 条召回消息；用户可以关闭主动消息。",
+        "群聊：每个群每分钟最多 20 条、每天 1000 条。腾讯一直在收紧主动消息，请用自己的机器人实测。"
+      ],
+      "source": "https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -1694,6 +1851,16 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "返回适配器接收模式和流式回复模式"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "收到消息后 60 分钟内可以回复（私聊最多 4 条，群聊 5 条）。",
+        "私聊：之后只能在用户最后一次发言后 30 天内按时间段各发 1 条召回消息；用户可以关闭主动消息。",
+        "群聊：每个群每分钟最多 20 条、每天 1000 条。腾讯一直在收紧主动消息，请用自己的机器人实测。"
+      ],
+      "source": "https://bot.q.qq.com/wiki/develop/api-v2/server-inter/message/overview.html",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "__system.outbound_ips",
@@ -1779,6 +1946,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
       "en": "https://langbot.app/docs/en/usage/platforms/readme"
     },
     "aliases": [],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "遵循 Satori 服务后端所连平台的规则。"
+      ],
+      "source": "https://satori.js.org/en-US/advanced/passive.html",
+      "checked": "2026-12-02"
+    },
     "communityMaintained": true,
     "fields": [
       {
@@ -1841,6 +2016,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "slack",
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "机器人需要在频道中；每个频道约每秒 1 条。"
+      ],
+      "source": "https://docs.slack.dev/reference/methods/chat.postMessage",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -1952,6 +2135,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "使用配置的机器人令牌调用 Slack auth.test"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "机器人需要在频道中；每个频道约每秒 1 条。"
+      ],
+      "source": "https://docs.slack.dev/reference/methods/chat.postMessage",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "quick_setup",
@@ -2023,6 +2214,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "telegram",
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "用户需要先启动机器人或把它拉进群，机器人才能发消息。",
+        "每个会话约每秒 1 条，每个群每分钟 20 条，总计每秒约 30 条。"
+      ],
+      "source": "https://core.telegram.org/bots/faq",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -2144,6 +2344,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "应答回调查询"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "用户需要先启动机器人或把它拉进群，机器人才能发消息。",
+        "每个会话约每秒 1 条，每个群每分钟 20 条，总计每秒约 30 条。"
+      ],
+      "source": "https://core.telegram.org/bots/faq",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "token",
@@ -2176,6 +2385,13 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
       "popular"
     ],
     "aliases": [],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "只能送达当时开着聊天页面的访客。"
+      ],
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "title",
@@ -2296,6 +2512,13 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
       "en": "https://langbot.app/docs/en/usage/platforms/readme"
     },
     "aliases": [],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "非官方协议：主动发消息可能导致微信账号受限。"
+      ],
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "wechatpad_url",
@@ -2378,6 +2601,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "使用配置的通讯录密钥向可见成员群发应用文本消息"
       }
     ],
+    "proactive": {
+      "level": "yes",
+      "notes": [
+        "应用可见范围内的成员：同一成员每分钟最多 30 条、每小时 1000 条，超出的消息会被丢弃。",
+        "每个应用每天：账号席位数 × 200 人次。"
+      ],
+      "source": "https://developer.work.weixin.qq.com/document/path/90236",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "__system.outbound_ips",
@@ -2487,6 +2719,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "在 WebSocket 模式下主动发送 Markdown 文本"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "仅长连接模式可用，且只能发到用户已经给机器人发过消息的会话。",
+        "每个会话每分钟最多 30 条、每小时 1000 条，与回复共用。"
+      ],
+      "source": "https://developer.work.weixin.qq.com/document/path/101463",
+      "checked": "2026-12-02"
+    },
     "nativeCovered": true,
     "fields": [
       {
@@ -2623,6 +2864,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
     },
     "aliases": [],
     "langbotName": "wecomcs",
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "只能在客户最后一次发消息后 48 小时内发送，最多 5 条。"
+      ],
+      "source": "https://developer.work.weixin.qq.com/document/path/94677",
+      "checked": "2026-12-02"
+    },
     "legacy": true,
     "fields": [
       {
@@ -2725,6 +2974,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "按 external_userid 获取企业微信客服客户信息"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "只能在客户最后一次发消息后 48 小时内发送，最多 5 条。"
+      ],
+      "source": "https://developer.work.weixin.qq.com/document/path/94677",
+      "checked": "2026-12-02"
+    },
     "fields": [
       {
         "key": "__system.outbound_ips",
@@ -2843,6 +3100,15 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "列出商业账号的消息模板"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "只能在 24 小时客服窗口内发送自由消息；用户每发来一条消息，窗口都会重新计时。",
+        "窗口之外只能发送已审核通过的模板消息；自由消息不能用来发起对话。"
+      ],
+      "source": "https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/non-template-messages.md",
+      "checked": "2026-12-02"
+    },
     "communityMaintained": true,
     "fields": [
       {
@@ -2951,6 +3217,14 @@ export const LANGBOT_PLATFORMS: Record<string, LangBotPlatformDef> =   {
         "description": "获取机器人身份"
       }
     ],
+    "proactive": {
+      "level": "limited",
+      "notes": [
+        "使用 Zalo 会话 ID 发送。扫码绑定的机器人只能向绑定人发送消息。"
+      ],
+      "source": "https://bot.zaloplatforms.com/",
+      "checked": "2026-12-14"
+    },
     "fields": [
       {
         "key": "one-click-bind",

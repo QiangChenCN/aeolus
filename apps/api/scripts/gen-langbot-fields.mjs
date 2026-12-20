@@ -40,6 +40,8 @@ const LANGBOT_PLATFORM_DIR = path.join(
   REPO_ROOT, '.langbot-reference/src/langbot/pkg/platform',
 );
 const OUT_FILE = path.join(REPO_ROOT, 'apps/api/src/modules/bots/langbot-adapters.generated.ts');
+/** 主动消息能力目录（LangBot 的 proactive.py）：WebUI 在适配器描述后展示的「平台是否允许主动发消息」。 */
+const PROACTIVE_FILE = path.join(LANGBOT_PLATFORM_DIR, 'proactive.py');
 
 /**
  * LangBot 字段类型 → 本项目字段类型。
@@ -149,6 +151,130 @@ function pickI18n(value) {
   if (value == null) return '';
   if (typeof value === 'string') return value;
   return value.zh_Hans || value.zh_Hant || value.en_US || value.ja_JP || '';
+}
+
+/**
+ * 解析 LangBot proactive.py 的 _CATALOG 字典字面量。
+ *
+ * 难点：Python 字面量不是 JSON——键/值用单引号、None/True/False、相邻字符串
+ * 跨行隐式拼接（'a' 'b' → 'ab'）。CI 是纯 Node 环境（只有参考仓源码，无 Python
+ * 解释器），所以这里写一个支持上述语法的最小 tokenizer + 递归下降解析器，只读取
+ * 目录数据，不执行任何 Python 代码。
+ */
+class PyLiteralParser {
+  constructor(src) {
+    this.src = src;
+    this.pos = 0;
+  }
+
+  /** 跳过空白与 # 注释。 */
+  skip() {
+    while (this.pos < this.src.length) {
+      const c = this.src[this.pos];
+      if (/\s/.test(c)) { this.pos += 1; continue; }
+      if (c === '#') {
+        while (this.pos < this.src.length && this.src[this.pos] !== '\n') this.pos += 1;
+        continue;
+      }
+      break;
+    }
+  }
+
+  /** 读一个字符串字面量；相邻字面量（含跨行）按 Python 规则拼接。 */
+  string(quote) {
+    const readOne = (q) => {
+      this.pos += 1; // 开引号
+      let out = '';
+      while (this.pos < this.src.length) {
+        const c = this.src[this.pos];
+        if (c === q) { this.pos += 1; return out; }
+        if (c === '\\') {
+          const n = this.src[this.pos + 1];
+          const map = { n: '\n', r: '\r', t: '\t', "'": "'", '"': '"', '\\': '\\' };
+          out += map[n] ?? `\\${n}`;
+          this.pos += 2;
+          continue;
+        }
+        out += c;
+        this.pos += 1;
+      }
+      throw new Error('proactive.py 字符串未闭合');
+    };
+    let result = readOne(quote);
+    // 相邻字符串隐式拼接：Python 允许 'a' "b" 异型引号跨行拼接（避开内容里的撇号）。
+    while (true) {
+      const save = this.pos;
+      this.skip();
+      const next = this.src[this.pos];
+      if (next === "'" || next === '"') result += readOne(next);
+      else { this.pos = save; break; }
+    }
+    return result;
+  }
+
+  value() {
+    this.skip();
+    const c = this.src[this.pos];
+    if (c === '{') return this.dict();
+    if (c === '[') return this.list();
+    if (c === "'" || c === '"') return this.string(c);
+    // None / True / False / 数字
+    const m = /^[A-Za-z0-9_.-]+/.exec(this.src.slice(this.pos));
+    if (!m) throw new Error(`proactive.py 无法解析的位置：${this.pos}`);
+    this.pos += m[0].length;
+    if (m[0] === 'None') return null;
+    if (m[0] === 'True') return true;
+    if (m[0] === 'False') return false;
+    return /^-?\d/.test(m[0]) ? Number(m[0]) : m[0];
+  }
+
+  dict() {
+    this.pos += 1; // {
+    const out = {};
+    while (true) {
+      this.skip();
+      if (this.src[this.pos] === '}') { this.pos += 1; return out; }
+      const key = this.value();
+      this.skip();
+      if (this.src[this.pos] !== ':') throw new Error(`proactive.py 字典缺少冒号：${this.pos}`);
+      this.pos += 1;
+      out[key] = this.value();
+      this.skip();
+      if (this.src[this.pos] === ',') this.pos += 1;
+    }
+  }
+
+  list() {
+    this.pos += 1; // [
+    const out = [];
+    while (true) {
+      this.skip();
+      if (this.src[this.pos] === ']') { this.pos += 1; return out; }
+      out.push(this.value());
+      this.skip();
+      if (this.src[this.pos] === ',') this.pos += 1;
+    }
+  }
+}
+
+/** 读取 proactive.py 的 _CATALOG / CHECKED / _ALIASES；文件缺失时返回 null（对齐 --check 的宽松策略）。 */
+function readProactiveCatalog() {
+  if (!fs.existsSync(PROACTIVE_FILE)) return null;
+  const src = fs.readFileSync(PROACTIVE_FILE, 'utf8');
+  const catalogAt = src.indexOf('_CATALOG');
+  const braceAt = src.indexOf('{', catalogAt);
+  if (catalogAt < 0 || braceAt < 0) return null;
+  const catalog = new PyLiteralParser(src.slice(braceAt)).dict();
+  const checked = /CHECKED\s*=\s*'([^']+)'/.exec(src)?.[1];
+  const aliasesAt = src.indexOf('_ALIASES');
+  const aliasesBrace = aliasesAt >= 0 ? src.indexOf('{', aliasesAt) : -1;
+  const aliases = aliasesBrace >= 0 ? new PyLiteralParser(src.slice(aliasesBrace)).dict() : {};
+  return { catalog, checked, aliases };
+}
+
+/** proactive 中文文案：多语言对象取 zh_Hans，回落 en_US。 */
+function pickProactiveNote(raw) {
+  return pickI18n(raw);
 }
 
 /** LangBot show_if / disable_if → 本项目 showIf / disableIf。 */
@@ -389,10 +515,36 @@ function buildCatalog() {
   return platforms;
 }
 
+/** 复刻 LangBot proactive.platform_key：去 -omni/-eba 后缀，再查 _ALIASES。 */
+function proactiveKey(adapter, aliases) {
+  if (!adapter) return null;
+  let name = adapter;
+  for (const suffix of ['-omni', '-eba']) {
+    if (name.endsWith(suffix)) name = name.slice(0, -suffix.length);
+  }
+  return aliases[name] || name;
+}
+
 function render(platforms) {
+  const proactive = readProactiveCatalog();
   const payload = {};
   for (const { def, aliases, nativeCovered, type, langbotName } of platforms) {
     const key = type || def.name;
+    // 主动消息提示（对齐 LangBot botmgr.get_available_adapters_info 注入 spec.proactive）。
+    // 本项目无 i18n，notes 只取简体中文；level=unknown 的条目不输出。
+    let proactiveInfo;
+    if (proactive) {
+      const pkey = proactiveKey(def.name, proactive.aliases) || proactiveKey(langbotName, proactive.aliases);
+      const entry = pkey && proactive.catalog[pkey];
+      if (entry && entry.level !== 'unknown') {
+        proactiveInfo = {
+          level: entry.level,
+          notes: (entry.notes || []).map(pickProactiveNote).filter(Boolean),
+          source: entry.source || undefined,
+          checked: entry.checked || proactive.checked,
+        };
+      }
+    }
     payload[key] = {
       label: def.label,
       description: def.description,
@@ -405,6 +557,7 @@ function render(platforms) {
       supportedEvents: def.supportedEvents,
       supportedApis: def.supportedApis,
       platformSpecificApis: def.platformSpecificApis,
+      proactive: proactiveInfo,
       legacy: def.legacy,
       communityMaintained: def.communityMaintained,
       nativeCovered: nativeCovered || undefined,
@@ -442,6 +595,12 @@ export interface LangBotPlatformDef {
   supportedApis?: { required: string[]; optional: string[] };
   /** 平台特有 API（对齐 LangBot spec.platform_specific_apis）。 */
   platformSpecificApis?: Array<{ action: string; description?: string }>;
+  /**
+   * 机器人能否主动发消息（对齐 LangBot proactive_info，注入到 spec.proactive）。
+   * level=yes 显示「允许」；limited 显示限制说明；unknown/缺失不显示。
+   * notes 已取简体中文；checked 为官方规则核对日期；source 为规则来源链接。
+   */
+  proactive?: { level: string; notes: string[]; source?: string; checked?: string };
   /** 旧版适配器：前端归入「旧版适配器」折叠分组。 */
   legacy?: boolean;
   /** 社区维护适配器。 */

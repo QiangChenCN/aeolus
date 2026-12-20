@@ -17,7 +17,7 @@ const PLATFORM_TABLES = [
   'fetch_request', 'fetch_pace_state', 'fetch_user_credentials', 'source_config',
   'source_config_history', 'operation_log', 'cron_list', 'cron_item', 'cron_run',
   'cron_kv', 'task_job', 'worker_heartbeat', 'rbac_users', 'rbac_roles', 'rbac_policy',
-  'rbac_sessions', 'rbac_audit', 'bot_event_log', 'bot_tool_call', 'bot_reminder',
+  'rbac_sessions', 'rbac_audit', 'bot_event_log', 'bot_tool_call', 'bot_reminder', 'bot_pipeline',
   // 会话监控持久化（对齐 LangBot 的 monitoring_sessions / messages / llm_calls / errors）。
   // bot_feedback 暂不在此列：它的存量表已经建在 biz schema，贸然改会在 platform
   // 建出空影子表；等迁移脚本把 biz 里的数据合并过去后再补进来。

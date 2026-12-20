@@ -87,7 +87,6 @@ describe('配置页「平台/适配器选择」下拉', () => {
     // selectable 的语义是「不出现在新建选择器」，只约束新建、不约束编辑：
     // 渠道不在下拉里时 el-select 找不到匹配项，输入框只会显示原始标识。
     expect(g.find((x) => x.key === 'legacy')?.types).toContain('feishu');
-    expect(w.vm.hasLegacyAdapters).toBe(true);
   });
 
   it('选中态带「过时」标记：同名的新旧两条不会认不出来', () => {

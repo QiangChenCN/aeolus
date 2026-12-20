@@ -1116,13 +1116,28 @@ export class BotConfigService {
    * 「按 A 的规则拦下、实际却分发给了 B」的错位。
    */
   resolveTargetBot(ref: string, ctx: RouteEventContext): BotDefinitionView | null {
+    return this.resolveTargetMatch(ref, ctx)?.def ?? null;
+  }
+
+  /**
+   * 与 resolveTargetBot 同口径，但保留命中的那条路由。
+   *
+   * 会话作用域中间件用它拿到的 binding 去实时解析生效流水线配置
+   * （target_type='pipeline' 时查独立流水线实体），再把同一份结果交给分发阶段，
+   * 保证「算会话 / 阶段开关」与「跑哪些处理器」看到的是同一条路由的同一份配置。
+   */
+  resolveTargetMatch(
+    ref: string,
+    ctx: RouteEventContext,
+  ): { def: BotDefinitionView; binding: EventBinding } | null {
     for (const def of this.listBots()) {
       if (!def.enable) continue;
       if (this.credentialsRefOf(def.id) !== ref) continue;
       const group = this.getGroup(ref);
       if (group && normalizeChannelType(group.type) !== normalizeChannelType(def.adapter)) continue;
-      if (!matchBinding(def.event_bindings, ctx)) continue;
-      return def;
+      const match = matchBinding(def.event_bindings, ctx);
+      if (!match) continue;
+      return { def, binding: match.binding };
     }
     return null;
   }

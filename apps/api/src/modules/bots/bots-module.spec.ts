@@ -23,6 +23,7 @@ import { BotPushDeliveryService } from './bot-push-delivery.service';
 import { BotFeedbackService } from './bot-feedback.service';
 import { BotToolCallService } from './bot-tool-call.service';
 import { BotMonitoringStoreService } from './bot-monitoring-store.service';
+import { BotPipelineService } from './bot-pipeline.service';
 import { BotRunService } from './bot-run.service';
 import { BotPluginService } from './bot-plugin.service';
 import { PgService } from '../pg/pg.service';
@@ -60,6 +61,7 @@ describe('Bot 模块依赖装配', () => {
         BotFeedbackService,
         BotToolCallService,
         BotMonitoringStoreService,
+        BotPipelineService,
         BotRunService,
         BotPluginService,
         { provide: PgService, useValue: { isEnabled: false, query: async () => [] } },

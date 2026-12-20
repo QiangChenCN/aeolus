@@ -1,11 +1,13 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { BotMessageContext, BotMiddleware } from './bot-pipeline';
 import { BotConfigService } from './bot-config.service';
-import { BotDefinitionView } from './bot-console.types';
+import { BotDefinitionView, EventBinding } from './bot-console.types';
 import { chatContextOf } from './bot-route-match';
+import { resolvePipelineConfig } from './bot-pipeline-resolve';
+import { type BotPipelineService } from './bot-pipeline.service';
 import {
   buildGroupMemberSessionId, groupContextOf, processorFlagsOf, processorOrderOf, stageFlagsOf,
-  type GroupContext,
+  type GroupContext, type PipelineConfig,
 } from './bot-pipeline-config';
 
 /**
@@ -20,58 +22,78 @@ import {
  *  - 私聊 → person_<发送者>
  *  - 群聊 + group-context=member（默认）→ groupmember_<len>_<群>_<成员>
  *  - 群聊 + group-context=group → group_<群>
+ *
+ * 配置来源（对齐 LangBot：路由指向流水线即用该流水线配置）：
+ *  - 命中路由 target_type='pipeline' → 实时查独立流水线实体，改流水线无需重存机器人；
+ *  - 其余 → bot 定义上的 pipeline_config（既有行为）。
+ * 解析结果同时写进 ctx.stages / ctx.processors / ctx.pipelineConfig，
+ * 分发阶段据此跑处理器，保证「算会话」与「分发」看的是同一份配置。
  */
 @Injectable()
 export class SessionScopeMiddleware implements BotMiddleware {
   readonly name = 'sessionScope';
 
-  constructor(private readonly cfg: BotConfigService) {}
+  constructor(
+    private readonly cfg: BotConfigService,
+    @Optional() private readonly pipelines?: BotPipelineService,
+  ) {}
 
   async handle(ctx: BotMessageContext, next: () => Promise<void>): Promise<void> {
-    const def = this.resolveBot(ctx);
-    ctx.msg.sessionId = this.resolveSessionId(ctx, def);
+    const match = this.resolveMatch(ctx);
+    const def = match?.def ?? this.fallbackBot(ctx);
+    const { config, fromPipeline } = await resolvePipelineConfig(
+      match?.binding, def?.pipeline_config, this.pipelines,
+    );
+
+    ctx.msg.sessionId = this.resolveSessionId(ctx, config);
     // 阶段开关与会话作用域同源：都来自这台机器人生效的流水线配置。
-    ctx.stages = stageFlagsOf(def?.pipeline_config);
+    ctx.stages = stageFlagsOf(config);
     // 处理器编排表（启用 + 顺序）同样来自流水线配置：
     // 分发阶段据此决定谁参与、按什么顺序被调用。
     ctx.processors = {
-      flags: processorFlagsOf(def?.pipeline_config),
-      order: processorOrderOf(def?.pipeline_config),
+      flags: processorFlagsOf(config),
+      order: processorOrderOf(config),
     };
+    // 命中 pipeline 目标且查到了实体：把这份实时配置交给分发阶段复用，
+    // 不再把 target_uuid（流水线 id）当处理器 id。查不到时不写，
+    // 让分发阶段明确记录 pipeline_not_found。
+    if (match?.binding?.target_type === 'pipeline' && fromPipeline) {
+      ctx.pipelineMatch = {
+        defId: match.def.id,
+        bindingId: match.binding.id,
+        targetType: match.binding.target_type,
+        targetUuid: match.binding.target_uuid,
+      };
+      ctx.pipelineConfig = config;
+    }
     await next();
   }
 
-  /** 当前消息生效的机器人定义（与会话归属同一套取法）。 */
-  private resolveBot(ctx: BotMessageContext): BotDefinitionView | null {
+  /** 当前消息命中的机器人与路由（与分发/策略同口径）。 */
+  private resolveMatch(ctx: BotMessageContext): { def: BotDefinitionView; binding: EventBinding } | null {
     const routeCtx = chatContextOf(ctx.msg.rawText, ctx.msg.conversationType, {
       chatId: ctx.msg.conversationId,
       msgType: ctx.msg.msgtype,
     });
-    // 先按命中的路由找 bot，找不到就退回该凭据分组下任一启用的 bot——
-    // 保证会话作用域与阶段开关说的是同一个机器人。
+    return this.cfg.resolveTargetMatch(ctx.ref, routeCtx);
+  }
+
+  /** 没命中路由时的兜底机器人：该凭据分组下任一启用的 bot（保证会话/阶段同一来源）。 */
+  private fallbackBot(ctx: BotMessageContext): BotDefinitionView | null {
     return (
-      this.cfg.resolveTargetBot(ctx.ref, routeCtx) ||
       this.cfg
         .listBots()
-        .find((b) => b.enable && this.cfg.credentialsRefOf(b.id) === ctx.ref) ||
-      null
+        .find((b) => b.enable && this.cfg.credentialsRefOf(b.id) === ctx.ref) || null
     );
   }
 
-  /** 解析当前消息的会话作用域配置。 */
-  private groupContextOf(ctx: BotMessageContext): GroupContext {
-    return groupContextOf(this.resolveBot(ctx)?.pipeline_config);
-  }
-
-  /** 算出会话 ID。 */
-  private resolveSessionId(ctx: BotMessageContext, def?: BotDefinitionView | null): string {
+  /** 算出会话 ID（群聊范围取自实时生效配置）。 */
+  private resolveSessionId(ctx: BotMessageContext, config: PipelineConfig): string {
     const msg = ctx.msg;
     const sender = msg.senderStaffId || msg.senderId || 'unknown';
     if (msg.conversationType !== '2') return `person_${sender}`;
     const groupId = msg.conversationId || 'unknown';
-    const scope = def
-      ? groupContextOf(def.pipeline_config)
-      : this.groupContextOf(ctx);
+    const scope: GroupContext = groupContextOf(config);
     if (scope === 'group') return `group_${groupId}`;
     return buildGroupMemberSessionId(groupId, sender);
   }

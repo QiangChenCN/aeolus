@@ -60,6 +60,7 @@ const TABLES = {
     'bot_event_log',
     'bot_tool_call',
     'bot_reminder',
+    'bot_pipeline',
     'bot_session',
     'bot_message',
     'bot_llm_call',
