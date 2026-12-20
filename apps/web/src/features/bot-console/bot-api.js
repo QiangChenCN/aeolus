@@ -22,9 +22,14 @@ export function verifyBotQrLogin(sessionId, verifyCode) {
   return request(`/bot/login/qr/verify/${enc(sessionId)}`, j({ verify_code: verifyCode }));
 }
 
-/** 重置会话上下文：只清模型上下文，会话本身与监控历史保留。 */
+/**
+ * 重置会话上下文：只清模型上下文，会话本身与监控历史保留。
+ *
+ * 对齐上游 LangBot POST /monitoring/sessions/reset-context：session id 放在 body 里，
+ * 不进路由分段 —— 钉钉 conversationId 含 '/' 时不会被中间层拆成两段。
+ */
 export function resetSessionContext(botId, sessionId) {
-  return request(`/bot/sessions/${enc(sessionId)}/reset-context`, j({ bot_id: botId || '' }));
+  return request('/bot/sessions/reset-context', j({ bot_id: botId || '', session_id: String(sessionId || '') }));
 }
 
 /** 会话清单（对齐 LangBot GET /api/v1/monitoring/sessions）。 */
@@ -41,13 +46,20 @@ export function fetchBotSessionsForMonitor(botId, options = {}) {
   return request(`/bot/sessions?${q.toString()}`);
 }
 
-/** 会话消息详情（对齐 LangBot GET /api/v1/monitoring/messages）。 */
+/**
+ * 会话消息详情（对齐 LangBot GET /api/v1/monitoring/messages）。
+ *
+ * 上游把 session id 放在 query（?sessionId=…），不参与路由分段：
+ * 群聊 session_id 形如 groupmember_<len>_<base64 conversationId>_<userId>，
+ * base64 里可能含 '/'，放进路径段会被中间层解码成两段而 404。
+ */
 export function fetchSessionMessages(sessionId, limit = 50, offset = 0, botId = '') {
   const q = new URLSearchParams();
+  q.set('sessionId', String(sessionId || ''));
   q.set('limit', String(limit));
   q.set('offset', String(offset));
   if (botId) q.set('botId', String(botId));
-  return request(`/bot/sessions/${enc(sessionId)}/messages?${q.toString()}`);
+  return request(`/bot/sessions/messages?${q.toString()}`);
 }
 
 /** 会话分析（对齐 LangBot GET /api/v1/monitoring/sessions/:id/analysis）。 */

@@ -1,5 +1,5 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { Body, Controller, Delete, Get, HttpException, HttpStatus, Inject, Param, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, BadRequestException, HttpException, HttpStatus, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import { BotConfigService, SECRET_MASK } from './bot-config.service';
 import { BotRegistryService } from './bot-registry.service';
 import { BotManifestService } from './bot-manifest.service';
@@ -23,7 +23,7 @@ import {
   UpdateBotDefinitionDto, RouteDryRunDto, CreateBotDto,
   StartQrLoginDto, CancelQrLoginDto, VerifyQrLoginDto, BotLogsQueryDto, MenuImportDto,
   PushWebhookCreateDto, PushWebhookEditDto, PushWebhookRotateDto, PushWebhookTestDto,
-  ResetSessionContextDto,
+  ResetSessionContextDto, SessionMessagesQueryDto,
 } from './bot.dto';
 import { BotConsoleService, ConsoleOp, ConsoleSection } from './bot-console.service';
 import { BotSessionService, policyDefault, policyMetadataConfigs } from './bot-policy';
@@ -348,11 +348,26 @@ export class BotController {
    *
    * 400 = 参数不合法；404 = 会话不存在；409 = 会话忙（该会话上还有任务在跑，
    * 清上下文会把正在用的上下文删掉）。只清模型上下文，会话本身与监控历史保留。
+   *
+   * 上游把 session id 放在 body 的 session_id 里，不参与路由分段；
+   * 路径参数版保留兼容，新调用一律走 body。
    */
+  @RequirePerm('admin:bot')
+  @Post('bot/sessions/reset-context')
+  async resetSessionContextByBody(@Body() b: ResetSessionContextDto) {
+    const sid = String(b?.session_id || b?.sessionId || '').trim();
+    if (!sid) throw new BadRequestException('缺少 session_id');
+    return this.resetSessionContextById(sid, b);
+  }
+
+  /** 路径参数版（兼容旧调用；新代码走上面的 body 版）。 */
   @RequirePerm('admin:bot')
   @Post('bot/sessions/:id/reset-context')
   async resetSessionContext(@Param('id') id: string, @Body() b: ResetSessionContextDto) {
-    const sid = String(id || '');
+    return this.resetSessionContextById(String(id || ''), b);
+  }
+
+  private async resetSessionContextById(sid: string, b: ResetSessionContextDto) {
     // busy 检查：会话上还有在途执行时拒绝重置（对齐 LangBot 的 409 session_busy）。
     if (await this.runs.isBusy(sid)) {
       throw new HttpException(
@@ -430,7 +445,20 @@ export class BotController {
    * 会话消息详情（对齐 LangBot GET /monitoring/messages）。
    *
    * 按时间升序返回该会话的监控历史（与模型上下文分离），供时间线使用。
+   *
+   * 上游把 session id 放在 query（?sessionId=…），不参与路由分段：
+   * 钉钉 conversationId 是 base64 风格、可能含 '/'，放进路径段容易被中间层
+   * 解码成两段而 404。路径参数版保留兼容，新调用一律走 query。
    */
+  @RequirePerm('admin:bot')
+  @Get('bot/sessions/messages')
+  async sessionMessagesByQuery(@Query() q: SessionMessagesQueryDto) {
+    const sid = String(q?.sessionId || q?.session_id || '').trim();
+    if (!sid) throw new BadRequestException('缺少 sessionId');
+    return this.sessionMessagesById(sid, q?.limit, q?.offset, q?.botId);
+  }
+
+  /** 路径参数版（兼容旧调用；新代码走上面的 query 版）。 */
   @RequirePerm('admin:bot')
   @Get('bot/sessions/:id/messages')
   async sessionMessages(
@@ -439,10 +467,14 @@ export class BotController {
     @Query('offset') offset?: string,
     @Query('botId') botId?: string,
   ) {
+    return this.sessionMessagesById(String(id || ''), limit, offset, botId);
+  }
+
+  private async sessionMessagesById(id: string, limit?: string, offset?: string, botId?: string) {
     const n = Number(limit);
     const off = Number(offset);
     const r = await this.sessions.messages(
-      String(id || ''),
+      id,
       Number.isFinite(n) && n > 0 ? Math.min(200, Math.floor(n)) : 50,
       Number.isFinite(off) && off >= 0 ? Math.floor(off) : 0,
       botId ? String(botId) : undefined,

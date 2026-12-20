@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsArray, IsBoolean, IsIn, IsNumber, IsObject, IsOptional, IsString,
-  Length, Matches, Max, Min, ValidateBy, ValidateIf, ValidateNested,
+  Length, Matches, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested,
   ValidationOptions,
 } from 'class-validator';
 import { CHANNEL_TYPES } from './channel-manifest';
@@ -774,10 +774,62 @@ export class BotLogsQueryDto {
   max_count?: number;
 }
 
+/**
+ * 会话消息查询（对齐 LangBot GET /monitoring/messages）。
+ *
+ * session id 走 query 而不是路径段：钉钉 conversationId 是 base64 风格、可能含 '/'，
+ * 放进路径段容易被中间层解码成两段而 404。
+ *
+ * limit / offset 保持字符串：与旧的路径参数版共用同一套裁剪逻辑
+ * （非法值回落默认 50 / 0，单页上限 200），两个入口行为一致。
+ */
+export class SessionMessagesQueryDto {
+  /** 会话 id（上游用的键名）。 */
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  sessionId?: string;
+  /** session_id 的下划线别名（两种键名都接受）。 */
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  session_id?: string;
+  /** 单页条数；非法值回落默认 50。 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  limit?: string;
+  /** 偏移量；非法值回落 0。 */
+  @IsOptional()
+  @IsString()
+  @MaxLength(16)
+  offset?: string;
+  /** 机器人 id，用于按实例过滤。 */
+  @IsOptional()
+  @IsString()
+  @Length(1, 128)
+  botId?: string;
+}
+
 /** 重置会话上下文（对齐 LangBot 的 POST /monitoring/sessions/reset-context）。 */
 export class ResetSessionContextDto {
   /** 机器人 id；与路径里的 session_id 一起定位会话（两者必填）。 */
   @IsString()
   @Length(1, 128)
   bot_id!: string;
+  /**
+   * 会话 id（上游 LangBot POST /monitoring/sessions/reset-context 走 body 里的 session_id）。
+   *
+   * 放在 body 里就不参与路由分段：钉钉 conversationId 是 base64 风格、可能含 '/'，
+   * 放进路径段容易被中间层解码成两段而 404。路径参数版不需要这个字段。
+   */
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  session_id?: string;
+  /** session_id 的 camelCase 别名（两种键名都接受）。 */
+  @IsOptional()
+  @IsString()
+  @Length(1, 512)
+  sessionId?: string;
 }
