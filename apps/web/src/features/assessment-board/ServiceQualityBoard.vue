@@ -22,8 +22,7 @@
       <div class="dv-refresh-group">
         <div class="dv-refresh-row">
         <el-popover
-          v-if="!isHistory"
-          v-perm="'data:auto-refresh'"
+          v-if="!isHistory && canAutoRefresh"
           v-model:visible="intervalPopoverVisible"
           placement="bottom"
           trigger="click"
@@ -402,6 +401,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 
 import { fetchTeams, fetchAssessmentStation, fetchAssessmentRefresh, fetchRefreshCooldown, markRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig, saveAssessmentAutoConfig } from '@shared/api/dashboards.js';
+import { useAuthStore } from '@shared/stores/auth.js';
 import { useRouter } from 'vue-router';
 import { num, pct, cardFmt, rateSort, fmtRate, fmtMin, scoreBelowFull, weatherSeverityRank, weatherTagType, weatherRank, weatherSort, fmtRatio, adverseRatioCls, measureTextWidth, targetCls, todayYmd } from './service-quality-helpers.js';
 
@@ -419,6 +419,10 @@ const props = defineProps({
 });
 
 const router = useRouter();
+const auth = useAuthStore();
+// v-perm 只能作用于原生 DOM；ElPopover 根节点是 Fragment，指令会被 Vue 忽略并告警。
+// 这里用与 v-perm 完全相同的权限口径做 v-if 门控：无权限时不创建组件，而非事后删 DOM。
+const canAutoRefresh = computed(() => auth.hasPerm('data:auto-refresh'));
 
 /* 违规运单下钻：点击实时监控某站点的违规计数，跳转到「违规处罚」看板（实时 tab）并按
    站点 + 违规分类/类型 + 成立状态 筛选逐单明细。
