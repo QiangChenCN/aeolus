@@ -789,7 +789,7 @@ async function renameBl(b) {
   if (draft.business_lines[to]) { ElMessage.warning('业务线名已存在'); return; }
   try {
     await ElMessageBox.confirm(
-      '数据权限规则中按名称引用该业务线的规则（业务线维度）不会自动更名，需到「系统设置 → 权限管理」同步调整。确定继续？',
+      '数据权限规则中按名称引用该业务线的规则（业务线维度）不会自动更名，需到「系统设置 → 权限管理 → 数据权限」同步调整。确定继续？',
       '确认重命名', { type: 'warning', confirmButtonText: '继续', cancelButtonText: '取消' },
     );
   } catch { return; }
@@ -830,7 +830,7 @@ async function renameCity(c) {
   if (draft.cities[to]) { ElMessage.warning('城市名已存在'); return; }
   try {
     await ElMessageBox.confirm(
-      '数据权限规则中按名称引用该城市的规则（城市维度）不会自动更名，需到「系统设置 → 权限管理」同步调整。确定继续？',
+      '数据权限规则中按名称引用该城市的规则（城市维度）不会自动更名，需到「系统设置 → 权限管理 → 数据权限」同步调整。确定继续？',
       '确认重命名', { type: 'warning', confirmButtonText: '继续', cancelButtonText: '取消' },
     );
   } catch { return; }

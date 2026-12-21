@@ -29,7 +29,10 @@ export function navTo(it) {
     case 'assess': return '/assess';
     case 'rbac-users': return '/settings/rbac/users';
     case 'rbac-roles': return '/settings/rbac/roles';
+    case 'rbac-data-perm': return '/settings/rbac/data-perm';
     case 'security-policy': return '/settings/security/policy';
+    case 'security-sessions': return '/settings/security/sessions';
+    case 'security-login-audit': return '/settings/security/login-audit';
     case 'security': return '/settings/security';
     case 'rbac': return '/settings/rbac';
     case 'profile': return '/settings/profile';
@@ -75,6 +78,12 @@ export function navMatch(it, route) {
 export function navIsActive(it, route) {
   if (it.type === 'parent') {
     return it.children.some((c) => navIsActive(c, route)) || !!(it.kind && navMatch(it, route));
+  }
+  // 安全设置（侧栏叶子项，位于系统设置下）：三个页签（密码策略 / 在线会话 / 登录审计）命中即高亮
+  if (it.kind === 'security') {
+    const r = resolveRoute(route);
+    const k = r.meta && r.meta.kind;
+    return k === 'security' || k === 'security-policy' || k === 'security-sessions' || k === 'security-login-audit';
   }
   // 权限管理（侧栏叶子项）：其下任一 rbac-* 子页命中即高亮
   if (it.kind === 'rbac') {

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
-import { navTo, openActiveAncestors } from '@shared/utils/nav.js';
+import { navTo, navIsActive, openActiveAncestors } from '@shared/utils/nav.js';
 import { useAppStore } from '@shared/stores/app.js';
 
 // navTo 是纯函数（不依赖 useRoute），映射任务中心侧栏 kind -> 路由路径。
@@ -24,6 +24,8 @@ describe('navTo', () => {
     ['rbac-users', '/settings/rbac/users'],
     ['rbac-roles', '/settings/rbac/roles'],
     ['security-policy', '/settings/security/policy'],
+    ['security-sessions', '/settings/security/sessions'],
+    ['security-login-audit', '/settings/security/login-audit'],
     ['security', '/settings/security'],
     ['rbac', '/settings/rbac'],
     ['profile', '/settings/profile'],
@@ -48,6 +50,25 @@ describe('navTo', () => {
 
   it('未知 kind 回落到首页', () => {
     expect(navTo({ kind: 'something-else' })).toBe('/');
+  });
+});
+
+/**
+ * 安全设置是合并页（密码策略 / 在线会话 / 登录审计）：
+ * 侧栏只有一个「安全设置」入口，三个页签下都必须保持高亮，否则切页签后入口「失焦」。
+ */
+describe('navIsActive', () => {
+  const LEAF = { type: 'leaf', key: 'sys:security', kind: 'security', id: '' };
+
+  it.each(['security-policy', 'security-sessions', 'security-login-audit'])(
+    '安全设置在 %s 页签下高亮',
+    (kind) => {
+      expect(navIsActive(LEAF, { meta: { kind }, params: {} })).toBe(true);
+    },
+  );
+
+  it('离开安全设置后不高亮', () => {
+    expect(navIsActive(LEAF, { meta: { kind: 'home' }, params: {} })).toBe(false);
   });
 });
 

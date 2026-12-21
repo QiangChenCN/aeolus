@@ -43,10 +43,13 @@ import BiOpsView from '../features/bi/OpsView.vue';
 import GroupsView from '../features/groups/GroupsView.vue';
 import UsersView from '../features/users/UsersView.vue';
 import RolesView from '../features/roles/RolesView.vue';
-import PolicyView from '../features/policy/PolicyView.vue';
-import SettingsTabShell from '../features/system-settings/SettingsTabShell.vue';
+import PolicyView from '../features/security/PolicyView.vue';
+import SessionsView from '../features/security/SessionsView.vue';
+import LoginAuditView from '../features/security/LoginAuditView.vue';
+import SettingsTabShell from '../components/settings/SettingsTabShell.vue';
 import SourceRegistryView from '../features/source-registry/SourceRegistryView.vue';
 import RbacView from '../features/rbac/RbacView.vue';
+import DataPermView from '../features/rbac/DataPermView.vue';
 import DingtalkSettingsView from '../features/dingtalk-settings/DingtalkSettingsView.vue';
 import WecomSettingsView from '../features/wecom-settings/WecomSettingsView.vue';
 import AeolusSettingsView from '../features/aeolus-settings/AeolusSettingsView.vue';
@@ -158,14 +161,16 @@ const routes = [
         component: SettingsTabShell,
         redirect: { name: 'integrations-dingtalk' },
         meta: {
-          title: '三方集成', kind: 'sys-integrations', perm: 'admin:bot',
+          title: '三方集成', kind: 'sys-integrations', perms: ['admin:bot', 'admin:sso'],
           tabs: [
             { label: '钉钉', to: '/settings/integrations/dingtalk' },
             { label: '企业微信', to: '/settings/integrations/wecom' },
           ],
         },
         children: [
-          { path: 'dingtalk', name: 'integrations-dingtalk', component: DingtalkSettingsView, meta: { title: '钉钉集成', kind: 'sys-dingtalk', id: '', perm: 'admin:bot' } },
+          // 钉钉页同时承载机器人授权（admin:bot）与钉钉 SSO（admin:sso）两块，取并集；
+          // 页内再按各自权限点分块渲染，避免只有 SSO 权限的人看到一片 403。
+          { path: 'dingtalk', name: 'integrations-dingtalk', component: DingtalkSettingsView, meta: { title: '钉钉集成', kind: 'sys-dingtalk', id: '', perms: ['admin:bot', 'admin:sso'] } },
           { path: 'wecom', name: 'wecom-settings', component: WecomSettingsView, meta: { title: '企业微信集成', kind: 'sys-wecom', id: '', perm: 'admin:bot' } },
         ],
       },
@@ -237,7 +242,9 @@ const routes = [
         name: 'rbac',
         component: RbacView,
         redirect: { name: 'rbac-users' },
-        meta: { title: '权限管理', kind: 'rbac', perm: 'admin:users' },
+        // 三个页签分属账号 / 角色 / 数据权限三个权限点：入口对三者取并集，
+        // 具体页签仍各自要求自己的权限点（子路由 meta.perm 覆盖父级）。
+        meta: { title: '权限管理', kind: 'rbac', perms: ['admin:users', 'admin:roles', 'admin:data-perm'] },
         children: [
           { path: 'users', name: 'rbac-users', component: UsersView, meta: { title: '账号管理', kind: 'rbac-users', perm: 'admin:users' } },
           { path: 'roles', name: 'rbac-roles', component: RolesView, meta: { title: '角色管理', kind: 'rbac-roles', perm: 'admin:roles' } },
@@ -245,15 +252,29 @@ const routes = [
           { path: 'menus', redirect: { name: 'rbac-roles' } },
           // 密码策略已迁至「安全设置」；保留旧地址重定向避免收藏夹 404
           { path: 'policy', redirect: { name: 'security-policy' } },
+          // 数据权限（行级可见范围）：此前只有后端接口，前端无入口
+          { path: 'data-perm', name: 'rbac-data-perm', component: DataPermView, meta: { title: '数据权限', kind: 'rbac-data-perm', perm: 'admin:data-perm' } },
         ],
       },
+      // 安全设置：合并页（密码与登录保护 / 在线会话 / 登录审计），复用设置类 tab 壳。
+      // 三个页签共用 admin:policy 权限；旧 /settings/rbac/policy 深链重定向到首个页签。
       {
         path: 'settings/security',
         name: 'security',
+        component: SettingsTabShell,
         redirect: { name: 'security-policy' },
-        meta: { title: '安全设置', kind: 'security', perm: 'admin:policy' },
+        meta: {
+          title: '安全设置', kind: 'security', perm: 'admin:policy',
+          tabs: [
+            { label: '密码与登录保护', to: '/settings/security/policy' },
+            { label: '在线会话', to: '/settings/security/sessions' },
+            { label: '登录审计', to: '/settings/security/login-audit' },
+          ],
+        },
         children: [
           { path: 'policy', name: 'security-policy', component: PolicyView, meta: { title: '密码策略', kind: 'security-policy', perm: 'admin:policy' } },
+          { path: 'sessions', name: 'security-sessions', component: SessionsView, meta: { title: '在线会话', kind: 'security-sessions', perm: 'admin:policy' } },
+          { path: 'login-audit', name: 'security-login-audit', component: LoginAuditView, meta: { title: '登录审计', kind: 'security-login-audit', perm: 'admin:policy' } },
         ],
       },
       {
@@ -307,8 +328,11 @@ const MENU_KEY_BY_ROUTE = {
   rbac: 'sys:rbac',
   'rbac-users': 'sys:rbac-users',
   'rbac-roles': 'sys:rbac-roles',
+  'rbac-data-perm': 'sys:rbac-data-perm',
   security: 'sys:security',
   'security-policy': 'sys:security',
+  'security-sessions': 'sys:security',
+  'security-login-audit': 'sys:security',
   profile: 'sys:profile',
   riders: 'hr:riders',
   staff: 'hr:staff',

@@ -262,11 +262,31 @@ export function saveRole(op, payload = {}) {
 }
 export function fetchPolicy() { return request('/policy'); }
 export function savePolicy(patch) { return request('/policy', j(patch)); }
+/** 在线会话列表（安全设置）。 */
+export function fetchSessions() { return request('/admin/sessions'); }
+/** 强制下线：按会话指纹吊销。 */
+export function revokeSession(fp) { return request('/admin/session/revoke', j({ fp })); }
+/** 登录 / 账号安全审计（安全设置）。 */
+export function fetchLoginAudit(params = {}) {
+  const q = Object.entries(params)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  return request('/admin/login-audit' + (q ? `?${q}` : ''));
+}
 export function changePw({ old_password, new_password }) {
   return request('/account/change-pw', j({ old_password, new_password }));
 }
 /** 密码输入规则（自助改密场景，self 权限即可读取）。 */
 export function fetchPasswordRules() { return request('/account/password-rules'); }
+
+/* ============ 数据权限（权限管理 → 数据权限） ============ */
+/** 规则 + 站点/城市/业务线字典一次拉全（前端本地筛选，避免逐账号请求）。 */
+export function fetchDataPerms() { return request('/data-perms'); }
+/** 保存某账号的数据权限规则。 */
+export function saveDataPerm(payload) { return request('/data-perms', j(payload)); }
+/** 清除某账号的数据权限规则（回落为「全部站点」）。 */
+export function deleteDataPerm(username) { return request('/data-perms/delete', j({ username })); }
 
 /* ============ 钉钉机器人配置（Admin） ============ */
 export function fetchBotConfig() { return request('/bot/config'); }

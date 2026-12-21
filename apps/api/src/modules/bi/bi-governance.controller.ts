@@ -139,7 +139,7 @@ export class BiGovernanceController {
 
   @RequirePerm('bi:view')
   @Get('governance/security')
-  securityStatus() {
+  async securityStatus() {
     return this.governance.securityStatus();
   }
 }

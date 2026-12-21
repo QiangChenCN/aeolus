@@ -33,7 +33,8 @@ export class AdminController {
   private logRoleChange(req: Request, action: string, note: string, ok = true): void {
     const cur = this.currentUser(req);
     const ip = String(req.headers['x-forwarded-for'] || req.ip || '-').split(',')[0].trim();
-    this.auth.audit(action, ok, cur?.user || 'machine', ip, note, req.method || 'POST', req.originalUrl || req.url || '');
+    // 角色进 role 列、变更内容进 reason 列，「登录审计」页两列各自成立。
+    this.auth.audit(action, ok, cur?.user || 'machine', ip, cur?.role || '-', req.method || 'POST', req.originalUrl || req.url || '', note);
   }
 
   // ---------------- 账号 ----------------
@@ -172,6 +173,42 @@ export class AdminController {
   setPolicy(@Body() b: Record<string, any>) {
     try {
       return { ok: true, policy: this.auth.setPolicy(b) };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  // ---------------- 在线会话 / 登录审计 ----------------
+  /** 在线会话列表：只返回指纹与元信息，不下发令牌。 */
+  @RequirePerm('admin:policy')
+  @Get('admin/sessions')
+  sessions() {
+    return { ok: true, sessions: this.auth.listSessions() };
+  }
+  /** 强制下线：按会话指纹吊销单个会话。 */
+  @RequirePerm('admin:policy')
+  @Post('admin/session/revoke')
+  revokeSession(@Body() b: Record<string, any>, @Req() req: Request) {
+    try {
+      const revoked = this.auth.revokeSessionByFp(String(b.fp || ''));
+      this.logRoleChange(req, 'session.revoke', `fp=${b.fp} revoked=${revoked}`);
+      return { ok: true, revoked };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+  /** 登录 / 账号安全审计（与权限决策日志互斥）。 */
+  @RequirePerm('admin:policy')
+  @Get('admin/login-audit')
+  async loginAudit(@Query() q: Record<string, any>) {
+    try {
+      const rows = await this.store.queryLoginAudit({
+        limit: Number(q.limit) || 100,
+        username: q.username ? String(q.username) : undefined,
+        action: q.action ? String(q.action) : undefined,
+        ok: q.ok === undefined ? undefined : q.ok === 'true' || q.ok === true,
+      });
+      return { ok: true, rows };
     } catch (e) {
       return { ok: false, error: (e as Error).message };
     }

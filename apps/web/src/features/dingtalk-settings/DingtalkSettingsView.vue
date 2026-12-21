@@ -2,7 +2,7 @@
   <div class="dt">
 
     <!-- 钉钉 DWS：授权状态 + 发消息设置 + CLI 配置（同一卡片内） -->
-    <el-card class="blk" shadow="never">
+    <el-card v-if="canBot" class="blk" shadow="never">
       <template #header>
         <span class="blk-h">钉钉 DWS</span>
         <el-switch
@@ -125,7 +125,7 @@
     </el-card>
 
     <!-- 钉钉单点登录(SSO)配置 -->
-    <el-card class="blk" shadow="never">
+    <el-card v-if="canSso" class="blk" shadow="never">
       <template #header>
         <span class="blk-h">钉钉单点登录 (SSO) 配置</span>
         <el-switch v-model="sso.enabled" class="blk-switch" active-text="启用" inactive-text="停用" inline-prompt />
@@ -169,7 +169,7 @@
       </el-form>
 
       <div class="cfg-actions">
-        <el-button v-perm="'admin:bot'" type="primary" :loading="ssoSaving" @click="saveSso">保存配置</el-button>
+        <el-button v-perm="'admin:sso'" type="primary" :loading="ssoSaving" @click="saveSso">保存配置</el-button>
       </div>
     </el-card>
 
@@ -189,6 +189,7 @@
 <script setup>
 import { onMounted, onUnmounted, reactive, ref, computed } from 'vue';
 import { useAppStore } from '@shared/stores/app.js';
+import { useAuthStore } from '@shared/stores/auth.js';
 import {
   dingAuthStart,
   dingAuthStatus,
@@ -206,6 +207,14 @@ import {
 } from '@shared/api/dashboards.js';
 
 const app = useAppStore();
+const auth = useAuthStore();
+
+/**
+ * 权限点拆分：钉钉 DWS（授权/CLI/发消息）属 admin:bot，
+ * 钉钉单点登录（AppKey/AppSecret/开关）属 admin:sso —— 两个权限点可分别授予。
+ */
+const canBot = computed(() => auth.hasPerm('admin:bot'));
+const canSso = computed(() => auth.hasPerm('admin:sso'));
 
 const CAT_LABELS = {
   core: '核心',
@@ -493,8 +502,13 @@ async function saveAiTag(v) {
 }
 
 onMounted(() => {
-  dingRefresh(); loadConfig(); loadVersion(); loadSendSettings(); loadSso();
-  void initUpgradeState().then((ok) => { if (ok) void runCheck(); });
+  // 只加载自己有权限的那一半：没有 admin:bot 就别去碰机器人接口（会 403），
+  // 没有 admin:sso 就不拉 SSO 配置。
+  if (canBot.value) {
+    dingRefresh(); loadConfig(); loadVersion(); loadSendSettings();
+    void initUpgradeState().then((ok) => { if (ok) void runCheck(); });
+  }
+  if (canSso.value) loadSso();
 });
 onUnmounted(() => { stopDingPoll(); stopUpgradePoll(); });
 

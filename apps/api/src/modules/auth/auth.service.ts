@@ -83,6 +83,14 @@ export interface Session {
   /** 本次会话的滑动窗口长度（秒），由登录时是否勾选「记住我」决定。 */
   ttl: number;
   fp: string;
+  /** 签发时刻（epoch 秒）：在线会话列表展示登录时间用。 */
+  issued_at?: number;
+  /**
+   * 会话种类：默认 'user'（账号登录会话）；'apikey' 为 BI 开放平台 API Key 注册的受限会话。
+   * apikey 会话只能用于 /api/v1/bi/** 开放接口，AccessGuard 在其它路径一律拒绝——
+   * 否则 admin scope 的 API Key 会退化成全站管理员令牌（越权）。
+   */
+  kind?: 'user' | 'apikey';
 }
 
 export interface Policy {
@@ -699,16 +707,16 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (!u) {
       // 与真实用户走同样的 scrypt 耗时，避免通过响应时间枚举用户名
       this.verifyPw(password, DUMMY_HASH);
-      this.audit('login', false, username, ip, 'no such user');
+      this.audit('login', false, username, ip, '-', 'POST', '/api/auth/signin', 'no such user');
       return null;
     }
     const now = Date.now() / 1000;
     if ((u.locked_until || 0) > now) {
-      this.audit('login', false, username, ip, 'locked');
+      this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'locked');
       return null;
     }
     if (u.disabled) {
-      this.audit('login', false, username, ip, 'disabled');
+      this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'disabled');
       return null;
     }
     if (!this.verifyPw(password, u.pw_hash)) {
@@ -716,10 +724,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       const pol = this.getPolicy();
       if (pol.lockout_attempts > 0 && u.failed_attempts >= pol.lockout_attempts) {
         u.locked_until = now + pol.lockout_minutes * 60;
-        this.audit('login', false, username, ip, `locked after ${u.failed_attempts} attempts`);
+        this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', `locked after ${u.failed_attempts} attempts`);
       }
       this.saveUsers(users);
-      this.audit('login', false, username, ip, 'bad password');
+      this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'bad password');
       return null;
     }
     u.failed_attempts = 0;
@@ -736,7 +744,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
     this.saveUsers(users);
     const r = this.issueSession(username, u.role, ip, remember);
-    this.audit('login', true, username, ip, u.role);
+    this.audit('login', true, username, ip, u.role, 'POST', '/api/auth/signin');
     return { ...r, mustChange: !!u.must_change };
   }
 
@@ -760,22 +768,64 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       max_exp: nowSec + cap,
       ttl,
       fp,
+      issued_at: nowSec,
     });
     void this.persistSessions(); // 登录立即落盘：立刻重启也要还活着
     return { token, role, expiresIn: ttl };
   }
 
   /**
+   * 在线会话列表（不含令牌明文）：供管理员在「安全设置 → 在线会话」查看。
+   * 只暴露指纹（fp）作为吊销凭据——令牌本身不下发，避免列表接口成为令牌泄露面。
+   */
+  listSessions(): Array<Record<string, unknown>> {
+    const now = Date.now() / 1000;
+    return [...this.sessions.entries()]
+      .filter(([, s]) => s.exp > now && s.max_exp > now)
+      .map(([token, s]) => ({
+        fp: s.fp,
+        user: s.user,
+        role: s.role,
+        ip: s.ip,
+        kind: s.kind || 'user',
+        issued_at: s.issued_at ? new Date(s.issued_at * 1000).toISOString() : '',
+        idle_expires_at: new Date(s.exp * 1000).toISOString(),
+        absolute_expires_at: new Date(s.max_exp * 1000).toISOString(),
+        ttl: s.ttl,
+        token_tail: token.slice(-6),
+      }))
+      .sort((a, b) => String(b.issued_at).localeCompare(String(a.issued_at)));
+  }
+
+  /** 强制下线：按会话指纹吊销单个会话（管理员在「在线会话」页使用）。 */
+  revokeSessionByFp(fp: string): boolean {
+    const key = String(fp || '').slice(0, 12);
+    if (!key) return false;
+    let removed = false;
+    for (const [token, session] of this.sessions) {
+      if (session.fp !== key) continue;
+      this.sessions.delete(token);
+      void this.store.deleteSession(token);
+      removed = true;
+    }
+    if (removed) void this.persistSessions();
+    return removed;
+  }
+
+  /**
    * 为 BI 开放平台 API Key 注册一个受限会话：复用现有 RBAC 鉴权链路，
    * 不另造一套 token 解析；role 决定该 key 的能力边界（viewer/editor/admin）。
+   *
+   * 关键：会话标记 kind='apikey'，AccessGuard 只允许它访问 /api/v1/bi/** 开放接口。
+   * 否则 admin scope 的 API Key 会凭 role='admin' 变成全站管理员令牌（越权）。
    */
   issueApiKeySession(token: string, username: string, role: string, ttlSec: number): void {
     const fp = createHash('sha256').update(token).digest('hex').slice(0, 12);
     const nowSec = Math.floor(Date.now() / 1000);
     const ttl = Math.min(Math.max(Math.floor(ttlSec) || 30 * 86400, 60), 90 * 86400);
     this.sessions.set(token, {
-      user: username, role, ip: 'bi-api-key',
-      exp: nowSec + ttl, max_exp: nowSec + ttl, ttl, fp,
+      user: username, role, ip: 'bi-api-key', kind: 'apikey',
+      exp: nowSec + ttl, max_exp: nowSec + ttl, ttl, fp, issued_at: nowSec,
     });
     void this.persistSessions();
   }
@@ -786,11 +836,16 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     void this.store.deleteSession(token);
   }
 
-  /** API Key 仅存哈希，按会话指纹撤销对应 key 的会话，避免保存明文。 */
+  /**
+   * API Key 仅存哈希，按会话指纹撤销对应 key 的会话，避免保存明文。
+   * 传入的是 key 的完整 sha256 十六进制串，会话里存的是其前 12 位，故按前缀比对。
+   */
   revokeSessionByFingerprint(fingerprint: string): void {
+    const fp = String(fingerprint || '').slice(0, 12);
+    if (!fp) return;
     let removed = false;
     for (const [token, session] of this.sessions) {
-      if (session.fp !== fingerprint) continue;
+      if (session.fp !== fp) continue;
       this.sessions.delete(token);
       void this.store.deleteSession(token);
       removed = true;
@@ -804,7 +859,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       this.sessions.delete(token as string);
       void this.persistSessions(); // 登出立即落盘：否则重启后会话会「复活」
       void this.store.deleteSession(token as string);
-      this.audit('logout', true, s.user, s.ip, s.role);
+      this.audit('logout', true, s.user, s.ip, s.role, 'POST', '/api/auth/logout');
     }
   }
 
@@ -828,10 +883,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const u = users.find((x) => x.dingtalk_unionid && x.dingtalk_unionid === unionid);
     if (u && !u.disabled) {
       const r = this.issueSession(u.username, u.role, ip, remember);
-      this.audit('login-dingtalk', true, u.username, ip, u.role);
+      this.audit('login-dingtalk', true, u.username, ip, u.role, 'POST', '/api/auth/dingtalk/jsapi');
       return { ...r, user: u.username };
     }
-    if (u && u.disabled) this.audit('login-dingtalk', false, u.username, ip, 'disabled');
+    if (u && u.disabled) this.audit('login-dingtalk', false, u.username, ip, u.role || '-', 'POST', '/api/auth/dingtalk/jsapi', 'disabled');
     return { needBind: true, unionid, name };
   }
 
@@ -880,7 +935,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       delete u.dingtalk_unionid;
     }
     this.saveUsers(users);
-    this.audit('user:bind-dingtalk', true, username, '-', unionid || 'unbind');
+    this.audit('user:bind-dingtalk', true, username, '-', u.role || '-', 'POST', '/api/auth/dingtalk/bind', unionid || 'unbind');
   }
 
   /** 使指定用户的会话立即失效（禁用账号 / 改角色 / 重置密码时调用）。可保留当前会话。 */
@@ -1146,9 +1201,12 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     roleOrNote: string,
     method = '',
     pth = '',
+    reason = '',
   ): void {
     // 审计走 AuthStoreService：PG 模式缓冲批量插入 rbac_audit，未配置时回落文件 append。
     // 写失败只告警，绝不因审计不可用而影响登录。
+    // role 存角色、reason 存原因/说明，两者分开后「登录审计」页才能分别成列；
+    // 历史调用仍可只传 roleOrNote（此时它按 role 落库）。
     this.store.appendAudit({
       ts: nowStr(),
       action,
@@ -1158,6 +1216,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       role: roleOrNote || '-',
       method,
       path: pth,
+      reason: reason || '',
     });
   }
 

@@ -215,12 +215,12 @@
         </div>
       </el-tab-pane>
 
-      <el-tab-pane label="安全设置" name="security">
+      <el-tab-pane label="安全态势" name="security">
         <el-descriptions v-if="security" :column="2" border class="gv-desc">
           <el-descriptions-item label="统一登录 SSO">{{ security.sso }}</el-descriptions-item>
           <el-descriptions-item label="机器令牌">{{ security.machineToken ? '已启用' : '未启用' }}</el-descriptions-item>
           <el-descriptions-item label="2FA / MFA">{{ security.mfa ? '已启用' : '未启用' }}</el-descriptions-item>
-          <el-descriptions-item label="用户 API Key">{{ security.apiKey ? '已启用' : '未启用' }}</el-descriptions-item>
+          <el-descriptions-item label="用户 API Key">{{ apiKeyText }}</el-descriptions-item>
           <el-descriptions-item label="说明" :span="2">{{ security.note }}</el-descriptions-item>
         </el-descriptions>
       </el-tab-pane>
@@ -263,6 +263,14 @@ const usageBlocks = computed(() => [
   { title: '按操作', rows: (usage.value?.byAction || []).map((r) => ({ label: r.action, count: r.count })) },
   { title: '按用户', rows: (usage.value?.byUser || []).map((r) => ({ label: r.username, count: r.count })) },
 ]);
+
+/** API Key 状态按后端真实统计展示（生效中的 Key 数量），不再只给「已启用/未启用」。 */
+const apiKeyText = computed(() => {
+  const s = security.value || {};
+  if (!s.apiKey) return '未启用（尚未发放生效中的 API Key）';
+  const n = Number(s.apiKeyActiveCount || 0);
+  return n > 0 ? `已启用（生效中 ${n} 个）` : '已启用';
+});
 
 async function loadAudit() {
   try {

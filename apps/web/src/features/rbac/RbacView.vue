@@ -4,6 +4,7 @@
       <el-menu :default-active="activePath" mode="horizontal" router class="rbac-menu">
         <el-menu-item index="/settings/rbac/users">账号管理</el-menu-item>
         <el-menu-item index="/settings/rbac/roles">角色管理</el-menu-item>
+        <el-menu-item index="/settings/rbac/data-perm">数据权限</el-menu-item>
       </el-menu>
     </div>
     <router-view v-slot="{ Component }">
@@ -21,6 +22,7 @@ const activePath = computed(() => {
   const p = route.path;
   if (p.startsWith('/settings/rbac/users')) return '/settings/rbac/users';
   if (p.startsWith('/settings/rbac/roles')) return '/settings/rbac/roles';
+  if (p.startsWith('/settings/rbac/data-perm')) return '/settings/rbac/data-perm';
   return '/settings/rbac/users';
 });
 </script>

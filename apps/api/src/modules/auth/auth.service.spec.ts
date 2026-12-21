@@ -379,3 +379,156 @@ describe('密码策略规则（validatePassword / setPolicy / 过期 / 锁定 / 
     expect(service.getPolicy().allow_paste).toBe(false);
   });
 });
+
+describe('BI API Key 会话隔离与撤销', () => {
+  function makeService() {
+    const store = {
+      loadUsers: jest.fn(async () => []),
+      loadRoles: jest.fn(async () => null),
+      loadPolicy: jest.fn(async () => null),
+      saveUsers: jest.fn(async () => {}),
+      saveRoles: jest.fn(async () => {}),
+      savePolicy: jest.fn(async () => {}),
+      saveSessions: jest.fn(async () => {}),
+      deleteSession: jest.fn(async () => {}),
+      appendAudit: jest.fn(async () => {}),
+    };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any);
+    (service as any).users = [{ username: 'owner', pw_hash: 'x', role: 'admin' }];
+    return { service, store };
+  }
+
+  it('API Key 会话标记 kind=apikey，便于网关按路径隔离', () => {
+    const { service } = makeService();
+    service.issueApiKeySession('bi_abc', 'owner', 'admin', 3600);
+    const s = service.getSession('bi_abc')!;
+    expect(s.kind).toBe('apikey');
+    expect(s.role).toBe('admin');
+  });
+
+  it('按完整 key_hash 撤销能命中只存 12 位指纹的会话', () => {
+    const { service } = makeService();
+    const token = 'bi_abc';
+    service.issueApiKeySession(token, 'owner', 'admin', 3600);
+    const full = require('node:crypto').createHash('sha256').update(token).digest('hex');
+    expect(full.length).toBe(64);
+    service.revokeSessionByFingerprint(full);
+    expect(service.getSession(token)).toBeNull();
+  });
+
+  it('撤销不误伤其它会话', () => {
+    const { service } = makeService();
+    service.issueApiKeySession('bi_abc', 'owner', 'admin', 3600);
+    service.issueApiKeySession('bi_xyz', 'owner', 'admin', 3600);
+    const full = require('node:crypto').createHash('sha256').update('bi_abc').digest('hex');
+    service.revokeSessionByFingerprint(full);
+    expect(service.getSession('bi_abc')).toBeNull();
+    expect(service.getSession('bi_xyz')).not.toBeNull();
+  });
+});
+
+describe('登录审计记录客户端 IP', () => {
+  it('登录成功 / 失败都把 IP 写入 rbac_audit', () => {
+    const store = {
+      loadUsers: jest.fn(async () => []),
+      loadRoles: jest.fn(async () => null),
+      loadPolicy: jest.fn(async () => null),
+      saveUsers: jest.fn(async () => {}),
+      saveRoles: jest.fn(async () => {}),
+      savePolicy: jest.fn(async () => {}),
+      saveSessions: jest.fn(async () => {}),
+      deleteSession: jest.fn(async () => {}),
+      appendAudit: jest.fn(async () => {}),
+    };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any);
+    (service as any).users = [{ username: 'u', pw_hash: (service as any).hashPw('pass1234'), role: 'viewer' }];
+
+    service.login('u', 'wrong', '10.0.0.7', false);
+    const failed = store.appendAudit.mock.calls.find((c: any[]) => c[0].action === 'login' && !c[0].ok);
+    expect(failed).toBeDefined();
+    expect(failed[0].ip).toBe('10.0.0.7');
+
+    store.appendAudit.mockClear();
+    service.login('u', 'pass1234', '10.0.0.9', false);
+    const ok = store.appendAudit.mock.calls.find((c: any[]) => c[0].action === 'login' && c[0].ok);
+    expect(ok).toBeDefined();
+    expect(ok[0].ip).toBe('10.0.0.9');
+  });
+});
+
+describe('登录审计区分角色与原因', () => {
+  it('失败写角色+原因，成功写角色', () => {
+    const store = {
+      loadUsers: jest.fn(async () => []),
+      loadRoles: jest.fn(async () => null),
+      loadPolicy: jest.fn(async () => null),
+      saveUsers: jest.fn(async () => {}),
+      saveRoles: jest.fn(async () => {}),
+      savePolicy: jest.fn(async () => {}),
+      saveSessions: jest.fn(async () => {}),
+      deleteSession: jest.fn(async () => {}),
+      appendAudit: jest.fn(async () => {}),
+    };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any);
+    (service as any).users = [{ username: 'u', pw_hash: (service as any).hashPw('pass1234'), role: 'viewer' }];
+
+    service.login('u', 'wrong', '10.0.0.7', false);
+    const failed = store.appendAudit.mock.calls.find((c: any[]) => c[0].action === 'login' && !c[0].ok);
+    expect(failed).toBeDefined();
+    // role 列是角色、reason 列是失败原因：两者分开，审计页才能各自成列
+    expect(failed[0].role).toBe('viewer');
+    expect(failed[0].reason).toBe('bad password');
+
+    store.appendAudit.mockClear();
+    service.login('u', 'pass1234', '10.0.0.9', false);
+    const ok = store.appendAudit.mock.calls.find((c: any[]) => c[0].action === 'login' && c[0].ok);
+    expect(ok[0].role).toBe('viewer');
+    expect(ok[0].reason).toBe('');
+  });
+});
+
+describe('在线会话列表与强制下线', () => {
+  function makeService() {
+    const store = { deleteSession: jest.fn(async () => {}), saveSessions: jest.fn(async () => {}) };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any);
+    jest.spyOn(service as any, 'loadUsers').mockReturnValue([
+      { username: 'u', pw_hash: 'dummy', role: 'viewer', disabled: false },
+    ]);
+    jest.spyOn(service as any, 'verifyPw').mockReturnValue(true);
+    jest.spyOn(service as any, 'saveUsers').mockImplementation(() => {});
+    jest.spyOn(service as any, 'audit').mockImplementation(() => {});
+    jest.spyOn(service as any, 'persistSessions').mockImplementation(async () => {});
+    // getSession 会回查账号是否被禁用/删除，依赖内存里的 users 缓存
+    (service as any).users = [{ username: 'u', pw_hash: 'dummy', role: 'viewer', disabled: false }];
+    return { service, store };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('列表只回元信息，绝不下发令牌', () => {
+    const { service } = makeService();
+    const r = service.login('u', 'p', '10.0.0.1', false)!;
+    const list = service.listSessions();
+    expect(list.length).toBe(1);
+    expect(list[0].user).toBe('u');
+    expect(list[0].kind).toBe('user');
+    expect(list[0].ip).toBe('10.0.0.1');
+    expect(String(list[0].token_tail || '')).toHaveLength(6);
+    // 完整令牌不得出现在列表里
+    expect(JSON.stringify(list)).not.toContain(r.token);
+  });
+
+  it('按指纹强制下线只吊销目标会话', () => {
+    const { service } = makeService();
+    const a = service.login('u', 'p', '10.0.0.1', false)!;
+    const b = service.login('u', 'p', '10.0.0.2', false)!;
+    const target = service.listSessions().find((s) => s.ip === '10.0.0.1')!;
+    expect(service.revokeSessionByFp(String(target.fp))).toBe(true);
+    expect(service.getSession(a.token)).toBeNull();
+    expect(service.getSession(b.token)).not.toBeNull();
+  });
+});

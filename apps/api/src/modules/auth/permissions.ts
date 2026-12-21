@@ -29,6 +29,7 @@ export const PERM_CATALOG: PermItem[] = [
   { perm: 'admin:roles', label: '角色权限管理', group: '管理' },
   { perm: 'admin:policy', label: '密码策略管理', group: '管理' },
   { perm: 'admin:data-perm', label: '数据权限管理', group: '管理' },
+  { perm: 'admin:sso', label: '钉钉 SSO 配置', group: '管理' },
   { perm: 'admin:bot', label: '机器人配置管理', group: '管理' },
   { perm: 'admin:aeolus', label: '风神账号配置', group: '管理' },
   { perm: 'admin:minio', label: 'MinIO 图床配置', group: '管理' },

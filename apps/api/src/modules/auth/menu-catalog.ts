@@ -197,10 +197,12 @@ export const MENU_CATALOG: MenuNode[] = [
     key: 'sys', title: '系统设置', icon: 'Setting', children: [
       { key: 'sys:profile', title: '个人中心', icon: 'User', kind: 'profile' },
       {
-        key: 'sys:integrations', title: '三方集成', icon: 'ChatDotRound', kind: 'sys-integrations', perm: 'admin:bot',
+        key: 'sys:integrations', title: '三方集成', icon: 'ChatDotRound', kind: 'sys-integrations',
+        perms: ['admin:bot', 'admin:sso'],
         actions: [
           { key: 'view', title: '查看集成状态', perm: 'admin:bot' },
           { key: 'manage', title: '授权/升级/保存配置', perm: 'admin:bot' },
+          { key: 'sso', title: '钉钉 SSO 配置', perm: 'admin:sso', hint: '开启/停用钉钉单点登录并维护 AppKey/AppSecret' },
         ],
       },
       {
@@ -212,15 +214,18 @@ export const MENU_CATALOG: MenuNode[] = [
         ],
       },
       { key: 'sys:sources', title: '取数基座', icon: 'Connection', kind: 'sys-sources', perm: 'view', actions: [{ key: 'view', title: '查看', perm: 'view' }] },
-      { key: 'sys:rbac', title: '权限管理', icon: 'Tools', kind: 'rbac', perm: 'admin:users' },
+      { key: 'sys:rbac', title: '权限管理', icon: 'Tools', kind: 'rbac', perms: ['admin:users', 'admin:roles', 'admin:data-perm'] },
       { key: 'sys:rbac-users', title: '权限管理 · 账号', kind: 'rbac-users', perm: 'admin:users', hidden: true, actions: [{ key: 'manage', title: '增删改账号/改密/解绑', perm: 'admin:users' }] },
       // 菜单可见性已并入角色管理弹窗，不再有独立「菜单权限」页签节点
       { key: 'sys:rbac-roles', title: '权限管理 · 角色', kind: 'rbac-roles', perm: 'admin:roles', hidden: true, actions: [{ key: 'manage', title: '增删改角色', perm: 'admin:roles' }] },
+      // 数据权限（行级可见范围）：此前只有后端接口、前端无入口，这里补齐页签节点
+      { key: 'sys:rbac-data-perm', title: '权限管理 · 数据权限', kind: 'rbac-data-perm', perm: 'admin:data-perm', hidden: true, actions: [{ key: 'manage', title: '维护数据权限规则', perm: 'admin:data-perm' }] },
       // 密码策略从「权限管理」迁到独立的「安全设置」入口：语义属账号安全，且需让仅授予
       // admin:policy 的自定义角色也能看到入口（不再依赖父菜单 admin:users）。
+      // 安全设置是合并页（密码策略 / 在线会话 / 登录审计），三个页签共用 admin:policy。
       {
-        key: 'sys:security', title: '安全设置', icon: 'Lock', kind: 'security-policy', perm: 'admin:policy',
-        actions: [{ key: 'save', title: '保存密码策略', perm: 'admin:policy' }],
+        key: 'sys:security', title: '安全设置', icon: 'Lock', kind: 'security', perm: 'admin:policy',
+        actions: [{ key: 'manage', title: '管理密码策略/会话/审计', perm: 'admin:policy', hint: '保存密码策略、强制下线会话、查看登录审计' }],
       },
       { key: 'sys:operationLog', title: '操作日志', icon: 'Document', kind: 'operationLog', perm: 'admin:roles' },
     ],

@@ -33,7 +33,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const r = this.auth.login(b.username || '', b.password || '', '', b.remember === true);
+    const r = this.auth.login(b.username || '', b.password || '', this.ip(req), b.remember === true);
     if (!r) return { ok: false, error: '用户名或密码错误' };
     this.setSessionCookie(res, r.token, req.secure);
     this.clearDshCookies(req, res);
@@ -128,15 +128,15 @@ export class AuthController {
     return { ok: true, authorizeUrl: this.ding.getPublicConfig(state, req).authorizeUrl };
   }
 
-  /** 设置页读取钉钉 SSO 配置（脱敏；appSecret 不返回明文）。需 admin:bot。 */
-  @RequirePerm('admin:bot')
+  /** 设置页读取钉钉 SSO 配置（脱敏；appSecret 不返回明文）。需 admin:sso。 */
+  @RequirePerm('admin:sso')
   @Get('dingtalk/sso-config')
   dingtalkSsoConfig(@Req() req: Request) {
     return { ok: true, config: this.ding.getSettingsConfig(req) };
   }
 
-  /** 设置页保存钉钉 SSO 配置（持久化到 apps/api/runtime/.dingtalk_sso.json）。需 admin:bot。 */
-  @RequirePerm('admin:bot')
+  /** 设置页保存钉钉 SSO 配置（持久化到 apps/api/runtime/.dingtalk_sso.json）。需 admin:sso。 */
+  @RequirePerm('admin:sso')
   @Post('dingtalk/sso-config')
   @HttpCode(200)
   dingtalkSsoSave(@Body() b: Record<string, any>) {
@@ -335,7 +335,9 @@ export class AuthController {
   }
 
   private ip(req: Request): string {
-    return (req.ip as string) || req.socket?.remoteAddress || '';
+    // 反向代理场景下 X-Forwarded-For 首段才是真实客户端 IP；与 admin.controller 的取法保持一致。
+    const fwd = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+    return fwd || (req.ip as string) || req.socket?.remoteAddress || '';
   }
 
   private setSessionCookie(res: Response, token: string, secure: boolean) {

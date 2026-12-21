@@ -228,14 +228,31 @@ export class BiGovernanceService {
     return { ok: true };
   }
 
-  /** 对外展示当前鉴权能力，不让 BI 另造账号。 */
-  securityStatus(): Record<string, unknown> {
+  /**
+   * 对外展示当前鉴权能力，不让 BI 另造账号。
+   *
+   * apiKey 按 bi_api_key 表里「已发放且未撤销/未过期」的真实数量计算：
+   * 此前硬编码 false，开放平台明明已经发了 Key，态势页却仍显示「未启用」。
+   */
+  async securityStatus(): Promise<Record<string, unknown>> {
+    let activeKeys = 0;
+    try {
+      const rows = await this.pg.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM bi_api_key
+          WHERE revoked=false AND (expires_at IS NULL OR expires_at > now())`,
+      );
+      activeKeys = Number(rows?.[0]?.n || 0);
+    } catch {
+      // PG 未启用或表未建：按「未发放」展示，不影响其它字段
+      activeKeys = 0;
+    }
     return {
       sso: 'dingtalk',
       machineToken: true,
       mfa: false,
-      apiKey: false,
-      note: 'BI 复用 Aeolus 统一登录与机器令牌；2FA/用户 API Key 依赖平台统一能力，BI 不另建账号体系。',
+      apiKey: activeKeys > 0,
+      apiKeyActiveCount: activeKeys,
+      note: 'BI 复用 Aeolus 统一登录与机器令牌；2FA 依赖平台统一能力，BI 不另建账号体系；API Key 在「开放平台」发放，仅可访问 BI 开放接口。',
     };
   }
 }

@@ -145,6 +145,13 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     // 2) RBAC 会话鉴权
     const session = this.auth.getSession(this.token(req)) ?? undefined;
 
+    // BI 开放平台 API Key 注册的会话只能用于 /api/v1/bi/** 开放接口。
+    // 否则 admin scope 的 API Key 会凭 role='admin' 变成全站管理员令牌（越权）。
+    if (session && session.kind === 'apikey' && !path.startsWith('/api/v1/bi/')) {
+      this.decide(req, session, 'self', false, 'apikey: API Key 只能访问 BI 开放接口');
+      throw new ForbiddenException('API Key 只能访问 BI 开放接口');
+    }
+
     // 初始密码强制修改：must_change 用户除「改密 / 读自身状态 / 登出」外一律拦截。
     if (session && this.auth.getUser(session.user)?.must_change && path !== '/api/account/change-pw') {
       this.decide(req, session, 'self', false, 'must_change: 请先修改初始密码');

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { mount, flushPromises } from '@vue/test-utils';
 import { createRouter, createMemoryHistory } from 'vue-router';
 import { createPinia } from 'pinia';
-import SettingsTabShell from '../../src/features/system-settings/SettingsTabShell.vue';
+import SettingsTabShell from '../../src/components/settings/SettingsTabShell.vue';
 
 /* 三方集成 tab 壳的渲染与联动回归（不依赖浏览器，覆盖 Playwright 不可用时也能验证）。 */
 const tabs = [

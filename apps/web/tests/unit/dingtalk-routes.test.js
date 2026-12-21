@@ -12,7 +12,9 @@ describe('机器人与三方集成路由结构', () => {
     // 网页标题（meta.title → document.title）为三方集成，子页标题为钉钉集成
     expect(r.meta.title).toBe('三方集成');
     expect(r.meta.kind).toBe('sys-integrations');
-    expect(r.meta.perm).toBe('admin:bot');
+    // 钉钉 SSO 已从 admin:bot 拆出独立权限点 admin:sso：入口对两者取并集
+    expect(r.meta.perm).toBeUndefined();
+    expect(r.meta.perms).toEqual(['admin:bot', 'admin:sso']);
     // 菜单级权限：路由集中映射必须挂上 menuKey，否则菜单守卫拦不住手输 URL
     expect(r.meta.menuKey).toBe('sys:integrations');
     // 旧钉钉地址仅作兼容重定向
@@ -26,11 +28,11 @@ describe('机器人与三方集成路由结构', () => {
       '/settings/integrations/dingtalk',
       '/settings/integrations/wecom',
     ]);
-    for (const p of ['/settings/integrations/dingtalk', '/settings/integrations/wecom']) {
-      const r = routeByPath(p);
-      expect(r, p).toBeTruthy();
-      expect(r.meta.perm, p).toBe('admin:bot');
-    }
+    // 钉钉页承载机器人授权（admin:bot）+ 钉钉 SSO（admin:sso）；企业微信仍只认 admin:bot
+    const ding = routeByPath('/settings/integrations/dingtalk');
+    expect(ding.meta.perms).toEqual(['admin:bot', 'admin:sso']);
+    const wecom = routeByPath('/settings/integrations/wecom');
+    expect(wecom.meta.perm).toBe('admin:bot');
   });
 
   it('机器人分组为纯分组路由：无 component、无 meta.tabs，避免侧栏与 Tab 双重入口', () => {

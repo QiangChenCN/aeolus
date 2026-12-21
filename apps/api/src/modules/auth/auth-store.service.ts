@@ -545,6 +545,47 @@ export class AuthStoreService implements OnModuleInit, OnModuleDestroy {
     return rows as Array<Record<string, unknown>>;
   }
 
+  /**
+   * 登录 / 账号安全审计查询（供「安全设置 → 登录审计」页使用）。
+   * 只返回 action 不以 'authz:' 开头的记录（login / logout / user:* 等），
+   * 与 queryDecisions 的权限决策日志互斥，两者合起来才是完整审计视图。
+   */
+  async queryLoginAudit(opts: {
+    limit?: number;
+    username?: string;
+    action?: string;
+    ok?: boolean;
+  }): Promise<Array<Record<string, unknown>>> {
+    const limit = Math.min(Math.max(Number(opts.limit) || 100, 1), 500);
+    const okFilter = opts.ok === undefined ? null : opts.ok === true;
+    if (!this.pg.isEnabled) {
+      try {
+        return fs.readFileSync(this.files.audit, 'utf-8')
+          .split('\n').filter(Boolean).reverse()
+          .map((l) => JSON.parse(l) as Record<string, unknown>)
+          .filter((r) => !String(r.action || '').startsWith('authz:'))
+          .filter((r) => !opts.username || String(r.user) === opts.username)
+          .filter((r) => !opts.action || String(r.action || '').startsWith(opts.action as string))
+          .filter((r) => okFilter === null || !!r.ok === okFilter)
+          .slice(0, limit);
+      } catch {
+        return [];
+      }
+    }
+    const where = ["action NOT LIKE 'authz:%'"];
+    const args: unknown[] = [];
+    if (opts.username) { args.push(opts.username); where.push(`username = $${args.length}`); }
+    if (opts.action) { args.push(`${opts.action}%`); where.push(`action LIKE $${args.length}`); }
+    if (okFilter !== null) { args.push(okFilter); where.push(`ok = $${args.length}`); }
+    args.push(limit);
+    const rows = await this.pg.query(
+      `SELECT id, ts, action, ok, username, ip, role, method, path, perm, decision, reason, created_at
+         FROM rbac_audit WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT $${args.length}`,
+      args,
+    );
+    return rows as Array<Record<string, unknown>>;
+  }
+
   async onModuleDestroy(): Promise<void> {
     if (this.auditTimer) {
       clearInterval(this.auditTimer);
