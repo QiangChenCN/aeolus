@@ -48,22 +48,51 @@
       </template>
     </el-dialog>
 
-    <el-dialog v-model="userDlg" :title="userForm.username ? '编辑用户' : '新增用户'" width="420px">
-      <el-form label-width="80px">
-        <el-form-item label="用户名"><el-input v-model="userForm.username" :disabled="!!userForm._edit" /></el-form-item>
-        <el-form-item v-if="!userForm._edit" label="密码">
-          <el-input v-model="userForm.password" type="password" show-password />
-          <div class="pw-hint">{{ pwHint }}</div>
-        </el-form-item>
-        <el-form-item label="角色">
-          <el-select v-model="userForm.role">
-            <el-option v-for="r in roles" :key="r.name" :label="r.name" :value="r.name" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="姓名"><el-input v-model="userForm.name" placeholder="选填" maxlength="20" /></el-form-item>
-        <el-form-item label="手机号"><el-input v-model="userForm.phone" placeholder="选填，11 位手机号" maxlength="11" /></el-form-item>
-        <el-form-item label="邮箱"><el-input v-model="userForm.email" placeholder="选填" maxlength="64" /></el-form-item>
-        <el-form-item v-if="userForm._edit" label="禁用"><el-switch v-model="userForm.disabled" /></el-form-item>
+    <el-dialog
+      v-model="userDlg"
+      :title="userForm._edit ? '编辑用户' : '新增用户'"
+      width="600px"
+      class="user-dialog"
+      destroy-on-close
+    >
+      <el-form label-position="top" class="user-form">
+        <div class="form-grid">
+          <el-form-item label="姓名">
+            <el-input v-model="userForm.name" placeholder="选填" maxlength="20" />
+          </el-form-item>
+          <el-form-item label="用户名">
+            <el-input v-model="userForm.username" :disabled="!!userForm._edit" @input="onUsernameInput" />
+            <div v-if="!userForm._edit" class="field-hint">输入中文姓名自动生成，也可手动修改</div>
+          </el-form-item>
+        </div>
+
+        <div class="form-grid">
+          <el-form-item v-if="!userForm._edit" label="密码">
+            <el-input v-model="userForm.password" type="password" show-password />
+          </el-form-item>
+          <el-form-item v-if="userForm._edit" label="账号状态">
+            <div class="status-row">
+              <el-switch v-model="userForm.disabled" />
+              <span class="status-label">{{ userForm.disabled ? '已禁用' : '正常' }}</span>
+            </div>
+          </el-form-item>
+          <el-form-item label="角色">
+            <el-select v-model="userForm.role" class="w-full">
+              <el-option v-for="r in roles" :key="r.name" :label="r.name" :value="r.name" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <div v-if="!userForm._edit" class="pw-hint">{{ pwHint }}</div>
+
+        <div class="form-section">联系方式<span class="form-section-note">选填</span></div>
+        <div class="form-grid">
+          <el-form-item label="手机号">
+            <el-input v-model="userForm.phone" placeholder="11 位手机号" maxlength="11" />
+          </el-form-item>
+          <el-form-item label="邮箱">
+            <el-input v-model="userForm.email" placeholder="name@example.com" maxlength="64" />
+          </el-form-item>
+        </div>
       </el-form>
       <template #footer>
         <el-button @click="userDlg = false">取消</el-button>
@@ -74,7 +103,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { Plus } from '@element-plus/icons-vue';
 import { useAppStore } from '@shared/stores/app.js';
 import {
@@ -82,6 +111,7 @@ import {
   fetchRoles, fetchPolicy,
 } from '@shared/api/dashboards.js';
 import { dingtalkUnbind } from '@shared/api/auth.js';
+import { nameToUsername } from '../../utils/username.js';
 
 // 后端校验失败返回 HTTP 200 + { ok:false, error }，request() 只判 HTTP 状态，
 // 这里统一拆包，避免「提示已保存但用户没加上」这类静默失败。
@@ -106,6 +136,19 @@ const pwHint = computed(() => {
 });
 const userDlg = ref(false);
 const userForm = reactive({ username: '', password: '', role: '', name: '', phone: '', email: '', disabled: false, _edit: false });
+// 用户名一旦被用户手动改动，后续姓名变化不再覆盖，保证手动修改始终有效。
+const usernameManuallyEdited = ref(false);
+
+// 新增用户时，姓名输入实时生成拼音用户名；编辑模式下用户名字段只读，不参与生成。
+watch(() => userForm.name, (name) => {
+  if (userForm._edit || usernameManuallyEdited.value) return;
+  userForm.username = nameToUsername(name);
+});
+
+// 仅由 el-input 的真实用户输入触发；程序化回填 v-model 不会派发 input 事件。
+function onUsernameInput() {
+  usernameManuallyEdited.value = true;
+}
 
 // 钉钉解绑：管理员仅保留解绑权限，绑定由用户在个人中心自助完成。
 const unbindDlg = ref(false);
@@ -145,6 +188,7 @@ function openUser(u) {
   Object.assign(userForm, u
     ? { username: u.username, password: '', role: u.role, name: u.name || '', phone: u.phone || '', email: u.email || '', disabled: !!u.disabled, _edit: true }
     : { username: '', password: '', role: roles.value[0] ? roles.value[0].name : '', name: '', phone: '', email: '', disabled: false, _edit: false });
+  usernameManuallyEdited.value = false;
   userDlg.value = true;
 }
 async function saveUser() {
@@ -180,6 +224,37 @@ onMounted(() => { loadUsers(); loadRoles(); loadPolicy(); });
 .adm-bar .sp { flex: 1; }
 .muted { color: var(--el-text-color-secondary); }
 .dt-id { font-family: var(--font-mono, monospace); font-size: 12px; color: var(--el-text-color-primary); word-break: break-all; }
-.pw-hint { font-size: 12px; line-height: 1.5; color: var(--el-text-color-secondary); }
+.pw-hint { margin: calc(var(--sp-8) * -1) 0 var(--sp-16); font-size: var(--el-font-size-small); line-height: var(--lh-normal); color: var(--el-text-color-secondary); }
 .bind-tip { margin: 0 0 var(--sp-16); color: var(--el-text-color-secondary); line-height: 1.6; }
+
+/* 账号弹窗：两列栅格 + 顶置标签 + 分区标题，紧凑且层级清晰。 */
+.user-dialog { max-width: calc(100vw - var(--sp-32)); }
+.user-form :deep(.el-form-item) { margin-bottom: var(--sp-16); }
+.user-form :deep(.el-form-item__label) {
+  padding-bottom: var(--sp-6);
+  line-height: var(--lh-normal);
+  font-weight: var(--fw-semibold);
+  color: var(--el-text-color-regular);
+}
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-16); }
+.w-full { width: 100%; }
+.field-hint {
+  margin-top: var(--sp-6);
+  font-size: var(--el-font-size-small);
+  line-height: var(--lh-normal);
+  color: var(--el-text-color-secondary);
+}
+.form-section {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  margin: var(--sp-8) 0 var(--sp-16);
+  font-weight: var(--fw-semibold);
+  color: var(--el-text-color-primary);
+}
+.form-section::after { content: ''; flex: 1; height: 1px; background: var(--el-border-color-lighter); }
+.form-section-note { font-weight: 400; font-size: var(--el-font-size-small); color: var(--el-text-color-placeholder); }
+.status-row { display: flex; align-items: center; gap: var(--sp-8); height: 32px; }
+.status-label { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
+@media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
 </style>
