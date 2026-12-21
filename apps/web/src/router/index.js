@@ -23,6 +23,7 @@ import AttendPreSchedule from '../features/attend-period/AttendPreSchedule.vue';
 import OverviewView from '../features/overview/OverviewView.vue';
 import ServiceQualityView from '../features/assessment-board/ServiceQualityView.vue';
 import ServiceQualityHistoryView from '../features/assessment-board/ServiceQualityHistoryView.vue';
+import SingleAssessmentHistoryView from '../features/assessment-board/SingleAssessmentHistoryView.vue';
 import WeatherForecastView from '../features/weather-forecast/WeatherForecastView.vue';
 import DeliveryTimeoutView from '../features/delivery-timeout/DeliveryTimeoutView.vue';
 import DeliveryView from '../features/delivery/DeliveryView.vue';
@@ -116,6 +117,7 @@ const routes = [
       { path: 'overview', name: 'overview', component: OverviewView, meta: { title: '总览' } },
       { path: 'service-quality', name: 'service-quality', component: ServiceQualityView, meta: { title: '服务质量', kind: 'serviceQuality', id: '' } },
       { path: 'service-quality-history', name: 'service-quality-history', component: ServiceQualityHistoryView, meta: { title: '服务质量（历史）', kind: 'serviceQualityHistory', id: '' } },
+      { path: 'single-assessment-history', name: 'single-assessment-history', component: SingleAssessmentHistoryView, meta: { title: '单项考核', kind: 'singleAssessmentHistory', id: '' } },
       // 旧路径深链兼容：收藏夹/历史链接仍可用，统一落到服务质量看板。
       { path: 'realtime-monitor', redirect: { name: 'service-quality' } },
       { path: 'assessment', redirect: { name: 'service-quality' } },
@@ -303,6 +305,7 @@ const MENU_KEY_BY_ROUTE = {
   'attend-period': 'dash:attendPeriod',
   'service-quality': 'dash:serviceQuality',
   'service-quality-history': 'history:serviceQuality',
+  'single-assessment-history': 'history:singleAssessment',
   'weather-forecast': 'dash:weatherForecast',
   delivery: 'dash:delivery',
   timeout: 'dash:timeout',

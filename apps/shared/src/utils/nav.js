@@ -13,6 +13,7 @@ export function navTo(it) {
     case 'realtimeMonitor': return '/service-quality';
     case 'serviceQuality': return '/service-quality';
     case 'serviceQualityHistory': return '/service-quality-history';
+    case 'singleAssessmentHistory': return '/single-assessment-history';
     case 'weatherForecast': return '/weather-forecast';
     case 'delivery': return '/delivery';
     case 'timeout': return '/timeout';

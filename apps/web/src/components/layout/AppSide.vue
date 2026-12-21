@@ -65,6 +65,7 @@ const navItems = computed(() => {
   // 历史数据：与「实时监控」并列的一级菜单；历史看板只读，按区间回看历史落盘数据。
   const historySubs = vis([
     { type: 'leaf', key: 'history:serviceQuality', kind: 'serviceQualityHistory', id: '', name: '服务质量', icon: 'DataLine' },
+    { type: 'leaf', key: 'history:singleAssessment', kind: 'singleAssessmentHistory', id: '', name: '单项考核', icon: 'Aim' },
   ]);
   if (historySubs.length) {
     items.push({ type: 'parent', key: 'history-data', name: '历史数据', icon: 'Clock', children: historySubs });

@@ -111,6 +111,7 @@ export const MENU_CATALOG: MenuNode[] = [
   {
     key: 'history-data', title: '历史数据', icon: 'Clock', children: [
       { key: 'history:serviceQuality', title: '服务质量（历史）', icon: 'DataLine', kind: 'serviceQualityHistory', actions: [{ key: 'view', title: '查看历史数据', perm: 'view' }] },
+      { key: 'history:singleAssessment', title: '单项考核', icon: 'Aim', kind: 'singleAssessmentHistory', actions: [{ key: 'view', title: '查看历史数据', perm: 'view' }] },
     ],
   },
   {
