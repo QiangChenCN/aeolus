@@ -58,6 +58,18 @@ describe('登录页 · 验证码与双因子流程', () => {
     expect(replaceMock).toHaveBeenCalledWith('/');
   });
 
+  it('普通登录失败：不预取验证码，输入框不提前出现', async () => {
+    authMock.signin.mockRejectedValue(new Error('用户名或密码错误'));
+    const w = mountLogin();
+    await flushPromises();
+    await w.find('input[placeholder="请输入用户名"]').setValue('u');
+    await w.find('input[placeholder="请输入密码"]').setValue('p');
+    await w.findAll('button').find((b) => b.text().includes('登录')).trigger('click');
+    await flushPromises();
+    expect(captchaMock).not.toHaveBeenCalled();
+    expect(w.find('input[placeholder="请输入图片中的数字"]').exists()).toBe(false);
+  });
+
   it('后端要求验证码时：取一张码并显示验证码输入框', async () => {
     authMock.signin.mockResolvedValue({ captcha_required: true });
     const w = mountLogin();

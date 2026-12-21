@@ -260,8 +260,8 @@ async function submit() {
     await afterLogin();
   } catch (e) {
     error.value = e.message || '登录失败';
-    // 失败后如果后端已切到验证码模式，重新取一张码
-    if (!captchaSvg.value) await loadCaptcha();
+    // 验证码只在后端明确要求（captcha_required）时取码展示；
+    // 普通失败预取会让输入框在第 1 次失败就出现，和 captcha_after_failures 阈值语义不符。
   } finally {
     loading.value = false;
   }
