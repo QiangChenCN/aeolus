@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { signin as apiSignin, signout as apiSignout, me as apiMe, updateAvatar as apiUpdateAvatar, updateProfile as apiUpdateProfile } from '../api/auth.js';
+import { signin as apiSignin, signinMfa as apiSigninMfa, signout as apiSignout, me as apiMe, updateAvatar as apiUpdateAvatar, updateProfile as apiUpdateProfile } from '../api/auth.js';
 import { setBearerToken, clearBearerToken } from '../api/request.js';
 
 // 由 App.vue 注入：将用户送到登录页（保留当前页用于登录后返回）。
@@ -96,8 +96,20 @@ export const useAuthStore = defineStore('auth', {
       // 无论校验成功 / 未登录 / 网络异常，引导都已结束，页面可以据此放行首屏。
       this.booted = true;
     },
-    async signin(username, password, remember = false) {
-      const data = await apiSignin(username, password, remember);
+    /**
+     * 账密登录。
+     *
+     * 返回值可能是三种「非最终成功」形态，登录页据此继续流程：
+     *  - { captcha_required: true }：连续失败达阈值，需要图形验证码；
+     *  - { mfa_required: true, mfa_token }：密码已通过，等待动态口令；
+     *  - { mfa_setup_required: true }：管理员强制双因子但账号还没绑定。
+     * 成功时返回后端会话数据。
+     */
+    async signin(username, password, remember = false, extra = {}) {
+      const data = await apiSignin(username, password, remember, extra);
+      if (data && data.captcha_required) return { captcha_required: true };
+      if (data && data.mfa_required) return { mfa_required: true, mfa_token: data.mfa_token };
+      if (data && data.mfa_setup_required) return { mfa_setup_required: true };
       if (data && data.token) {
         clearAutoLoginSuppression();
         resetUnauthorizedHandled();
@@ -114,6 +126,25 @@ export const useAuthStore = defineStore('auth', {
         return data;
       }
       throw new Error((data && data.error) || '登录失败');
+    },
+    /** 登录第二阶段：MFA 票据 + 动态口令（或恢复码）→ 真正的会话。 */
+    async completeMfaSignin(mfaToken, code, remember = false) {
+      const data = await apiSigninMfa(mfaToken, code, remember);
+      if (data && data.token) {
+        clearAutoLoginSuppression();
+        resetUnauthorizedHandled();
+        this.user = data.user; this.role = data.role;
+        this.avatar = data.avatar ?? null;
+        this.name = data.name ?? null;
+        this.phone = data.phone ?? null;
+        this.email = data.email ?? null;
+        this.mustChange = !!data.must_change;
+        this.dingtalkBound = !!data.dingtalk_bound;
+        this.booted = true;
+        await this.reloadPerms();
+        return data;
+      }
+      throw new Error((data && data.error) || '动态验证码不正确');
     },
     /** 单独刷新权限点与签名。 */
     async reloadPerms() {

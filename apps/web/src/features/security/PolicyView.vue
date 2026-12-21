@@ -49,6 +49,12 @@
           <el-input-number v-model="policy.lockout_minutes" :min="1" :max="1440" size="small" />
           <span class="field-hint">锁定时长，到期自动解锁</span>
         </el-form-item>
+        <el-form-item label="验证码阈值">
+          <el-input-number v-model="policy.captcha_after_failures" :min="0" :max="20" size="small" />
+          <span class="field-hint">
+            同一 IP+账号连续失败达到该次数后，登录需额外输入图形验证码；0 表示不启用
+          </span>
+        </el-form-item>
       </div>
 
       <el-form-item class="save-row">

@@ -76,6 +76,13 @@
               <span class="status-label">{{ userForm.disabled ? '已禁用' : '正常' }}</span>
             </div>
           </el-form-item>
+          <el-form-item v-if="userForm._edit" label="强制双因子">
+            <div class="status-row">
+              <el-switch v-model="userForm.mfa_required" size="small" />
+              <span class="status-label">{{ userForm.mfa_required ? '已要求' : '未要求' }}</span>
+            </div>
+            <div class="field-hint">要求后该账号必须绑定验证器 App 才能登录</div>
+          </el-form-item>
           <el-form-item label="角色">
             <el-select v-model="userForm.role" class="w-full" size="small">
               <el-option v-for="r in roles" :key="r.name" :label="r.name" :value="r.name" />
@@ -135,7 +142,7 @@ const pwHint = computed(() => {
   return '密码要求：' + parts.join('、');
 });
 const userDlg = ref(false);
-const userForm = reactive({ username: '', password: '', role: '', name: '', phone: '', email: '', disabled: false, _edit: false });
+const userForm = reactive({ username: '', password: '', role: '', name: '', phone: '', email: '', disabled: false, mfa_required: false, _edit: false });
 // 用户名一旦被用户手动改动，后续姓名变化不再覆盖，保证手动修改始终有效。
 const usernameManuallyEdited = ref(false);
 
@@ -194,15 +201,15 @@ async function loadPolicy() {
 }
 function openUser(u) {
   Object.assign(userForm, u
-    ? { username: u.username, password: '', role: u.role, name: u.name || '', phone: u.phone || '', email: u.email || '', disabled: !!u.disabled, _edit: true }
-    : { username: '', password: '', role: roles.value[0] ? roles.value[0].name : '', name: '', phone: '', email: '', disabled: false, _edit: false });
+    ? { username: u.username, password: '', role: u.role, name: u.name || '', phone: u.phone || '', email: u.email || '', disabled: !!u.disabled, mfa_required: !!u.mfa_required, _edit: true }
+    : { username: '', password: '', role: roles.value[0] ? roles.value[0].name : '', name: '', phone: '', email: '', disabled: false, mfa_required: false, _edit: false });
   usernameManuallyEdited.value = false;
   userDlg.value = true;
 }
 async function saveUser() {
   try {
     if (userForm._edit) {
-      unwrap(await updateUser({ username: userForm.username, role: userForm.role, disabled: userForm.disabled, name: userForm.name, phone: userForm.phone, email: userForm.email }));
+      unwrap(await updateUser({ username: userForm.username, role: userForm.role, disabled: userForm.disabled, name: userForm.name, phone: userForm.phone, email: userForm.email, mfa_required: !!userForm.mfa_required }));
     } else {
       unwrap(await createUser({ username: userForm.username, password: userForm.password, role: userForm.role, name: userForm.name, phone: userForm.phone, email: userForm.email }));
     }

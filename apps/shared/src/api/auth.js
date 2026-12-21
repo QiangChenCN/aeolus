@@ -2,11 +2,63 @@ import { request } from './request.js';
 
 // 登录/登出不再由前端存令牌：后端在 signin 响应里 Set-Cookie(wb_token, HttpOnly)，
 // 后续同源请求由浏览器自动携带；logout 由后端清 Cookie。
-export async function signin(username, password, remember = false) {
+// extra：{ captchaId, captchaCode } —— 连续失败达阈值后后端会要求图形验证码。
+export async function signin(username, password, remember = false, extra = {}) {
   return request('/auth/signin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password, remember }),
+    body: JSON.stringify({ username, password, remember, ...extra }),
+  });
+}
+
+// 领取图形验证码（未登录可访问）：连续失败达阈值后，登录接口要求带上它。
+export async function fetchCaptcha() {
+  return request('/auth/captcha');
+}
+
+// 登录第二阶段：用 MFA 票据 + 动态口令（或一次性恢复码）换真正的会话。
+export async function signinMfa(mfaToken, code, remember = false) {
+  return request('/auth/signin/mfa', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mfa_token: mfaToken, code, remember }),
+  });
+}
+
+// ---------------- 双因子认证（本人） ----------------
+export async function fetchMfaStatus() {
+  return request('/auth/mfa/status');
+}
+
+// 生成绑定用密钥与 otpauth URI（前端渲染二维码）。
+export async function setupMfa() {
+  return request('/auth/mfa/setup', { method: 'POST' });
+}
+
+// 校验动态口令并启用双因子，返回一次性恢复码（明文仅此一次）。
+export async function enableMfa(code) {
+  return request('/auth/mfa/enable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+}
+
+// 关闭双因子（需动态口令或恢复码确认本人操作）。
+export async function disableMfa(code) {
+  return request('/auth/mfa/disable', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  });
+}
+
+// 重新生成恢复码（旧码作废）。
+export async function regenerateMfaRecoveryCodes(code) {
+  return request('/auth/mfa/recovery-codes', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
   });
 }
 

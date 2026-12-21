@@ -1,5 +1,6 @@
 import { AuthService } from './auth.service';
 import { AuthController } from './auth.controller';
+import { CaptchaService } from './captcha.service';
 import { ALL_PERMS } from './permissions';
 import { ACTION_PERMS, MENU_CATALOG, MENU_LEAVES } from './menu-catalog';
 
@@ -50,7 +51,7 @@ describe('内置角色初始化与继承迁移', () => {
       deleteSession: jest.fn(async () => {}),
     };
     const config = { get: jest.fn(() => undefined) };
-    return { service: new AuthService(config as any, store as any), store };
+    return { service: new AuthService(config as any, store as any, new CaptchaService()), store };
   }
 
   it('只有 admin 是内置角色，operator/viewer 作为普通种子角色可编辑', async () => {
@@ -113,7 +114,7 @@ describe('AuthService 会话寿命', () => {
       }),
     };
     const store = { deleteSession: jest.fn(async () => {}) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     jest.spyOn(service as any, 'loadUsers').mockReturnValue([
       { username: 'u', pw_hash: 'dummy', role: 'viewer', disabled: false },
     ]);
@@ -175,7 +176,7 @@ describe('AuthService 菜单级可见性', () => {
   function makeService() {
     const config = { get: jest.fn(() => undefined) };
     const store = { deleteSession: jest.fn(async () => {}) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     jest.spyOn(service as any, 'saveRoles').mockImplementation(() => {});
     return service;
   }
@@ -254,10 +255,10 @@ describe('AuthService 菜单级可见性', () => {
 describe('AuthController 会话 Cookie', () => {
   it('signin 下发的 Cookie 不带 Max-Age / Expires', () => {
     const auth = {
-      login: jest.fn(() => ({ token: 'tok', role: 'viewer', expiresIn: 43200, mustChange: false })),
+      loginWithFactors: jest.fn(() => ({ status: 'ok', token: 'tok', role: 'viewer', expiresIn: 43200, mustChange: false })),
       getUser: jest.fn(() => ({ avatar: null, name: null, phone: null, email: null })),
     };
-    const controller = new AuthController(auth as any, {} as any);
+    const controller = new AuthController(auth as any, {} as any, new CaptchaService());
     const res = { append: jest.fn(), setHeader: jest.fn() };
 
     controller.signin(
@@ -275,7 +276,7 @@ describe('AuthController 会话 Cookie', () => {
 
   it('logout 仍用 Max-Age=0 清除 Cookie', () => {
     const auth = { logout: jest.fn() };
-    const controller = new AuthController(auth as any, {} as any);
+    const controller = new AuthController(auth as any, {} as any, new CaptchaService());
     const res = { append: jest.fn(), setHeader: jest.fn() };
 
     controller.logout({ secure: false, headers: { cookie: '' } } as any, res as any);
@@ -301,7 +302,7 @@ describe('密码策略规则（validatePassword / setPolicy / 过期 / 锁定 / 
       appendAudit: jest.fn(async () => {}),
     };
     const config = { get: jest.fn(() => undefined) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     (service as any).users = opts.users ? [...opts.users] : [];
     return { service, store };
   }
@@ -394,7 +395,7 @@ describe('BI API Key 会话隔离与撤销', () => {
       appendAudit: jest.fn(async () => {}),
     };
     const config = { get: jest.fn(() => undefined) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     (service as any).users = [{ username: 'owner', pw_hash: 'x', role: 'admin' }];
     return { service, store };
   }
@@ -442,7 +443,7 @@ describe('登录审计记录客户端 IP', () => {
       appendAudit: jest.fn(async () => {}),
     };
     const config = { get: jest.fn(() => undefined) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     (service as any).users = [{ username: 'u', pw_hash: (service as any).hashPw('pass1234'), role: 'viewer' }];
 
     service.login('u', 'wrong', '10.0.0.7', false);
@@ -472,7 +473,7 @@ describe('登录审计区分角色与原因', () => {
       appendAudit: jest.fn(async () => {}),
     };
     const config = { get: jest.fn(() => undefined) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     (service as any).users = [{ username: 'u', pw_hash: (service as any).hashPw('pass1234'), role: 'viewer' }];
 
     service.login('u', 'wrong', '10.0.0.7', false);
@@ -494,7 +495,7 @@ describe('在线会话列表与强制下线', () => {
   function makeService() {
     const store = { deleteSession: jest.fn(async () => {}), saveSessions: jest.fn(async () => {}) };
     const config = { get: jest.fn(() => undefined) };
-    const service = new AuthService(config as any, store as any);
+    const service = new AuthService(config as any, store as any, new CaptchaService());
     jest.spyOn(service as any, 'loadUsers').mockReturnValue([
       { username: 'u', pw_hash: 'dummy', role: 'viewer', disabled: false },
     ]);
@@ -530,5 +531,228 @@ describe('在线会话列表与强制下线', () => {
     expect(service.revokeSessionByFp(String(target.fp))).toBe(true);
     expect(service.getSession(a.token)).toBeNull();
     expect(service.getSession(b.token)).not.toBeNull();
+  });
+});
+
+describe('历史会话登录时间回填（issued_at）', () => {
+  const nowSec = 1_800_000_000;
+  const CAP = 24 * 3600; // 默认绝对上限
+  const TTL = 12 * 3600;
+
+  function makeService(legacy: Record<string, unknown>) {
+    const store = {
+      loadSessions: jest.fn(async () => ({ tok: legacy })),
+      deleteSession: jest.fn(async () => {}),
+      saveSessions: jest.fn(async () => {}),
+    };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any, new CaptchaService());
+    return { service, store };
+  }
+
+  beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(nowSec * 1000));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('旧记录缺 issued_at 时按「绝对上限」反推签发时刻', async () => {
+    const { service } = makeService({
+      user: 'u', role: 'viewer', ip: '1.2.3.4',
+      exp: nowSec + 3600, max_exp: nowSec + CAP, ttl: TTL, fp: 'aaa',
+    });
+    await (service as any).loadSessions();
+    expect((service as any).sessions.get('tok').issued_at).toBe(nowSec);
+  });
+
+  it('已有 issued_at 的记录不被改写', async () => {
+    const { service } = makeService({
+      user: 'u', role: 'viewer', ip: '1.2.3.4',
+      exp: nowSec + 3600, max_exp: nowSec + CAP, ttl: TTL, fp: 'bbb', issued_at: nowSec - 60,
+    });
+    await (service as any).loadSessions();
+    expect((service as any).sessions.get('tok').issued_at).toBe(nowSec - 60);
+  });
+
+  it('反推出的时刻越界（晚于当前时间）时不采信', async () => {
+    const { service } = makeService({
+      user: 'u', role: 'viewer', ip: '1.2.3.4',
+      exp: nowSec + 3600, max_exp: nowSec + CAP + 10 * 3600, ttl: TTL, fp: 'ccc',
+    });
+    await (service as any).loadSessions();
+    expect((service as any).sessions.get('tok').issued_at).toBeUndefined();
+  });
+});
+
+describe('登录图形验证码闸门', () => {
+  function makeService(captchaAfterFailures = 3) {
+    const captcha = new CaptchaService();
+    const store = { deleteSession: jest.fn(async () => {}), saveSessions: jest.fn(async () => {}) };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any, captcha);
+    (service as any).policy = {
+      min_length: 8, max_length: 64, require_upper: false, require_lower: false,
+      require_digit: true, require_symbol: true, max_age_days: 0, prevent_reuse: 5,
+      breach_check: true, lockout_attempts: 0, lockout_minutes: 15, allow_paste: true,
+      captcha_after_failures: captchaAfterFailures,
+    };
+    (service as any).users = [{ username: 'u', pw_hash: 'dummy', role: 'viewer', disabled: false }];
+    jest.spyOn(service as any, 'verifyPw').mockImplementation((pw: string, hash: string) => hash === 'dummy' && pw === 'right');
+    jest.spyOn(service as any, 'saveUsers').mockImplementation(() => {});
+    jest.spyOn(service as any, 'audit').mockImplementation(() => {});
+    jest.spyOn(service as any, 'persistSessions').mockImplementation(async () => {});
+    return { service, captcha };
+  }
+
+  /** 从 SVG 里取出 4 位答案（与前端无关的服务端自测捷径）。 */
+  function answerOf(svg: string): string {
+    return (svg.match(/>([0-9])<\/text>/g) || [])
+      .map((s) => s.replace(/[><]/g, '').replace('/text', ''))
+      .join('');
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('失败次数未达阈值时不要求验证码', () => {
+    const { service } = makeService(3);
+    const r = service.loginWithFactors('u', 'wrong', '1.1.1.1');
+    expect(r.status).toBe('failed');
+  });
+
+  it('连续失败达阈值后要求图形验证码（即使密码正确）', () => {
+    const { service } = makeService(3);
+    for (let i = 0; i < 3; i++) service.loginWithFactors('u', 'wrong', '1.1.1.1');
+    const r = service.loginWithFactors('u', 'right', '1.1.1.1');
+    expect(r.status).toBe('captcha_required');
+  });
+
+  it('带上正确验证码后可以正常登录', () => {
+    const { service, captcha } = makeService(3);
+    for (let i = 0; i < 3; i++) service.loginWithFactors('u', 'wrong', '1.1.1.1');
+    const c = captcha.issue('1.1.1.1');
+    const r = service.loginWithFactors('u', 'right', '1.1.1.1', false, {
+      captchaId: c.id,
+      captchaCode: answerOf(c.svg),
+    });
+    expect(r.status).toBe('ok');
+  });
+
+  it('验证码错误时仍不放行', () => {
+    const { service, captcha } = makeService(3);
+    for (let i = 0; i < 3; i++) service.loginWithFactors('u', 'wrong', '1.1.1.1');
+    const c = captcha.issue('1.1.1.1');
+    const r = service.loginWithFactors('u', 'right', '1.1.1.1', false, {
+      captchaId: c.id,
+      captchaCode: '9999',
+    });
+    expect(r.status).toBe('captcha_required');
+  });
+
+  it('阈值设为 0 时不启用验证码', () => {
+    const { service } = makeService(0);
+    for (let i = 0; i < 5; i++) service.loginWithFactors('u', 'wrong', '1.1.1.1');
+    const r = service.loginWithFactors('u', 'right', '1.1.1.1');
+    expect(r.status).toBe('ok');
+  });
+});
+
+describe('双因子认证（MFA）', () => {
+  const SECRET = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
+
+  function makeService(user: Record<string, unknown>) {
+    const store = { deleteSession: jest.fn(async () => {}), saveSessions: jest.fn(async () => {}) };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any, new CaptchaService());
+    (service as any).policy = {
+      min_length: 8, max_length: 64, require_upper: false, require_lower: false,
+      require_digit: true, require_symbol: true, max_age_days: 0, prevent_reuse: 5,
+      breach_check: true, lockout_attempts: 0, lockout_minutes: 15, allow_paste: true,
+      captcha_after_failures: 0,
+    };
+    (service as any).users = [{ username: 'u', pw_hash: 'dummy', role: 'viewer', disabled: false, ...user }];
+    jest.spyOn(service as any, 'verifyPw').mockImplementation((pw: string, hash: string) => hash === 'dummy' && pw === 'right');
+    jest.spyOn(service as any, 'saveUsers').mockImplementation(() => {});
+    jest.spyOn(service as any, 'audit').mockImplementation(() => {});
+    jest.spyOn(service as any, 'persistSessions').mockImplementation(async () => {});
+    return { service };
+  }
+
+  const currentCode = (secret = SECRET) =>
+    require('./totp').totpCode(secret, Math.floor(Date.now() / 1000 / 30));
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('启用 MFA 后：密码通过但不签会话，只回票据', () => {
+    const { service } = makeService({ mfa_enabled: true, mfa_secret: SECRET });
+    const r = service.loginWithFactors('u', 'right', '1.1.1.1');
+    expect(r.status).toBe('mfa_required');
+    expect((r as any).mfaToken).toBeTruthy();
+    expect(service.listSessions()).toHaveLength(0);
+  });
+
+  it('用正确的动态口令换取会话', () => {
+    const { service } = makeService({ mfa_enabled: true, mfa_secret: SECRET });
+    const first = service.loginWithFactors('u', 'right', '1.1.1.1');
+    const token = (first as any).mfaToken;
+    const r = service.completeMfaLogin(token, currentCode(), '1.1.1.1');
+    expect(r.status).toBe('ok');
+    expect(service.listSessions()).toHaveLength(1);
+  });
+
+  it('动态口令错误时不签会话', () => {
+    const { service } = makeService({ mfa_enabled: true, mfa_secret: SECRET });
+    const first = service.loginWithFactors('u', 'right', '1.1.1.1');
+    const r = service.completeMfaLogin((first as any).mfaToken, '000000', '1.1.1.1');
+    expect(r.status).toBe('failed');
+    expect(service.listSessions()).toHaveLength(0);
+  });
+
+  it('恢复码可登录且一次性（用过即失效）', () => {
+    const codes = require('./totp').generateRecoveryCodes(2);
+    const { service } = makeService({
+      mfa_enabled: true,
+      mfa_secret: SECRET,
+      mfa_recovery_codes: codes.map((c: string) => require('./totp').hashRecoveryCode(c)),
+    });
+    const first = service.loginWithFactors('u', 'right', '1.1.1.1');
+    const r1 = service.completeMfaLogin((first as any).mfaToken, codes[0], '1.1.1.1');
+    expect(r1.status).toBe('ok');
+    // 恢复码已作废
+    const second = service.loginWithFactors('u', 'right', '1.1.1.1');
+    const r2 = service.completeMfaLogin((second as any).mfaToken, codes[0], '1.1.1.1');
+    expect(r2.status).toBe('failed');
+    // 另一个恢复码仍可用
+    const third = service.loginWithFactors('u', 'right', '1.1.1.1');
+    const r3 = service.completeMfaLogin((third as any).mfaToken, codes[1], '1.1.1.1');
+    expect(r3.status).toBe('ok');
+  });
+
+  it('票据过期或不存在时拒绝', () => {
+    const { service } = makeService({ mfa_enabled: true, mfa_secret: SECRET });
+    expect(service.completeMfaLogin('nope', currentCode(), '1.1.1.1').status).toBe('failed');
+  });
+
+  it('管理员强制 MFA 且未绑定时，登录被拦下并要求去绑定', () => {
+    const { service } = makeService({ mfa_required: true });
+    const r = service.loginWithFactors('u', 'right', '1.1.1.1');
+    expect(r.status).toBe('mfa_setup_required');
+    expect(service.listSessions()).toHaveLength(0);
+  });
+
+  it('绑定流程：setup → enable（校验动态口令）→ 状态变为已启用并生成恢复码', () => {
+    const { service } = makeService({});
+    const setup = service.mfaSetup('u');
+    expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/);
+    expect(setup.uri).toContain('otpauth://totp/Aeolus:u');
+    const code = require('./totp').totpCode(setup.secret, Math.floor(Date.now() / 1000 / 30));
+    const enabled = service.mfaEnable('u', code);
+    expect(enabled.recoveryCodes).toHaveLength(8);
+    const st = service.mfaStatus('u');
+    expect(st.enabled).toBe(true);
+    expect(st.recoveryLeft).toBe(8);
+  });
+
+  it('关闭 MFA 需正确口令；关闭后状态变为未启用', () => {
+    const { service } = makeService({ mfa_enabled: true, mfa_secret: SECRET });
+    expect(() => service.mfaDisable('u', '000000')).toThrow();
+    service.mfaDisable('u', currentCode());
+    expect(service.mfaStatus('u').enabled).toBe(false);
   });
 });

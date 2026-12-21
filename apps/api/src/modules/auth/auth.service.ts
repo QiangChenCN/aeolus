@@ -11,6 +11,15 @@ import { ALL_PERMS } from './permissions';
 import { ALL_MENU_KEYS, MENU_LEAVES } from './menu-catalog';
 import { AuthStoreService } from './auth-store.service';
 import type { DingtalkNonceRec } from './auth-store.service';
+import { CaptchaService } from './captcha.service';
+import {
+  generateRecoveryCodes,
+  generateTotpSecret,
+  hashRecoveryCode,
+  matchRecoveryCode,
+  otpauthUri,
+  verifyTotp,
+} from './totp';
 
 /**
  * RBAC 核心服务（端口自 core/auth.py，纯标准库实现，零第三方依赖）；
@@ -54,6 +63,14 @@ export interface UserRecord {
   phone?: string;
   /** 邮箱，选填；用于通知与找回，后端仅做格式校验与存储。 */
   email?: string;
+  /** TOTP 密钥（base32）：绑定双因子后，账密登录需再校验动态口令。 */
+  mfa_secret?: string;
+  /** 是否已启用双因子认证。 */
+  mfa_enabled?: boolean;
+  /** 一次性恢复码的哈希列表（明文只在生成时返回一次）。 */
+  mfa_recovery_codes?: string[];
+  /** 管理员强制要求启用双因子：未绑定时登录会被拦下并引导去绑定。 */
+  mfa_required?: boolean;
 }
 
 export interface RoleRecord {
@@ -93,6 +110,22 @@ export interface Session {
   kind?: 'user' | 'apikey';
 }
 
+/** 凭据校验的内部结果。 */
+export type VerifyOutcome =
+  | { status: 'ok'; token: string; role: string; expiresIn: number; mustChange: boolean }
+  | { status: 'mfa_required'; mfaToken: string }
+  | { status: 'mfa_setup_required' }
+  | { status: 'captcha_required' }
+  | { status: 'failed'; reason: string };
+
+/** 登录页交互流程的结果（后端 → 前端）。 */
+export type LoginOutcome =
+  | { status: 'ok'; token: string; role: string; expiresIn: number; mustChange: boolean; user?: string }
+  | { status: 'mfa_required'; mfaToken: string }
+  | { status: 'mfa_setup_required' }
+  | { status: 'captcha_required' }
+  | { status: 'failed'; reason: string };
+
 export interface Policy {
   min_length: number;
   max_length: number;
@@ -106,6 +139,11 @@ export interface Policy {
   lockout_attempts: number;
   lockout_minutes: number;
   allow_paste: boolean;
+  /**
+   * 登录失败多少次后要求输入图形验证码（0 = 不启用）。
+   * 验证码拦在账号锁定之前：脚本反复试错不会把账号锁死（DoS），真人也不必每次登录都输码。
+   */
+  captcha_after_failures: number;
 }
 
 // 会话时长：区分「记住我」与否。
@@ -170,6 +208,8 @@ const PW_POLICY_DEFAULT: Policy = {
   lockout_attempts: 5,
   lockout_minutes: 15,
   allow_paste: true,
+  // 同一 IP+账号连续失败 3 次后要求图形验证码（先于账号锁定触发）。
+  captcha_after_failures: 3,
 };
 
 const COMMON_PASSWORDS = new Set(
@@ -195,6 +235,10 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   private readonly sessions = new Map<string, Session>();
   /** 钉钉未绑定身份的短期凭证：只有经钉钉接口验证过的 unionid 才能进入此表。 */
   private readonly pendingBinds = new Map<string, { unionid: string; name: string; exp: number }>();
+  /** 登录失败计数：key = `${ip}|${username}`，达到阈值后要求图形验证码。 */
+  private readonly loginFailures = new Map<string, { count: number; lastAt: number }>();
+  /** MFA 第二阶段票据：密码已校验通过，等待动态口令/恢复码。 */
+  private readonly mfaTickets = new Map<string, { username: string; exp: number; attempts: number }>();
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
   /** 内存态：启动时全量载入，读写都走这里（同步 API 需要），写操作再异步落盘。 */
   private users: UserRecord[] = [];
@@ -204,6 +248,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly config: ConfigService,
     private readonly store: AuthStoreService,
+    private readonly captcha: CaptchaService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -267,15 +312,36 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const raw = await this.store.loadSessions();
     const now = Date.now() / 1000;
     let loaded = 0;
+    let backfilled = 0;
     for (const [token, val] of Object.entries(raw || {})) {
       const rec = val as Partial<Session>;
       // 缺关键字段的记录不认（旧结构 / 半坏数据），避免加载出不可用的会话
       if (!rec || typeof rec.exp !== 'number' || typeof rec.max_exp !== 'number') continue;
       if (rec.exp < now || rec.max_exp <= now) continue; // 停机期间已过期
+      if (this.backfillIssuedAt(rec as Session)) backfilled++;
       this.sessions.set(token, rec as Session);
       loaded++;
     }
     if (loaded > 0) this.logger.log(`已恢复 ${loaded} 个会话（避免重启后全员重新登录）`);
+    if (backfilled > 0) this.logger.log(`已回填 ${backfilled} 个历史会话的登录时间`);
+  }
+
+  /**
+   * 回填历史会话的签发时刻。
+   *
+   * issued_at 是在线会话列表「登录时间」的来源，只有升级后的会话才带；
+   * 升级前持久化下来的会话没有该字段，列表里会显示成空（看起来像「没登录过」）。
+   * 这里用「绝对上限」反推签发时刻：max_exp = issued_at + cap，cap 由 ttl 决定
+   * （记住我 = remember 上限，否则普通上限）。反推值必须落在合理区间才采信。
+   */
+  private backfillIssuedAt(rec: Session): boolean {
+    if (typeof rec.issued_at === 'number' && rec.issued_at > 0) return false;
+    const cap = absoluteCap(this.config, rec.ttl === SESSION_TTL_REMEMBER);
+    const issued = rec.max_exp - cap;
+    const now = Date.now() / 1000;
+    if (!Number.isFinite(issued) || issued <= 0 || issued > now + 60) return false;
+    rec.issued_at = Math.floor(issued);
+    return true;
   }
 
   private async persistSessions(): Promise<void> {
@@ -673,7 +739,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       if (!allowed.has(k)) throw new Error('未知策略字段：' + k);
       (pol as unknown as Record<string, unknown>)[k] = v;
     }
-    for (const k of ['min_length', 'max_length', 'lockout_attempts', 'lockout_minutes', 'prevent_reuse']) {
+    for (const k of ['min_length', 'max_length', 'lockout_attempts', 'lockout_minutes', 'prevent_reuse', 'captcha_after_failures']) {
       if (k in (patch as object)) pol[k as keyof Policy] = Math.max(0, Number(patch[k as keyof Policy])) as never;
     }
     if (pol.min_length > pol.max_length) throw new Error('最小长度不能大于最大长度');
@@ -696,28 +762,102 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   }
 
   // ---------------- 会话 ----------------
+  /**
+   * 账密登录（兼容入口）：成功返回会话信息，失败返回 null。
+   * 需要二次因子的账号在这里一律视为失败 —— 交互式登录请走 loginWithFactors。
+   */
   login(
     username: string,
     password: string,
     ip: string,
     remember = false,
   ): { token: string; role: string; expiresIn: number; mustChange: boolean } | null {
+    const r = this.verifyCredentials(username, password, ip, remember);
+    if (!r || r.status !== 'ok') return null;
+    return {
+      token: r.token,
+      role: r.role,
+      expiresIn: r.expiresIn,
+      mustChange: !!r.mustChange,
+    };
+  }
+
+  /**
+   * 账密登录的完整交互流程（登录页用）：图形验证码 + 双因子两阶段。
+   *
+   * 返回 status 供前端决定下一步：
+   *  - ok：已签发会话；
+   *  - captcha_required：需要（或需要重填）图形验证码；
+   *  - mfa_required：密码已通过，等待动态口令 / 恢复码；
+   *  - mfa_setup_required：管理员强制 MFA 但账号还没绑定；
+   *  - failed：凭据错误（含锁定 / 禁用）。
+   */
+  loginWithFactors(
+    username: string,
+    password: string,
+    ip: string,
+    remember = false,
+    opts: { captchaId?: string; captchaCode?: string } = {},
+  ): LoginOutcome {
+    const r = this.verifyCredentials(username, password, ip, remember, opts);
+    if (!r) return { status: 'failed', reason: 'no such user' };
+    switch (r.status) {
+      case 'ok':
+        return {
+          status: 'ok',
+          token: r.token,
+          role: r.role,
+          expiresIn: r.expiresIn,
+          mustChange: !!r.mustChange,
+          user: username,
+        };
+      case 'captcha_required':
+        return { status: 'captcha_required' };
+      case 'mfa_required':
+        return { status: 'mfa_required', mfaToken: r.mfaToken };
+      case 'mfa_setup_required':
+        return { status: 'mfa_setup_required' };
+      default:
+        return { status: 'failed', reason: r.reason };
+    }
+  }
+
+  /**
+   * 凭据校验主体：锁定 / 禁用 / 验证码 / 密码 / 密码有效期 / 双因子判定。
+   * 成功路径统一在这里签发会话，保证 login 与 loginWithFactors 行为一致。
+   */
+  private verifyCredentials(
+    username: string,
+    password: string,
+    ip: string,
+    remember: boolean,
+    opts: { captchaId?: string; captchaCode?: string } = {},
+  ): VerifyOutcome {
     const users = this.loadUsers();
     const u = users.find((x) => x.username === username);
     if (!u) {
       // 与真实用户走同样的 scrypt 耗时，避免通过响应时间枚举用户名
       this.verifyPw(password, DUMMY_HASH);
       this.audit('login', false, username, ip, '-', 'POST', '/api/auth/signin', 'no such user');
-      return null;
+      return { status: 'failed', reason: 'no such user' };
     }
     const now = Date.now() / 1000;
     if ((u.locked_until || 0) > now) {
       this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'locked');
-      return null;
+      return { status: 'failed', reason: 'locked' };
     }
     if (u.disabled) {
       this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'disabled');
-      return null;
+      return { status: 'failed', reason: 'disabled' };
+    }
+    // 验证码闸门：失败次数达阈值后，必须带上正确验证码（一次性、2 分钟内有效）。
+    const failKey = `${ip}|${username}`;
+    const threshold = Math.max(0, Number(this.getPolicy().captcha_after_failures) || 0);
+    if (threshold > 0 && (this.loginFailures.get(failKey)?.count || 0) >= threshold) {
+      if (!this.captcha.verify(opts.captchaId || '', opts.captchaCode || '', ip)) {
+        this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'captcha required');
+        return { status: 'captcha_required' };
+      }
     }
     if (!this.verifyPw(password, u.pw_hash)) {
       u.failed_attempts = (u.failed_attempts || 0) + 1;
@@ -727,8 +867,9 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', `locked after ${u.failed_attempts} attempts`);
       }
       this.saveUsers(users);
+      this.noteLoginFailure(failKey);
       this.audit('login', false, username, ip, u.role || '-', 'POST', '/api/auth/signin', 'bad password');
-      return null;
+      return { status: 'failed', reason: 'bad password' };
     }
     u.failed_attempts = 0;
     u.locked_until = 0;
@@ -742,10 +883,179 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
         if (ageDays >= pol.max_age_days) u.must_change = true;
       }
     }
+    // 双因子：密码已通过，但账号启用了 MFA —— 不签会话，改签一张短期票据。
+    if (u.mfa_enabled && u.mfa_secret) {
+      this.saveUsers(users);
+      const mfaToken = this.issueMfaTicket(username);
+      this.audit('login', false, username, ip, u.role, 'POST', '/api/auth/signin', 'mfa required');
+      return { status: 'mfa_required', mfaToken };
+    }
+    // 管理员强制 MFA 但账号还没绑定：拦下并引导去绑定页。
+    if (u.mfa_required && !u.mfa_enabled) {
+      this.saveUsers(users);
+      this.audit('login', false, username, ip, u.role, 'POST', '/api/auth/signin', 'mfa setup required');
+      return { status: 'mfa_setup_required' };
+    }
     this.saveUsers(users);
     const r = this.issueSession(username, u.role, ip, remember);
+    this.clearLoginFailures(failKey);
     this.audit('login', true, username, ip, u.role, 'POST', '/api/auth/signin');
-    return { ...r, mustChange: !!u.must_change };
+    return { status: 'ok', ...r, mustChange: !!u.must_change };
+  }
+
+  // ---------------- 登录失败计数（图形验证码闸门） ----------------
+  /** 记一次失败：同 IP+账号连续失败达阈值后，后续登录必须带验证码。 */
+  private noteLoginFailure(key: string): void {
+    const prev = this.loginFailures.get(key);
+    const now = Date.now();
+    // 窗口 10 分钟：久未失败则重新计数，避免隔天的一次误记触发验证码。
+    const count = prev && now - prev.lastAt < 10 * 60_000 ? prev.count + 1 : 1;
+    this.loginFailures.set(key, { count, lastAt: now });
+    if (this.loginFailures.size > 1000) {
+      const oldest = [...this.loginFailures.entries()].sort((a, b) => a[1].lastAt - b[1].lastAt)[0];
+      if (oldest) this.loginFailures.delete(oldest[0]);
+    }
+  }
+
+  /** 登录成功后清零失败计数。 */
+  private clearLoginFailures(key: string): void {
+    this.loginFailures.delete(key);
+  }
+
+  // ---------------- 双因子认证（TOTP） ----------------
+  /** 签发 MFA 第二阶段票据：密码已通过，等待动态口令。 */
+  private issueMfaTicket(username: string): string {
+    const token = randomBytes(24).toString('hex');
+    this.mfaTickets.set(token, { username, exp: Date.now() + 5 * 60_000, attempts: 0 });
+    return token;
+  }
+
+  /** 待绑定的密钥暂存（用户扫完码、输入验证码确认前不落库）。 */
+  private readonly pendingMfaSecrets = new Map<string, { secret: string; exp: number }>();
+
+  /** MFA 状态（本人可见）：是否已启用、是否被管理员强制、还剩多少恢复码。 */
+  mfaStatus(username: string): { enabled: boolean; required: boolean; recoveryLeft: number } {
+    const u = this.loadUsers().find((x) => x.username === username);
+    if (!u) return { enabled: false, required: false, recoveryLeft: 0 };
+    return {
+      enabled: !!u.mfa_enabled && !!u.mfa_secret,
+      required: !!u.mfa_required,
+      recoveryLeft: (u.mfa_recovery_codes || []).length,
+    };
+  }
+
+  /**
+   * 第一步：生成绑定用的密钥与 otpauth URI（前端渲染二维码）。
+   * 密钥只在服务端暂存 10 分钟，用户确认后才写入账号。
+   */
+  mfaSetup(username: string): { secret: string; uri: string; issuer: string } {
+    const secret = generateTotpSecret();
+    this.pendingMfaSecrets.set(username, { secret, exp: Date.now() + 10 * 60_000 });
+    const issuer = 'Aeolus';
+    return { secret, uri: otpauthUri(secret, username, issuer), issuer };
+  }
+
+  /**
+   * 第二步：校验动态口令并启用 MFA，同时生成一次性恢复码（明文仅此一次返回）。
+   */
+  mfaEnable(username: string, code: string): { recoveryCodes: string[] } {
+    const pending = this.pendingMfaSecrets.get(username);
+    if (!pending || pending.exp < Date.now()) {
+      throw new Error('绑定已过期，请重新生成密钥');
+    }
+    if (!verifyTotp(pending.secret, code)) {
+      throw new Error('验证码不正确');
+    }
+    const users = this.loadUsers();
+    const u = users.find((x) => x.username === username);
+    if (!u) throw new Error('账号不存在');
+    const recoveryCodes = generateRecoveryCodes(8);
+    u.mfa_secret = pending.secret;
+    u.mfa_enabled = true;
+    u.mfa_recovery_codes = recoveryCodes.map(hashRecoveryCode);
+    this.saveUsers(users);
+    this.pendingMfaSecrets.delete(username);
+    this.audit('mfa.enable', true, username, '-', u.role || '-', 'POST', '/api/auth/mfa/enable');
+    return { recoveryCodes };
+  }
+
+  /**
+   * 关闭 MFA：需提供当前动态口令（或恢复码）确认本人操作。
+   * 关闭后密钥与恢复码一并清除。
+   */
+  mfaDisable(username: string, code: string): void {
+    const users = this.loadUsers();
+    const u = users.find((x) => x.username === username);
+    if (!u) throw new Error('账号不存在');
+    if (!u.mfa_enabled || !u.mfa_secret) throw new Error('尚未启用双因子认证');
+    const ok = verifyTotp(u.mfa_secret, code) || matchRecoveryCode(code, u.mfa_recovery_codes || []) >= 0;
+    if (!ok) throw new Error('验证码不正确');
+    u.mfa_enabled = false;
+    u.mfa_secret = undefined;
+    u.mfa_recovery_codes = [];
+    this.saveUsers(users);
+    this.audit('mfa.disable', true, username, '-', u.role || '-', 'POST', '/api/auth/mfa/disable');
+  }
+
+  /**
+   * 重新生成恢复码（旧的作废）：同样需要动态口令确认。
+   */
+  mfaRegenerateRecoveryCodes(username: string, code: string): { recoveryCodes: string[] } {
+    const users = this.loadUsers();
+    const u = users.find((x) => x.username === username);
+    if (!u || !u.mfa_enabled || !u.mfa_secret) throw new Error('尚未启用双因子认证');
+    if (!verifyTotp(u.mfa_secret, code)) throw new Error('验证码不正确');
+    const recoveryCodes = generateRecoveryCodes(8);
+    u.mfa_recovery_codes = recoveryCodes.map(hashRecoveryCode);
+    this.saveUsers(users);
+    this.audit('mfa.recovery.regenerate', true, username, '-', u.role || '-', 'POST', '/api/auth/mfa/recovery-codes');
+    return { recoveryCodes };
+  }
+
+  /**
+   * 第二阶段：用动态口令（或一次性恢复码）把 MFA 票据换成真正的会话。
+   * 票据 5 分钟有效、最多试 5 次：口令被暴力试也没用。
+   */
+  completeMfaLogin(
+    mfaToken: string,
+    code: string,
+    ip: string,
+    remember = false,
+  ): LoginOutcome {
+    const ticket = this.mfaTickets.get(String(mfaToken || ''));
+    if (!ticket || ticket.exp < Date.now()) {
+      this.mfaTickets.delete(String(mfaToken || ''));
+      return { status: 'failed', reason: 'mfa ticket expired' };
+    }
+    ticket.attempts += 1;
+    if (ticket.attempts > 5) {
+      this.mfaTickets.delete(String(mfaToken || ''));
+      this.audit('login', false, ticket.username, ip, '-', 'POST', '/api/auth/signin/mfa', 'too many attempts');
+      return { status: 'failed', reason: 'too many attempts' };
+    }
+    const users = this.loadUsers();
+    const u = users.find((x) => x.username === ticket.username);
+    if (!u || !u.mfa_enabled || !u.mfa_secret) {
+      this.mfaTickets.delete(String(mfaToken || ''));
+      return { status: 'failed', reason: 'mfa not enabled' };
+    }
+    const given = String(code || '').trim();
+    const recoveryIdx = matchRecoveryCode(given, u.mfa_recovery_codes || []);
+    const ok = verifyTotp(u.mfa_secret, given) || recoveryIdx >= 0;
+    if (!ok) {
+      this.audit('login', false, u.username, ip, u.role, 'POST', '/api/auth/signin/mfa', 'bad mfa code');
+      return { status: 'failed', reason: 'bad mfa code' };
+    }
+    // 恢复码一次性：用过即作废
+    if (recoveryIdx >= 0) {
+      u.mfa_recovery_codes = (u.mfa_recovery_codes || []).filter((_, i) => i !== recoveryIdx);
+      this.saveUsers(users);
+    }
+    this.mfaTickets.delete(String(mfaToken || ''));
+    const r = this.issueSession(u.username, u.role, ip, remember);
+    this.clearLoginFailures(`${ip}|${u.username}`);
+    this.audit('login', true, u.username, ip, u.role, 'POST', '/api/auth/signin/mfa');
+    return { status: 'ok', ...r, mustChange: !!u.must_change, user: u.username };
   }
 
   /** 签发会话（账密登录与钉钉登录共用）。 */
@@ -1021,6 +1331,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     phone?: string,
     email?: string,
     exceptToken?: string,
+    mfaRequired?: boolean,
   ): void {
     const users = this.loadUsers();
     const u = users.find((x) => x.username === username);
@@ -1046,6 +1357,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       if (e) this.assertEmail(e);
       u.email = e || undefined;
     }
+    // 管理员要求双因子：账号未绑定时，下一次登录会被拦下并引导去绑定。
+    if (mfaRequired !== undefined) u.mfa_required = !!mfaRequired;
     this.saveUsers(users);
     // 角色/禁用状态变更后旧会话仍带旧 role，必须立即吊销（保留操作者自己的会话）
     if (credentialChanged) this.invalidateUserSessions(username, exceptToken);
@@ -1173,6 +1486,8 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       name: u.name || '',
       phone: u.phone || '',
       email: u.email || '',
+      mfa_enabled: !!u.mfa_enabled,
+      mfa_required: !!u.mfa_required,
     }));
   }
 

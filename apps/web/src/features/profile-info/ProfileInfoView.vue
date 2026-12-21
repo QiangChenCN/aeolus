@@ -87,6 +87,9 @@
           </template>
           <el-button v-else size="small" type="primary" plain :loading="bindingDing" @click="bindDingtalk">绑定钉钉</el-button>
         </div>
+
+        <!-- 双因子认证（TOTP）：本人自助绑定 -->
+        <MfaSecurityCard />
       </section>
     </div>
 
@@ -143,6 +146,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { changePw, fetchPasswordRules } from '@shared/api/dashboards.js';
 import { finishDingtalkBind, dingtalkBindUrl, dingtalkUnbindSelf } from '@shared/api/auth.js';
+import MfaSecurityCard from './MfaSecurityCard.vue';
 
 const route = useRoute();
 const router = useRouter();

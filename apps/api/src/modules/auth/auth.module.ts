@@ -6,6 +6,7 @@ import { AccountController } from './account.controller';
 import { AdminController } from './admin.controller';
 import { DingtalkSsoService } from './dingtalk-sso.service';
 import { AuthStoreService } from './auth-store.service';
+import { CaptchaService } from './captcha.service';
 import { FetchInfraModule } from '../../infra/fetch/fetch-infra.module';
 
 @Module({
@@ -15,7 +16,7 @@ import { FetchInfraModule } from '../../infra/fetch/fetch-infra.module';
   imports: [FetchInfraModule],
   controllers: [AuthController, AccountController, AdminController],
   // AuthStoreService：RBAC 五份状态（账号/角色/策略/会话/审计）的持久层，已迁往 PostgreSQL
-  providers: [AuthService, AuthStoreService, DataPermService, DingtalkSsoService],
-  exports: [AuthService, AuthStoreService, DataPermService, DingtalkSsoService],
+  providers: [AuthService, AuthStoreService, DataPermService, DingtalkSsoService, CaptchaService],
+  exports: [AuthService, AuthStoreService, DataPermService, DingtalkSsoService, CaptchaService],
 })
 export class AuthModule {}

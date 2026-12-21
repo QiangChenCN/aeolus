@@ -12,7 +12,9 @@
     <el-table :data="filtered" stripe border size="small" v-loading="loading">
       <el-table-column prop="user" label="用户" width="140" />
       <el-table-column prop="role" label="角色" width="120" />
-      <el-table-column prop="ip" label="来源 IP" width="160" />
+      <el-table-column prop="ip" label="来源 IP" width="160">
+        <template #default="{ row }">{{ row.ip || '-' }}</template>
+      </el-table-column>
       <el-table-column label="类型" width="110">
         <template #default="{ row }">
           <el-tag size="small" :type="row.kind === 'apikey' ? 'warning' : 'info'">

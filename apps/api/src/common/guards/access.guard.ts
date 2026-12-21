@@ -40,6 +40,10 @@ const EXEMPT_MACHINE = new Set([
   '/api/auth/me',
   '/api/auth/signin',
   '/api/auth/logout',
+  // 图形验证码：登录失败达阈值后前端要取码，此时尚未登录
+  '/api/auth/captcha',
+  // 登录第二阶段：密码已通过，换取会话（同样未登录）
+  '/api/auth/signin/mfa',
   '/api/auth/dingtalk/jsapi',
   '/api/auth/dingtalk/oauth-callback',
   '/api/auth/dingtalk/bind',
@@ -125,6 +129,17 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     // 入口页（HTML + 机器令牌注入）对所有人公开：浏览器首屏 GET / 还没有会话/机器令牌。
     if (path === '/' || path === '/index.html') return true;
 
+    // BI 开放平台 API Key 注册的会话只能用于 /api/v1/bi/** 开放接口。
+    //
+    // 判定必须放在「机器令牌豁免」之前：/api/auth/me、/api/auth/profile、/api/auth/dingtalk/unbind
+    // 等 @RequirePerm('self') 端点都在 EXEMPT_MACHINE 里直接放行，API Key 若能命中它们，
+    // 就能读管理员资料、改个人资料、解绑钉钉 —— 同样是越权。
+    const session = this.auth.getSession(this.token(req)) ?? undefined;
+    if (session && session.kind === 'apikey' && !path.startsWith('/api/v1/bi/')) {
+      this.decide(req, session, 'self', false, 'apikey: API Key 只能访问 BI 开放接口');
+      throw new ForbiddenException('API Key 只能访问 BI 开放接口');
+    }
+
     // 认证端点豁免机器令牌闸门
     if (EXEMPT_MACHINE.has(path) || EXEMPT_MACHINE_PREFIXES.some((prefix) => path.startsWith(prefix))) {
       if (path === '/api/auth/logout' && !this.auth.getSession(this.token(req))) {
@@ -143,14 +158,7 @@ export class AccessGuard implements CanActivate, OnModuleInit {
     }
 
     // 2) RBAC 会话鉴权
-    const session = this.auth.getSession(this.token(req)) ?? undefined;
-
-    // BI 开放平台 API Key 注册的会话只能用于 /api/v1/bi/** 开放接口。
-    // 否则 admin scope 的 API Key 会凭 role='admin' 变成全站管理员令牌（越权）。
-    if (session && session.kind === 'apikey' && !path.startsWith('/api/v1/bi/')) {
-      this.decide(req, session, 'self', false, 'apikey: API Key 只能访问 BI 开放接口');
-      throw new ForbiddenException('API Key 只能访问 BI 开放接口');
-    }
+    // （BI API Key 的路径限制已在豁免分支之前完成，见上文。）
 
     // 初始密码强制修改：must_change 用户除「改密 / 读自身状态 / 登出」外一律拦截。
     if (session && this.auth.getUser(session.user)?.must_change && path !== '/api/account/change-pw') {

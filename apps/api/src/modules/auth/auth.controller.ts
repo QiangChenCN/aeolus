@@ -2,6 +2,7 @@ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AuthService } from './auth.service';
+import { CaptchaService } from './captcha.service';
 import { PERM_CATALOG } from './permissions';
 import { DingtalkSsoService } from './dingtalk-sso.service';
 import { extractToken, getCookie } from '../../common/token.util';
@@ -17,6 +18,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly ding: DingtalkSsoService,
+    private readonly captchaService: CaptchaService,
   ) {}
 
   // 登录成功返回 200：Nest 的 @Post 默认 201，而前端 api.js login() 严格校验 200，
@@ -29,12 +31,36 @@ export class AuthController {
   @Post('signin')
   @HttpCode(200)
   signin(
-    @Body() b: { username?: string; password?: string; remember?: boolean },
+    @Body() b: {
+      username?: string;
+      password?: string;
+      remember?: boolean;
+      captchaId?: string;
+      captchaCode?: string;
+    },
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const r = this.auth.login(b.username || '', b.password || '', this.ip(req), b.remember === true);
-    if (!r) return { ok: false, error: '用户名或密码错误' };
+    const r = this.auth.loginWithFactors(
+      b.username || '',
+      b.password || '',
+      this.ip(req),
+      b.remember === true,
+      { captchaId: b.captchaId, captchaCode: b.captchaCode },
+    );
+    // 需要图形验证码：让前端补一张码再提交（密码还没被接受）。
+    if (r.status === 'captcha_required') {
+      return { ok: false, error: '请输入图形验证码', captcha_required: true };
+    }
+    // 需要第二因子：只回票据，不种会话 Cookie。
+    if (r.status === 'mfa_required') {
+      return { ok: false, error: '请输入动态验证码', mfa_required: true, mfa_token: r.mfaToken };
+    }
+    // 管理员强制 MFA 但账号未绑定：引导去个人中心绑定。
+    if (r.status === 'mfa_setup_required') {
+      return { ok: false, error: '管理员要求启用双因子认证，请先完成绑定', mfa_setup_required: true };
+    }
+    if (r.status !== 'ok') return { ok: false, error: '用户名或密码错误' };
     this.setSessionCookie(res, r.token, req.secure);
     this.clearDshCookies(req, res);
     return {
@@ -58,6 +84,123 @@ export class AuthController {
     this.clearSessionCookie(res, req.secure);
     this.clearDshCookies(req, res);
     return { ok: true };
+  }
+
+  /**
+   * 领取图形验证码（未登录可访问）。
+   * 连续失败达到策略阈值后，登录接口会要求带上这张码（一次性、2 分钟有效）。
+   */
+  @RequirePerm('public')
+  @Get('captcha')
+  captcha(@Req() req: Request) {
+    const c = this.captchaService.issue(this.ip(req));
+    return { ok: true, id: c.id, svg: c.svg, expires_at: c.expiresAt };
+  }
+
+  /**
+   * 登录第二阶段：把 MFA 票据 + 动态口令（或一次性恢复码）换成真正的会话。
+   * 与 signin 同口径返回会话字段，前端登录流程可以无缝接续。
+   */
+  @RequirePerm('public')
+  @Post('signin/mfa')
+  @HttpCode(200)
+  signinMfa(
+    @Body() b: { mfa_token?: string; code?: string; remember?: boolean },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const r = this.auth.completeMfaLogin(
+      b.mfa_token || '',
+      b.code || '',
+      this.ip(req),
+      b.remember === true,
+    );
+    if (r.status !== 'ok') {
+      return { ok: false, error: r.status === 'failed' ? '动态验证码不正确或已失效' : '请重新登录' };
+    }
+    this.setSessionCookie(res, r.token, req.secure);
+    this.clearDshCookies(req, res);
+    const u = this.auth.getUser(r.user || '');
+    return {
+      ok: true,
+      token: r.token,
+      user: r.user,
+      role: r.role,
+      avatar: u?.avatar ?? null,
+      name: u?.name ?? null,
+      phone: u?.phone ?? null,
+      email: u?.email ?? null,
+      expires_in: r.expiresIn,
+      must_change: r.mustChange,
+    };
+  }
+
+  /** 双因子状态（仅本人）：是否已启用、是否被管理员强制、剩余恢复码数量。 */
+  @RequirePerm('self')
+  @Get('mfa/status')
+  mfaStatus(@Req() req: Request) {
+    const s = this.auth.getSession(extractToken(req));
+    if (!s) throw new UnauthorizedException('请先登录');
+    return { ok: true, ...this.auth.mfaStatus(s.user) };
+  }
+
+  /** 生成绑定用的 TOTP 密钥与 otpauth URI（前端渲染二维码）。 */
+  @RequirePerm('self')
+  @Post('mfa/setup')
+  @HttpCode(200)
+  mfaSetup(@Req() req: Request) {
+    const s = this.auth.getSession(extractToken(req));
+    if (!s) throw new UnauthorizedException('请先登录');
+    try {
+      return { ok: true, ...this.auth.mfaSetup(s.user) };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  /** 校验动态口令并启用双因子：返回一次性恢复码（明文仅此一次）。 */
+  @RequirePerm('self')
+  @Post('mfa/enable')
+  @HttpCode(200)
+  mfaEnable(@Body() b: { code?: string }, @Req() req: Request) {
+    const s = this.auth.getSession(extractToken(req));
+    if (!s) throw new UnauthorizedException('请先登录');
+    try {
+      const r = this.auth.mfaEnable(s.user, b.code || '');
+      return { ok: true, recovery_codes: r.recoveryCodes };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  /** 关闭双因子：需提供动态口令（或恢复码）确认本人操作。 */
+  @RequirePerm('self')
+  @Post('mfa/disable')
+  @HttpCode(200)
+  mfaDisable(@Body() b: { code?: string }, @Req() req: Request) {
+    const s = this.auth.getSession(extractToken(req));
+    if (!s) throw new UnauthorizedException('请先登录');
+    try {
+      this.auth.mfaDisable(s.user, b.code || '');
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  /** 重新生成恢复码（旧码作废）：需动态口令确认。 */
+  @RequirePerm('self')
+  @Post('mfa/recovery-codes')
+  @HttpCode(200)
+  mfaRecoveryCodes(@Body() b: { code?: string }, @Req() req: Request) {
+    const s = this.auth.getSession(extractToken(req));
+    if (!s) throw new UnauthorizedException('请先登录');
+    try {
+      const r = this.auth.mfaRegenerateRecoveryCodes(s.user, b.code || '');
+      return { ok: true, recovery_codes: r.recoveryCodes };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
   }
 
   /** 无会话也可访问（前端据此决定是否跳登录页）；返回当前有效权限点。 */

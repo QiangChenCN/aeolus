@@ -60,6 +60,7 @@ export class AdminController {
       this.auth.updateUser(
         b.username, b.role, b.disabled, b.name, b.phone, b.email,
         extractToken(req), // 保留操作者自己的会话，防止管理员把自己禁用后当场掉线导致无法回滚
+        b.mfa_required === undefined ? undefined : !!b.mfa_required,
       );
       return { ok: true };
     } catch (e) {

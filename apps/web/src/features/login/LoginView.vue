@@ -77,7 +77,8 @@
               placeholder="请输入用户名"
               :prefix-icon="User"
               autofocus
-              :disabled="loading"
+              :disabled="loading || step === 'mfa'"
+              @keyup.enter="submit"
             />
           </el-form-item>
           <el-form-item label="密码">
@@ -88,10 +89,45 @@
               show-password
               placeholder="请输入密码"
               :prefix-icon="Lock"
-              :disabled="loading"
+              :disabled="loading || step === 'mfa'"
               @keyup.enter="submit"
             />
           </el-form-item>
+
+          <!-- 图形验证码：连续失败达阈值后出现，防脚本撞库 -->
+          <el-form-item v-if="captchaSvg" label="图形验证码">
+            <div class="lf-captcha">
+              <img class="lf-captcha-img" :src="captchaSrc" alt="图形验证码" @click="loadCaptcha" />
+              <el-input
+                v-model="captchaCode"
+                size="large"
+                placeholder="请输入图片中的数字"
+                maxlength="6"
+                class="lf-captcha-input"
+                :disabled="loading"
+                @keyup.enter="submit"
+              />
+            </div>
+          </el-form-item>
+
+          <!-- 第二因子：动态口令或一次性恢复码 -->
+          <template v-if="step === 'mfa'">
+            <el-form-item label="动态验证码">
+              <el-input
+                v-model="mfaCode"
+                size="large"
+                placeholder="请输入验证器 App 的 6 位动态码"
+                maxlength="20"
+                class="lf-captcha-input"
+                :disabled="loading"
+                @keyup.enter="submit"
+              />
+            </el-form-item>
+            <el-form-item>
+              <el-checkbox v-model="useRecovery">使用一次性恢复码登录</el-checkbox>
+            </el-form-item>
+          </template>
+
           <div class="lf-remember">
             <el-checkbox v-model="remember">记住我（本次会话延长有效期，关闭浏览器需重新登录）</el-checkbox>
           </div>
@@ -102,12 +138,20 @@
               class="lf-btn"
               :loading="loading"
               @click="submit"
-            >登录</el-button>
+            >{{ step === 'mfa' ? '验证并登录' : '登录' }}</el-button>
+
+            <el-button
+              v-if="step === 'mfa'"
+              size="large"
+              class="lf-btn"
+              :disabled="loading"
+              @click="step = 'credentials'; mfaCode = ''; error = ''"
+            >返回</el-button>
 
             <!-- 仅在非钉钉环境（普通浏览器）显示：钉钉容器内统一走 JSAPI 免登，
                  不再额外给出 OAuth2 授权入口（扫码登录按钮对手机端无意义）。 -->
             <el-button
-              v-if="dt.dtEnabled && !dt.inDingtalk"
+              v-if="dt.dtEnabled && !dt.inDingtalk && step !== 'mfa'"
               size="large"
               class="lf-btn lf-btn--ding"
               :icon="ChatDotRound"
@@ -125,11 +169,12 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { User, Lock, List, DataLine, ChatDotRound } from '@element-plus/icons-vue';
 import { useAuthStore } from '@shared/stores/auth.js';
+import { fetchCaptcha } from '@shared/api/auth.js';
 import { useDingtalkLogin } from '@shared/composables/useDingtalkLogin.js';
 
 const auth = useAuthStore();
@@ -141,6 +186,33 @@ const password = ref('');
 const remember = ref(false);
 const loading = ref(false);
 const error = ref('');
+
+// 登录分两步：'credentials' 账号密码 → 'mfa' 动态口令
+const step = ref('credentials');
+const mfaToken = ref('');
+const mfaCode = ref('');
+const useRecovery = ref(false);
+// 图形验证码：连续失败达阈值后由后端要求，此时前端取一张码
+const captchaId = ref('');
+const captchaSvg = ref('');
+const captchaCode = ref('');
+
+/** SVG 转 data URI 放进 <img>：避免 v-html 注入面。 */
+const captchaSrc = computed(() => {
+  if (!captchaSvg.value) return '';
+  return `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(captchaSvg.value)))}`;
+});
+
+async function loadCaptcha() {
+  try {
+    const r = await fetchCaptcha();
+    captchaId.value = r.id || '';
+    captchaSvg.value = r.svg || '';
+    captchaCode.value = '';
+  } catch (e) {
+    error.value = e.message || '验证码加载失败';
+  }
+}
 
 // 钉钉免登 / 绑定逻辑与移动端共用，跳转落点由各端自行决定
 const dt = useDingtalkLogin({
@@ -158,26 +230,66 @@ function redirectTarget() {
 
 async function submit() {
   error.value = '';
+  if (step.value === 'mfa') return submitMfa();
   if (!username.value || !password.value) { error.value = '请输入用户名和密码'; return; }
   loading.value = true;
   try {
-    await auth.signin(username.value, password.value, remember.value);
-    // 初始密码必须先改：后端已拦截其它接口，这里先把用户送到个人中心
-    if (auth.mustChange) {
-      router.replace('/settings/profile');
+    const r = await auth.signin(username.value, password.value, remember.value, {
+      captchaId: captchaId.value || undefined,
+      captchaCode: captchaCode.value || undefined,
+    });
+    // 需要图形验证码：取一张码让用户补填（密码还没被接受）
+    if (r && r.captcha_required) {
+      error.value = '连续登录失败次数过多，请输入图形验证码';
+      await loadCaptcha();
       return;
     }
-    // 登录成功后，若有「已通过钉钉验证的待绑定凭证」则自动绑定当前账号。
-    // 结果通过 toast 显式反馈：此前失败被静默吞掉，用户以为登录成功却始终没绑上。
-    const bindResult = await dt.bindAfterSignin();
-    if (bindResult && bindResult.bound) ElMessage.success('钉钉绑定成功，下次可直接扫码登录');
-    else if (bindResult && bindResult.error) ElMessage.warning('钉钉绑定未完成：' + bindResult.error + '。可重新扫码登录后重试');
-    router.replace(redirectTarget());
+    // 需要第二因子：转入动态口令步骤
+    if (r && r.mfa_required) {
+      step.value = 'mfa';
+      mfaToken.value = r.mfa_token || '';
+      mfaCode.value = '';
+      error.value = '';
+      return;
+    }
+    // 管理员强制双因子但还没绑定：引导去个人中心
+    if (r && r.mfa_setup_required) {
+      error.value = '管理员要求启用双因子认证，请先在个人中心完成绑定';
+      return;
+    }
+    await afterLogin();
   } catch (e) {
     error.value = e.message || '登录失败';
+    // 失败后如果后端已切到验证码模式，重新取一张码
+    if (!captchaSvg.value) await loadCaptcha();
   } finally {
     loading.value = false;
   }
+}
+
+async function submitMfa() {
+  if (!mfaCode.value) { error.value = '请输入动态验证码'; return; }
+  loading.value = true;
+  try {
+    await auth.completeMfaSignin(mfaToken.value, mfaCode.value.trim(), remember.value);
+    await afterLogin();
+  } catch (e) {
+    error.value = e.message || '动态验证码不正确';
+  } finally {
+    loading.value = false;
+  }
+}
+
+/** 登录成功后的收尾：初始密码强制改密 → 钉钉自动绑定 → 跳转。 */
+async function afterLogin() {
+  if (auth.mustChange) {
+    router.replace('/settings/profile');
+    return;
+  }
+  const bindResult = await dt.bindAfterSignin();
+  if (bindResult && bindResult.bound) ElMessage.success('钉钉绑定成功，下次可直接扫码登录');
+  else if (bindResult && bindResult.error) ElMessage.warning('钉钉绑定未完成：' + bindResult.error + '。可重新扫码登录后重试');
+  router.replace(redirectTarget());
 }
 
 </script>
@@ -247,6 +359,13 @@ async function submit() {
   background: var(--el-color-primary-light-9);
 }
 .lf-remember { margin: 0 0 var(--sp-4); }
+.lf-captcha { display: flex; align-items: center; gap: var(--sp-8); width: 100%; }
+.lf-captcha-img {
+  width: 120px; height: 40px; flex: none; cursor: pointer;
+  border: 1px solid var(--el-border-color); border-radius: var(--el-border-radius-base);
+  background: #f7f8fa;
+}
+.lf-captcha-input { flex: 1; }
 .lf-hint { margin: var(--sp-20) 0 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
 
 @media (max-width: 720px) {
