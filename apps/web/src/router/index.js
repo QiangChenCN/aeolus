@@ -243,7 +243,17 @@ const routes = [
           { path: 'roles', name: 'rbac-roles', component: RolesView, meta: { title: '角色管理', kind: 'rbac-roles', perm: 'admin:roles' } },
           // 旧「菜单权限」页已并入角色管理弹窗，保留地址重定向避免收藏夹 404
           { path: 'menus', redirect: { name: 'rbac-roles' } },
-          { path: 'policy', name: 'rbac-policy', component: PolicyView, meta: { title: '密码策略', kind: 'rbac-policy', perm: 'admin:policy' } },
+          // 密码策略已迁至「安全设置」；保留旧地址重定向避免收藏夹 404
+          { path: 'policy', redirect: { name: 'security-policy' } },
+        ],
+      },
+      {
+        path: 'settings/security',
+        name: 'security',
+        redirect: { name: 'security-policy' },
+        meta: { title: '安全设置', kind: 'security', perm: 'admin:policy' },
+        children: [
+          { path: 'policy', name: 'security-policy', component: PolicyView, meta: { title: '密码策略', kind: 'security-policy', perm: 'admin:policy' } },
         ],
       },
       {
@@ -297,7 +307,8 @@ const MENU_KEY_BY_ROUTE = {
   rbac: 'sys:rbac',
   'rbac-users': 'sys:rbac-users',
   'rbac-roles': 'sys:rbac-roles',
-  'rbac-policy': 'sys:rbac-policy',
+  security: 'sys:security',
+  'security-policy': 'sys:security',
   profile: 'sys:profile',
   riders: 'hr:riders',
   staff: 'hr:staff',

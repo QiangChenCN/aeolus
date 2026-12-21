@@ -1,5 +1,5 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { Body, Controller, Post, Req } from '@nestjs/common';
+import { Body, Controller, Get, Post, Req } from '@nestjs/common';
 import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { extractToken } from '../../common/token.util';
@@ -8,6 +8,13 @@ import { extractToken } from '../../common/token.util';
 @Controller('api')
 export class AccountController {
   constructor(private readonly auth: AuthService) {}
+
+  /** 密码输入相关规则（仅 allow_paste）：任何已登录用户自助改密时都需要，故用 self 权限。 */
+  @RequirePerm('self')
+  @Get('account/password-rules')
+  passwordRules() {
+    return { ok: true, allow_paste: this.auth.getPolicy().allow_paste };
+  }
 
   @RequirePerm('self')
   @Post('account/change-pw')

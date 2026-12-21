@@ -265,6 +265,8 @@ export function savePolicy(patch) { return request('/policy', j(patch)); }
 export function changePw({ old_password, new_password }) {
   return request('/account/change-pw', j({ old_password, new_password }));
 }
+/** 密码输入规则（自助改密场景，self 权限即可读取）。 */
+export function fetchPasswordRules() { return request('/account/password-rules'); }
 
 /* ============ 钉钉机器人配置（Admin） ============ */
 export function fetchBotConfig() { return request('/bot/config'); }

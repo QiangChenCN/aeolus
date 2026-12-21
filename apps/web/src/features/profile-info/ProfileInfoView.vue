@@ -124,9 +124,9 @@
     <!-- 修改密码弹窗 -->
     <el-dialog v-model="pwDlg" title="修改登录密码" width="420px" align-center @closed="clearPwQuery">
       <el-form label-width="96px" size="small">
-        <el-form-item label="旧密码"><el-input v-model="pwForm.old" size="small" type="password" show-password placeholder="请输入当前密码" /></el-form-item>
-        <el-form-item label="新密码"><el-input v-model="pwForm.next" size="small" type="password" show-password placeholder="请输入新密码" /></el-form-item>
-        <el-form-item label="确认新密码"><el-input v-model="pwForm.confirm" size="small" type="password" show-password placeholder="请再次输入新密码" /></el-form-item>
+        <el-form-item label="旧密码"><el-input v-model="pwForm.old" size="small" type="password" show-password placeholder="请输入当前密码" @paste="onPasswordPaste" /></el-form-item>
+        <el-form-item label="新密码"><el-input v-model="pwForm.next" size="small" type="password" show-password placeholder="请输入新密码" @paste="onPasswordPaste" /></el-form-item>
+        <el-form-item label="确认新密码"><el-input v-model="pwForm.confirm" size="small" type="password" show-password placeholder="请再次输入新密码" @paste="onPasswordPaste" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button size="small" @click="pwDlg = false">取消</el-button>
@@ -137,11 +137,11 @@
 </template>
 
 <script setup>
-import { computed, ref, reactive, watch } from 'vue';
+import { computed, onMounted, ref, reactive, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useAuthStore } from '@shared/stores/auth.js';
-import { changePw } from '@shared/api/dashboards.js';
+import { changePw, fetchPasswordRules } from '@shared/api/dashboards.js';
 import { finishDingtalkBind, dingtalkBindUrl, dingtalkUnbindSelf } from '@shared/api/auth.js';
 
 const route = useRoute();
@@ -159,7 +159,8 @@ const caps = computed(() =>
   auth.role === 'admin'
     ? [
         '查看全部业务数据看板（考核/超时/标准达成等）',
-        '管理账号与角色（账号管理 / 角色管理 / 密码策略）',
+        '管理账号与角色（账号管理 / 角色管理）',
+        '配置密码策略（安全设置）',
         '配置系统设置（钉钉 / 风神 / 调度）',
         '制定与下发考核规则',
         '修改个人密码',
@@ -265,6 +266,19 @@ async function saveProfile() {
 const pwDlg = ref(false);
 const savingPw = ref(false);
 const pwForm = reactive({ old: '', next: '', confirm: '' });
+const allowPaste = ref(true);
+
+onMounted(async () => {
+  try { allowPaste.value = (await fetchPasswordRules()).allow_paste !== false; } catch { /* 取不到时保持允许，不阻断改密 */ }
+});
+
+// 密码策略 allow_paste=false 时禁用改密弹窗的粘贴。
+function onPasswordPaste(e) {
+  if (!allowPaste.value) {
+    e.preventDefault();
+    ElMessage.warning('系统密码策略不允许粘贴');
+  }
+}
 
 function openPwDlg() {
   pwForm.old = ''; pwForm.next = ''; pwForm.confirm = '';

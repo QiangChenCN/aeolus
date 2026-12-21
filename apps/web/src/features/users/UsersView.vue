@@ -6,7 +6,7 @@
       <span class="sp" />
       <el-button v-perm="'admin:users'" type="primary" size="small" @click="openUser()"><el-icon><Plus /></el-icon> 新增用户</el-button>
     </div>
-    <el-table :data="users" stripe border>
+    <el-table :data="users" stripe border size="small">
       <el-table-column prop="username" label="用户名" width="160" />
       <el-table-column prop="name" label="姓名" width="120" />
       <el-table-column prop="phone" label="手机号" width="140" />
@@ -58,26 +58,26 @@
       <el-form label-position="top" class="user-form">
         <div class="form-grid">
           <el-form-item label="姓名">
-            <el-input v-model="userForm.name" placeholder="选填" maxlength="20" />
+            <el-input v-model="userForm.name" placeholder="选填" maxlength="20" size="small" />
           </el-form-item>
           <el-form-item label="用户名">
-            <el-input v-model="userForm.username" :disabled="!!userForm._edit" @input="onUsernameInput" />
+            <el-input v-model="userForm.username" :disabled="!!userForm._edit" @input="onUsernameInput" size="small" />
             <div v-if="!userForm._edit" class="field-hint">输入中文姓名自动生成，也可手动修改</div>
           </el-form-item>
         </div>
 
         <div class="form-grid">
           <el-form-item v-if="!userForm._edit" label="密码">
-            <el-input v-model="userForm.password" type="password" show-password />
+            <el-input v-model="userForm.password" type="password" show-password size="small" @paste="onPasswordPaste" />
           </el-form-item>
           <el-form-item v-if="userForm._edit" label="账号状态">
             <div class="status-row">
-              <el-switch v-model="userForm.disabled" />
+              <el-switch v-model="userForm.disabled" size="small" />
               <span class="status-label">{{ userForm.disabled ? '已禁用' : '正常' }}</span>
             </div>
           </el-form-item>
           <el-form-item label="角色">
-            <el-select v-model="userForm.role" class="w-full">
+            <el-select v-model="userForm.role" class="w-full" size="small">
               <el-option v-for="r in roles" :key="r.name" :label="r.name" :value="r.name" />
             </el-select>
           </el-form-item>
@@ -87,16 +87,16 @@
         <div class="form-section">联系方式<span class="form-section-note">选填</span></div>
         <div class="form-grid">
           <el-form-item label="手机号">
-            <el-input v-model="userForm.phone" placeholder="11 位手机号" maxlength="11" />
+            <el-input v-model="userForm.phone" placeholder="11 位手机号" maxlength="11" size="small" />
           </el-form-item>
           <el-form-item label="邮箱">
-            <el-input v-model="userForm.email" placeholder="name@example.com" maxlength="64" />
+            <el-input v-model="userForm.email" placeholder="name@example.com" maxlength="64" size="small" />
           </el-form-item>
         </div>
       </el-form>
       <template #footer>
-        <el-button @click="userDlg = false">取消</el-button>
-        <el-button v-perm="'admin:users'" type="primary" @click="saveUser">保存</el-button>
+        <el-button size="small" @click="userDlg = false">取消</el-button>
+        <el-button v-perm="'admin:users'" type="primary" size="small" @click="saveUser">保存</el-button>
       </template>
     </el-dialog>
   </div>
@@ -148,6 +148,14 @@ watch(() => userForm.name, (name) => {
 // 仅由 el-input 的真实用户输入触发；程序化回填 v-model 不会派发 input 事件。
 function onUsernameInput() {
   usernameManuallyEdited.value = true;
+}
+
+// 密码策略 allow_paste=false 时禁用密码框粘贴（管理员建号/改密场景）。
+function onPasswordPaste(e) {
+  if (policy.value && policy.value.allow_paste === false) {
+    e.preventDefault();
+    ElMessage.warning('系统密码策略不允许粘贴');
+  }
 }
 
 // 钉钉解绑：管理员仅保留解绑权限，绑定由用户在个人中心自助完成。
@@ -254,7 +262,7 @@ onMounted(() => { loadUsers(); loadRoles(); loadPolicy(); });
 }
 .form-section::after { content: ''; flex: 1; height: 1px; background: var(--el-border-color-lighter); }
 .form-section-note { font-weight: 400; font-size: var(--el-font-size-small); color: var(--el-text-color-placeholder); }
-.status-row { display: flex; align-items: center; gap: var(--sp-8); height: 32px; }
+.status-row { display: flex; align-items: center; gap: var(--sp-8); height: 24px; }
 .status-label { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
 @media (max-width: 640px) { .form-grid { grid-template-columns: 1fr; } }
 </style>

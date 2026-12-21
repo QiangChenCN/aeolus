@@ -216,7 +216,12 @@ export const MENU_CATALOG: MenuNode[] = [
       { key: 'sys:rbac-users', title: '权限管理 · 账号', kind: 'rbac-users', perm: 'admin:users', hidden: true, actions: [{ key: 'manage', title: '增删改账号/改密/解绑', perm: 'admin:users' }] },
       // 菜单可见性已并入角色管理弹窗，不再有独立「菜单权限」页签节点
       { key: 'sys:rbac-roles', title: '权限管理 · 角色', kind: 'rbac-roles', perm: 'admin:roles', hidden: true, actions: [{ key: 'manage', title: '增删改角色', perm: 'admin:roles' }] },
-      { key: 'sys:rbac-policy', title: '权限管理 · 策略', kind: 'rbac-policy', perm: 'admin:policy', hidden: true, actions: [{ key: 'save', title: '保存密码策略', perm: 'admin:policy' }] },
+      // 密码策略从「权限管理」迁到独立的「安全设置」入口：语义属账号安全，且需让仅授予
+      // admin:policy 的自定义角色也能看到入口（不再依赖父菜单 admin:users）。
+      {
+        key: 'sys:security', title: '安全设置', icon: 'Lock', kind: 'security-policy', perm: 'admin:policy',
+        actions: [{ key: 'save', title: '保存密码策略', perm: 'admin:policy' }],
+      },
       { key: 'sys:operationLog', title: '操作日志', icon: 'Document', kind: 'operationLog', perm: 'admin:roles' },
     ],
   },

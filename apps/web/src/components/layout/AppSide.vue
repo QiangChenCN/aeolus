@@ -131,6 +131,7 @@ const navItems = computed(() => {
     { type: 'leaf', key: 'sys:credentials', kind: 'sys-credentials', id: '', name: '外部凭证', icon: 'Key', perms: ['admin:aeolus', 'admin:minio', 'admin:qweather'] },
     { type: 'leaf', key: 'sys:sources', kind: 'sys-sources', id: '', name: '取数基座', icon: 'Connection', perm: 'view' },
     { type: 'leaf', key: 'sys:rbac', kind: 'rbac', id: '', name: '权限管理', icon: 'Tools', perm: 'admin:users' },
+    { type: 'leaf', key: 'sys:security', kind: 'security-policy', id: '', name: '安全设置', icon: 'Lock', perm: 'admin:policy' },
     { type: 'leaf', key: 'sys:operationLog', kind: 'operationLog', id: '', name: '操作日志', icon: 'Document', perm: 'admin:roles' },
   ]);
   // 系统设置：纯分组，无一级页面（点击整行只展开/收起子菜单）；旧 /settings 地址仍可直达个人中心

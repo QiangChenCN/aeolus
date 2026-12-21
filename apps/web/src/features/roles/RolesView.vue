@@ -7,7 +7,7 @@
       <span class="sp" />
       <el-button v-perm="'admin:roles'" type="primary" size="small" @click="openRole()"><el-icon><Plus /></el-icon> 新增角色</el-button>
     </div>
-    <el-table :data="roles" stripe border>
+    <el-table :data="roles" stripe border size="small">
       <el-table-column label="角色" width="150">
         <template #default="{ row }">{{ roleLabel(row.name) }}</template>
       </el-table-column>
@@ -37,8 +37,8 @@
         <div class="section-title">基础信息</div>
         <el-form label-width="88px">
           <el-form-item label="角色名">
-            <el-input v-if="!roleForm._edit" v-model="roleForm.name" />
-            <el-input v-else :model-value="roleLabel(roleForm.name)" disabled />
+            <el-input v-if="!roleForm._edit" v-model="roleForm.name" size="small" />
+            <el-input v-else :model-value="roleLabel(roleForm.name)" disabled size="small" />
           </el-form-item>
         </el-form>
       </div>
@@ -62,6 +62,7 @@
                   v-if="nodeState(data).selectable"
                   :model-value="nodeState(data).checked"
                   :indeterminate="nodeState(data).indeterminate"
+                  size="small"
                   @change="toggleNode(data, $event)"
                 />
                 <span v-else class="tree-check-placeholder" />
@@ -73,8 +74,8 @@
         </div>
       </div>
       <template #footer>
-        <el-button @click="roleDlg = false">取消</el-button>
-        <el-button v-perm="'admin:roles'" type="primary" @click="saveRole">保存</el-button>
+        <el-button size="small" @click="roleDlg = false">取消</el-button>
+        <el-button v-perm="'admin:roles'" type="primary" size="small" @click="saveRole">保存</el-button>
       </template>
     </el-dialog>
   </div>

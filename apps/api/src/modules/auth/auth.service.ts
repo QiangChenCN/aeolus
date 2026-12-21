@@ -42,6 +42,8 @@ export interface UserRecord {
   locked_until?: number;
   pw_history?: string[];
   must_change?: boolean;
+  /** 最近一次设置密码的时间（nowStr 格式）；用于 max_age_days 密码过期判定。 */
+  pw_changed_at?: string;
   /** 钉钉 unionid：绑定后可用于钉钉免登 / OAuth2 自动登录。 */
   dingtalk_unionid?: string;
   /** 头像地址（URL 或 data URI）；为空时前端回退到首字母占位头像。 */
@@ -722,6 +724,16 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }
     u.failed_attempts = 0;
     u.locked_until = 0;
+    // 密码有效期：max_age_days > 0 时按上次改密时间判定过期，复用 must_change 强制改密链路。
+    // 老用户无 pw_changed_at 时回退 created_at；政策从关闭改为开启后，老密码也会被判定过期。
+    const pol = this.getPolicy();
+    if (pol.max_age_days > 0) {
+      const changedAt = u.pw_changed_at || u.created_at;
+      if (changedAt && Number.isFinite(Date.parse(changedAt))) {
+        const ageDays = (now * 1000 - Date.parse(changedAt)) / 86400000;
+        if (ageDays >= pol.max_age_days) u.must_change = true;
+      }
+    }
     this.saveUsers(users);
     const r = this.issueSession(username, u.role, ip, remember);
     this.audit('login', true, username, ip, u.role);
@@ -937,6 +949,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       locked_until: 0,
       pw_history: [],
       must_change: false,
+      pw_changed_at: nowStr(),
       name: name ? name.trim() : undefined,
       phone: phone ? phone.trim() : undefined,
       email: email ? email.trim() : undefined,
@@ -1035,7 +1048,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     if (!ok) throw new Error(reason);
     const pol = this.getPolicy();
     const newHash = this.hashPw(password);
-    if (this.reuseBlocked(u, newHash, pol)) {
+    if (this.reuseBlocked(u, password, pol)) {
       throw new Error(`新密码不能与最近 ${pol.prevent_reuse} 次使用过的密码相同`);
     }
     u.pw_hash = newHash;
@@ -1059,7 +1072,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     const newHash = this.hashPw(newPassword);
     if (this.verifyPw(newPassword, u.pw_hash)) throw new Error('新密码不能与原密码相同');
     const pol = this.getPolicy();
-    if (this.reuseBlocked(u, newHash, pol)) {
+    if (this.reuseBlocked(u, newPassword, pol)) {
       throw new Error(`新密码不能与最近 ${pol.prevent_reuse} 次使用过的密码相同`);
     }
     u.pw_hash = newHash;
@@ -1108,11 +1121,11 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
-  private reuseBlocked(u: UserRecord, newHash: string, pol: Policy): boolean {
+  private reuseBlocked(u: UserRecord, plainPassword: string, pol: Policy): boolean {
     const k = pol.prevent_reuse;
     if (!k) return false;
-    const hist = u.pw_history || [];
-    return hist.slice(-k).includes(newHash);
+    // 哈希带随机盐，不能用字符串相等比较；用新密码明文按每条历史哈希的盐重算并恒定时间比对。
+    return (u.pw_history || []).slice(-k).some((h) => this.verifyPw(plainPassword, h));
   }
   private recordPw(u: UserRecord, newHash: string, pol: Policy): void {
     const k = pol.prevent_reuse;
@@ -1121,6 +1134,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     u.failed_attempts = 0;
     u.locked_until = 0;
     u.must_change = false;
+    u.pw_changed_at = nowStr();
   }
 
   // ---------------- 审计 ----------------

@@ -284,3 +284,98 @@ describe('AuthController 会话 Cookie', () => {
     expect(cookies.find((c) => c.startsWith('wb_token='))).toContain('Max-Age=0');
   });
 });
+
+
+
+describe('密码策略规则（validatePassword / setPolicy / 过期 / 锁定 / 防复用）', () => {
+  function makeService(opts: { users?: any[]; policy?: any } = {}) {
+    const store = {
+      loadUsers: jest.fn(async () => []),
+      loadRoles: jest.fn(async () => null),
+      loadPolicy: jest.fn(async () => opts.policy || null),
+      saveUsers: jest.fn(async () => {}),
+      saveRoles: jest.fn(async () => {}),
+      savePolicy: jest.fn(async () => {}),
+      saveSessions: jest.fn(async () => {}),
+      deleteSession: jest.fn(async () => {}),
+      appendAudit: jest.fn(async () => {}),
+    };
+    const config = { get: jest.fn(() => undefined) };
+    const service = new AuthService(config as any, store as any);
+    (service as any).users = opts.users ? [...opts.users] : [];
+    return { service, store };
+  }
+
+  it('validatePassword 覆盖长度/大小写/数字/符号', () => {
+    const { service } = makeService();
+    service.setPolicy({
+      min_length: 8, max_length: 16, require_upper: true, require_lower: true,
+      require_digit: true, require_symbol: true, breach_check: false,
+    });
+    expect(service.validatePassword('Abc1!xyz')[0]).toBe(true);
+    expect(service.validatePassword('abc1!xyz')[0]).toBe(false); // 缺大写
+    expect(service.validatePassword('ABC1!XYZ')[0]).toBe(false); // 缺小写
+    expect(service.validatePassword('Abcde!xyz')[0]).toBe(false); // 缺数字
+    expect(service.validatePassword('Abc12345')[0]).toBe(false);  // 缺符号
+    expect(service.validatePassword('Abc1!')[0]).toBe(false);     // 过短
+    expect(service.validatePassword('Abc1!xyzABCDEFGHIJ')[0]).toBe(false); // 过长
+  });
+
+  it('validatePassword 拦截常见弱口令', () => {
+    const { service } = makeService();
+    service.setPolicy({ min_length: 6, require_digit: false, require_symbol: false, breach_check: true });
+    expect(service.validatePassword('123456')[0]).toBe(false);
+    expect(service.validatePassword('Abcd12')[0]).toBe(true);
+  });
+
+  it('setPolicy 拒绝未知字段、归一化数值、校验 min<=max', () => {
+    const { service, store } = makeService();
+    expect(() => service.setPolicy({ unknown_field: 1 })).toThrow('未知策略字段');
+    expect(() => service.setPolicy({ min_length: 20, max_length: 10 })).toThrow('最小长度不能大于最大长度');
+    const p = service.setPolicy({ min_length: 12, lockout_attempts: 3, max_age_days: 30 });
+    expect(p.min_length).toBe(12);
+    expect(p.lockout_attempts).toBe(3);
+    expect(p.max_age_days).toBe(30);
+    expect(store.savePolicy).toHaveBeenCalled();
+  });
+
+  it('登录连续失败达到阈值后锁定账号', () => {
+    const hash = 'dummy'; // 锁定判定发生在校验密码前，用伪造哈希即可
+    const { service } = makeService({ users: [{ username: 'u', pw_hash: hash, role: 'viewer', created_at: '2026-01-01 00:00:00' }] });
+    service.setPolicy({ lockout_attempts: 2, lockout_minutes: 15 });
+    expect(service.login('u', 'wrong1', '127.0.0.1')).toBeNull();
+    expect(service.login('u', 'wrong2', '127.0.0.1')).toBeNull();
+    // 第三次即使密码正确也因锁定失败
+    const { service: s2 } = makeService({ users: [{ username: 'u', pw_hash: (service as any).hashPw('correct123'), role: 'viewer', locked_until: Date.now() / 1000 + 600 }] });
+    expect(s2.login('u', 'correct123', '127.0.0.1')).toBeNull();
+  });
+
+  it('max_age_days 到期后登录标记 mustChange，改密后清除', () => {
+    const old = new Date(Date.now() - 40 * 86400000).toISOString().slice(0, 19).replace('T', ' ');
+    const hash = 'dummy';
+    const { service } = makeService({ users: [{ username: 'u', pw_hash: hash, role: 'viewer', created_at: old, pw_changed_at: old }] });
+    service.setPolicy({ max_age_days: 30, min_length: 6, require_digit: false, require_symbol: false, breach_check: false });
+    // 直接把 pw_hash 换成正确密码的哈希以走通密码校验
+    (service as any).users[0].pw_hash = (service as any).hashPw('oldpass1');
+    const r = service.login('u', 'oldpass1', '127.0.0.1')!;
+    expect(r.mustChange).toBe(true);
+    service.resetPassword('u', 'newpass2');
+    expect((service as any).users[0].must_change).toBe(false);
+  });
+
+  it('prevent_reuse 阻止复用最近 N 次密码', () => {
+    const { service } = makeService();
+    const h1 = (service as any).hashPw('pass1111');
+    const h2 = (service as any).hashPw('pass2222');
+    (service as any).users = [{ username: 'u', pw_hash: h2, role: 'viewer', pw_history: [h1, h2] }];
+    service.setPolicy({ min_length: 6, require_digit: false, require_symbol: false, breach_check: false, prevent_reuse: 3 });
+    expect(() => service.resetPassword('u', 'pass1111')).toThrow('最近 3 次');
+    expect(() => service.resetPassword('u', 'pass3333')).not.toThrow();
+  });
+
+  it('getPolicy 暴露 allow_paste 供自助改密页禁用粘贴', () => {
+    const { service } = makeService();
+    service.setPolicy({ allow_paste: false });
+    expect(service.getPolicy().allow_paste).toBe(false);
+  });
+});
