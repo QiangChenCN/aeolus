@@ -52,9 +52,9 @@ describe('navTo', () => {
 });
 
 /**
- * 深链/刷新时的展开行为：
- *   · 命中二级子项 → 展开所属父级
- *   · 命中父级自身的一级页面（如 /bot/manage）→ 同样展开，避免「一级页面在、子菜单收起」
+ * 路由切换时的展开行为（主流后台做法：展开状态跟随当前路由）：
+ *   · 命中二级子项 / 父级自身的一级页面 → 展开所属父级
+ *   · 未命中任何分组（如首页 /）→ 收起所有父级，避免离开后仍停留在展开态
  */
 describe('openActiveAncestors', () => {
   const TREE = [
@@ -77,16 +77,25 @@ describe('openActiveAncestors', () => {
     setActivePinia(createPinia());
   });
 
-  it('命中二级子项时展开所属父级', () => {
+  it('命中二级子项时展开所属父级，并收起未命中的父级', () => {
     const app = useAppStore();
     openActiveAncestors(TREE, { meta: { kind: 'bot-accounts', id: '' }, params: {} });
     expect(app.navOpen.bot).toBe(true);
-    expect(app.navOpen.dash).toBeUndefined();
+    expect(app.navOpen.dash).toBe(false);
   });
 
   it('命中父级自身的一级页面时也展开该父级', () => {
     const app = useAppStore();
     openActiveAncestors(TREE, { meta: { kind: 'botcfg', id: 'manage' }, params: {} });
     expect(app.navOpen.bot).toBe(true);
+  });
+
+  it('未命中任何分组（如首页）时收起所有父级', () => {
+    const app = useAppStore();
+    app.setNavOpen('bot', true);
+    app.setNavOpen('dash', true);
+    openActiveAncestors(TREE, { meta: { kind: 'home', id: '' }, params: {} });
+    expect(app.navOpen.bot).toBe(false);
+    expect(app.navOpen.dash).toBe(false);
   });
 });

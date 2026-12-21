@@ -126,9 +126,10 @@ export function navBusy(it) {
 }
 
 /**
- * 深链/刷新进入子页时，展开其所有祖先父级（含嵌套）。只展开、不收起。
- * 父节点自身就是当前页时（如 /bot/manage、/settings）也展开，避免刷新后
- * 「一级页面在、子菜单却收起」的不一致。
+ * 路由切换时同步侧栏展开状态（主流后台做法：展开状态跟随当前路由）：
+ * 命中二级子项或父级自身的一级页面时展开，未命中则收起，避免离开分组后
+ * 菜单仍停留在展开态（如从 /bot/manage 回到首页 /，Bot 管理应保持收起）。
+ * 只在路由变化时重算，用户手动点箭头的展开/收起在路由未变时得以保留。
  */
 export function openActiveAncestors(list, route) {
   const app = useAppStore();
@@ -136,7 +137,11 @@ export function openActiveAncestors(list, route) {
     if (it.type === 'parent') {
       const childHit = it.children.some((c) => navIsActive(c, route));
       const selfHit = !!(it.kind && navMatch(it, route));
-      if (childHit || selfHit) app.setNavOpen(it.key, true);
+      const shouldOpen = childHit || selfHit;
+      // 未展开(undefined/false)与收起(false)归一后再写，避免每次路由切换都落盘
+      if (app.navOpen[it.key] !== shouldOpen) {
+        app.setNavOpen(it.key, shouldOpen);
+      }
       openActiveAncestors(it.children, route);
     }
   }
