@@ -119,6 +119,21 @@ export interface AuditRec {
   reason?: string;
 }
 
+/**
+ * 老版本审计只有一个 role 字段，失败原因（如 "bad password"）直接写进 role 列，
+ * 没有独立的 reason 列。这些历史行在「登录审计」页上会把失败原因显示成角色，
+ * 读取时统一还原：命中老原因文案且 reason 为空 → role 置 "-"、原因搬回 reason。
+ * 只做展示层归一，不回写历史数据。
+ */
+const LEGACY_AUDIT_NOTES = new Set(['no such user', 'locked', 'disabled', 'bad password', 'unbind']);
+
+function normalizeAuditRow(row: Record<string, unknown>): Record<string, unknown> {
+  const role = String(row.role ?? '');
+  if (String(row.reason ?? '') || !role || role === '-') return row;
+  if (!LEGACY_AUDIT_NOTES.has(role) && !/^locked after \d+ attempts$/.test(role)) return row;
+  return { ...row, role: '-', reason: role };
+}
+
 @Injectable()
 export class AuthStoreService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuthStoreService.name);
@@ -567,6 +582,7 @@ export class AuthStoreService implements OnModuleInit, OnModuleDestroy {
           .filter((r) => !opts.username || String(r.user) === opts.username)
           .filter((r) => !opts.action || String(r.action || '').startsWith(opts.action as string))
           .filter((r) => okFilter === null || !!r.ok === okFilter)
+          .map(normalizeAuditRow)
           .slice(0, limit);
       } catch {
         return [];
@@ -583,7 +599,7 @@ export class AuthStoreService implements OnModuleInit, OnModuleDestroy {
          FROM rbac_audit WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT $${args.length}`,
       args,
     );
-    return rows as Array<Record<string, unknown>>;
+    return (rows as Array<Record<string, unknown>>).map(normalizeAuditRow);
   }
 
   async onModuleDestroy(): Promise<void> {
