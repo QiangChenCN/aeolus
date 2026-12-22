@@ -48,7 +48,7 @@
         <div class="rm-table-card">
           <el-table
             v-loading="loading" :data="rows" size="small" class="rm-table" height="100%"
-            :empty-text="emptyText" :row-class-name="rowClass" @row-click="selectRow"
+            :empty-text="emptyText" :row-class-name="rowClass"
           >
             <el-table-column
               v-for="c in columns" :key="c.key" :prop="c.key" :label="c.label"
@@ -77,20 +77,11 @@
                     v-if="canWrite && riderState(row) !== 'leave'"
                     link type="primary" size="small" @click.stop="openEdit(row)"
                   >编辑</el-button>
-                  <el-dropdown trigger="click" @command="(cmd) => onRowCommand(cmd, row)">
-                    <el-button link type="primary" size="small" @click.stop>
-                      更多<el-icon class="rm-more-caret"><ArrowDown /></el-icon>
-                    </el-button>
-                    <template #dropdown>
-                      <el-dropdown-menu>
-                        <el-dropdown-item v-if="canWrite && riderState(row) !== 'leave'" command="transfer">调站</el-dropdown-item>
-                        <el-dropdown-item v-if="canWrite && riderState(row) !== 'leave'" command="leave">办理离职</el-dropdown-item>
-                        <el-dropdown-item v-if="canWrite && riderState(row) === 'leave'" command="rehire">复职登记</el-dropdown-item>
-                        <el-dropdown-item command="price">查看单价</el-dropdown-item>
-                        <el-dropdown-item command="archive" divided>档案与履历</el-dropdown-item>
-                      </el-dropdown-menu>
-                    </template>
-                  </el-dropdown>
+                  <el-button
+                    v-else-if="riderState(row) === 'leave'"
+                    link type="primary" size="small" @click.stop="openDetail(row)"
+                  >查看</el-button>
+                  <el-button class="rm-more-btn" link type="primary" size="small" @click.stop="openDetail(row)">更多</el-button>
                 </div>
               </template>
             </el-table-column>
@@ -234,6 +225,9 @@
         <el-form-item label="站点名称">
           <el-input v-model="leaveForm.departmentName" disabled />
         </el-form-item>
+        <el-form-item label="手机号">
+          <el-input v-model="leaveForm.mobile" disabled />
+        </el-form-item>
         <el-form-item label="申请日期">
           <el-date-picker v-model="leaveForm.applyDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
         </el-form-item>
@@ -250,8 +244,8 @@
         <el-form-item label="删号日期">
           <el-date-picker v-model="leaveForm.deleteAccountDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="删号操作人">
-          <el-input v-model="leaveForm.deleteOperator" placeholder="可选" />
+        <el-form-item label="删号操作人" required>
+          <el-input v-model="leaveForm.deleteOperator" placeholder="请输入删号操作人" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -315,7 +309,6 @@
             <el-button size="small" type="danger" @click="openLeave(selected)">办理离职</el-button>
           </template>
           <el-button v-else-if="canWrite" size="small" type="success" @click="openRehire(selected)">复职登记</el-button>
-          <el-button size="small" @click="revealPrice(selected)">查看单价</el-button>
         </div>
         <el-tabs v-model="detailTab" class="rm-detail-tabs">
           <el-tab-pane label="基本信息" name="base">
@@ -332,7 +325,13 @@
               <el-descriptions-item v-if="riderState(selected) === 'leave'" label="离职日期">{{ displayCell(selected, 'leaveDate') }}</el-descriptions-item>
               <el-descriptions-item v-if="riderState(selected) === 'leave'" label="离职原因">{{ displayCell(selected, 'dimissionMessage') }}</el-descriptions-item>
               <el-descriptions-item label="结算方式">{{ displayCell(selected, 'settlementMethod') }}</el-descriptions-item>
-              <el-descriptions-item label="结算单价">{{ priceCell(selected) || (selected.hasSettlementPrice ? '点击查看' : '—') }}</el-descriptions-item>
+              <el-descriptions-item label="结算单价">
+                <el-button
+                  v-if="priceMasked(selected)" link type="primary" size="small"
+                  :loading="priceLoading[selected.knightId]" @click="revealPrice(selected)"
+                >点击查看</el-button>
+                <template v-else>{{ priceCell(selected) || '—' }}</template>
+              </el-descriptions-item>
               <el-descriptions-item label="备注">{{ displayCell(selected, 'remark') }}</el-descriptions-item>
               <el-descriptions-item label="更新时间">{{ displayCell(selected, 'refreshedAt') }}</el-descriptions-item>
             </el-descriptions>
@@ -422,7 +421,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import { Search, Plus, EditPen, Loading, CircleCheck, WarningFilled, ArrowDown } from '@element-plus/icons-vue';
+import { Search, Plus, EditPen, Loading, CircleCheck, WarningFilled } from '@element-plus/icons-vue';
 import {
   KNIGHT_VISIBLE_COLUMNS,
   KNIGHT_RIDER_ATTRIBUTES,
@@ -509,7 +508,7 @@ const formIntro = computed(() => ({
 const leaveVisible = ref(false);
 const leaving = ref(false);
 const leaveForm = reactive({
-  knightId: '', staffName: '', departmentName: '',
+  knightId: '', staffName: '', departmentName: '', mobile: '',
   applyDate: todayStr(), preLeaveDate: '', leaveDate: '', dimissionMessage: '',
   deleteAccountDate: '', deleteOperator: '',
 });
@@ -699,7 +698,7 @@ function syncSelection() {
   }
 }
 
-function selectRow(row) {
+function openDetail(row) {
   selected.value = row;
   detailVisible.value = true;
   detailTab.value = 'base';
@@ -979,35 +978,26 @@ async function onSave() {
   }
 }
 
-function openHistory(row) {
-  selectRow(row);
-}
-
-/** 操作列「更多」菜单分发：复用档案面板/各操作弹窗的既有入口。 */
-function onRowCommand(cmd, row) {
-  if (cmd === 'archive') openHistory(row);
-  else if (cmd === 'transfer') openTransfer(row);
-  else if (cmd === 'leave') openLeave(row);
-  else if (cmd === 'rehire') openRehire(row);
-  else if (cmd === 'price') revealPrice(row);
-}
-
 function openLeave(row) {
   Object.assign(leaveForm, {
     knightId: row.knightId || '',
     staffName: row.staffName || '',
     departmentName: row.departmentName || '',
+    mobile: row.mobile || '',
     applyDate: row.applyDate || todayStr(),
     preLeaveDate: row.preLeaveDate || '',
     leaveDate: '',
     dimissionMessage: row.dimissionMessage || '',
     deleteAccountDate: row.deleteAccountDate || '',
-    deleteOperator: auth.name || auth.user || '',
+    deleteOperator: '',
   });
   leaveVisible.value = true;
 }
 
 async function onLeaveSave() {
+  if (!leaveForm.mobile) { ElMessage.warning('手机号不能为空，无法执行删号操作'); return; }
+  if (!/^1[3-9]\d{9}$/.test(leaveForm.mobile)) { ElMessage.warning('手机号格式不正确，无法执行删号操作'); return; }
+  if (!leaveForm.deleteOperator) { ElMessage.warning('请输入删号操作人'); return; }
   // 没填实际离职日期只记录离职申请，骑手仍属于在职。
   const hasLeaveDate = !!leaveForm.leaveDate;
   const confirmText = hasLeaveDate
@@ -1187,9 +1177,8 @@ onMounted(() => {
 .rm-detail-name { font-size: 16px; font-weight: 600; color: var(--el-text-color-primary); }
 .rm-detail-sub { font-size: 12px; color: var(--el-text-color-secondary); margin-top: 2px; }
 .rm-detail-actions { display: flex; flex-wrap: wrap; gap: var(--sp-8); padding: var(--sp-12) 0; border-bottom: 1px solid var(--el-border-color-lighter); }
-.rm-row-ops { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-8); }
-.rm-row-ops .el-dropdown { display: inline-flex; align-items: center; }
-.rm-more-caret { margin-left: 2px; vertical-align: middle; }
+.rm-row-ops { display: flex; align-items: center; gap: var(--sp-8); width: 100%; }
+.rm-more-btn { margin-left: auto; }
 .rm-detail-tabs { margin-top: var(--sp-8); }
 .rm-detail-tabs .el-tabs__content { padding-top: var(--sp-4); }
 .rm-desc { margin-top: 0; }
