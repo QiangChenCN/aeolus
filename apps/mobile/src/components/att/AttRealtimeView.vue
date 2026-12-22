@@ -11,13 +11,6 @@
 
       <view v-if="!selected" class="att-state">当前没有进行中的时段<text class="sub">可切换日期或下拉刷新</text></view>
       <template v-else>
-        <view class="att-kpis">
-          <view v-for="c in kpis" :key="c.label" class="att-kpi" :class="c.tone">
-            <text class="att-kpi-value">{{ c.value }}</text>
-            <text class="att-kpi-label">{{ c.label }}</text>
-          </view>
-        </view>
-
         <view class="att-overview">
           <view class="att-donut" :style="{ background: donutStyle }">
             <view class="att-donut-inner">
@@ -43,7 +36,7 @@
     <view class="att-section">
       <view class="att-section-head">
         <text class="att-section-title">{{ store.onlineView === 'online' ? '站点在线（低率优先）' : '站点达成（低率优先）' }}</text>
-        <text class="att-section-sub">点击展开 · {{ stationList.length }} 站</text>
+        <text class="att-section-sub">点击展开并筛选 · {{ stationList.length }} 站</text>
       </view>
       <view v-if="stationList.length" class="att-list two-col">
         <view v-for="s in stationList" :key="s.team_id" class="att-card">
@@ -69,10 +62,10 @@
         <text class="att-section-title">骑手达成明细</text>
         <text class="att-section-sub">{{ filteredRiders.length }} 人 · 异常优先</text>
       </view>
-      <input class="att-search" v-model="store.keyword" placeholder="搜索骑手 / 站点" confirm-type="search" />
+      <input class="att-search" v-model="store.realtimeFilters.keyword" placeholder="搜索骑手" confirm-type="search" />
       <view style="height: 8px" />
       <view class="att-chip-row">
-        <view v-for="o in statusOptions" :key="o.value" class="att-chip" :class="{ active: store.statusFilter === o.value }" @click="store.statusFilter = o.value">{{ o.label }}</view>
+        <view v-for="o in statusOptions" :key="o.value" class="att-chip" :class="{ active: store.realtimeFilters.statusFilter === o.value }" @click="store.realtimeFilters.statusFilter = o.value">{{ o.label }}</view>
         <view class="att-chip" @click="store.filterOpen = true">更多筛选</view>
       </view>
       <view style="height: 9px" />
@@ -90,7 +83,7 @@
           <view class="att-bar"><i :class="r.status.tone === 'bad' ? 'bad' : ''" :style="{ width: barWidth(r.donePct) }" /></view>
         </view>
       </view>
-      <view v-else class="att-state">{{ store.keyword || store.statusFilter !== 'all' ? '该筛选条件下暂无骑手' : '暂无骑手明细' }}</view>
+      <view v-else class="att-state">{{ store.realtimeFilters.keyword || store.realtimeFilters.statusFilter !== 'all' ? '该筛选条件下暂无骑手' : '暂无骑手明细' }}</view>
       <view v-if="filteredRiders.length > visibleCount" class="att-card-foot" style="text-align:center">继续上滑加载更多（{{ pagedRiders.length }}/{{ filteredRiders.length }}）</view>
     </view>
   </view>
@@ -159,25 +152,6 @@ const donutKvs = computed(() => {
     { label: '已达标 + 预估可达', value: o.achievedN + o.projectedN, tone: 'brand' },
   ];
 });
-const kpis = computed(() => {
-  if (store.onlineView === 'online') {
-    const s = model.value.onlineStats;
-    return [
-      { label: '排班人数', value: s?.sched ?? '—', tone: '' },
-      { label: '在线人数', value: s?.online ?? '—', tone: 'ok' },
-      { label: '未在线', value: s?.notOnline ?? '—', tone: 'bad' },
-      { label: '在线率', value: fmtRate(s?.rate), tone: (s?.rate ?? 100) < 80 ? 'warn' : '' },
-    ];
-  }
-  const o = model.value.overview;
-  return [
-    { label: '目标人数', value: o.target ?? '—', tone: '' },
-    { label: '排班人数', value: o.scheduled ?? '—', tone: '' },
-    { label: '已达标 + 预估可达', value: o.achievedN + o.projectedN, tone: 'ok' },
-    { label: '不可达标', value: o.badN, tone: o.badN > 0 ? 'bad' : '' },
-  ];
-});
-
 const stationList = computed(() => store.onlineView === 'online'
   ? model.value.stationOnlineCards : model.value.stationCards);
 function stationFoot(s) {
@@ -209,7 +183,16 @@ function stationDetails(s) {
 function isStationOpen(id) { return !!store.expanded['rt_' + id]; }
 function toggleStation(id) {
   const key = 'rt_' + id;
-  store.expanded[key] = !store.expanded[key];
+  const willOpen = !store.expanded[key];
+  Object.keys(store.expanded).forEach((k) => { if (k.startsWith('rt_')) delete store.expanded[k]; });
+  if (willOpen) {
+    store.expanded[key] = true;
+    store.realtimeFilters.teamSelTouched = true;
+    store.realtimeFilters.teamSel = [String(id)];
+  } else {
+    store.realtimeFilters.teamSelTouched = false;
+    store.realtimeFilters.teamSel = [];
+  }
 }
 
 const toneOf = { achieved: 'done', projected: 'project', bad: 'bad' };
@@ -218,18 +201,18 @@ const wsText = (r) => {
   return t === '-' ? '未映射' : t;
 };
 const filteredRiders = computed(() => model.value.riderDetailRows.filter((r) => {
-  if (store.statusFilter !== 'all' && r.status.tone !== toneOf[store.statusFilter]) return false;
-  if (store.schedFilter && (r.scheduled ? 'yes' : 'no') !== store.schedFilter) return false;
-  if (store.wsFilter.length && !store.wsFilter.includes(wsText(r))) return false;
-  if (store.delivFilter.length && !store.delivFilter.includes(r.deliveryOrder)) return false;
-  const kw = String(store.keyword || '').trim().toLowerCase();
+  if (store.realtimeFilters.statusFilter !== 'all' && r.status.tone !== toneOf[store.realtimeFilters.statusFilter]) return false;
+  if (store.realtimeFilters.schedFilter && (r.scheduled ? 'yes' : 'no') !== store.realtimeFilters.schedFilter) return false;
+  if (store.realtimeFilters.wsFilter.length && !store.realtimeFilters.wsFilter.includes(wsText(r))) return false;
+  if (store.realtimeFilters.delivFilter.length && !store.realtimeFilters.delivFilter.includes(r.deliveryOrder)) return false;
+  const kw = String(store.realtimeFilters.keyword || '').trim().toLowerCase();
   if (!kw) return true;
-  return [r.rider_name, r.rider_id, r.team_name].some((v) => String(v || '').toLowerCase().includes(kw));
+  return [r.rider_name, r.rider_id].some((v) => String(v || '').toLowerCase().includes(kw));
 }));
 
 const visibleCount = ref(20);
 const pagedRiders = computed(() => filteredRiders.value.slice(0, visibleCount.value));
-watch([() => store.keyword, () => store.statusFilter, () => store.schedFilter, () => store.wsFilter, () => store.delivFilter, filteredRiders],
+watch([() => store.realtimeFilters.keyword, () => store.realtimeFilters.statusFilter, () => store.realtimeFilters.schedFilter, () => store.realtimeFilters.wsFilter, () => store.realtimeFilters.delivFilter, filteredRiders],
   () => { visibleCount.value = 20; });
 defineExpose({
   loadMore() { visibleCount.value += 20; },

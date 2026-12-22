@@ -5,13 +5,8 @@
   padding: var(--m-top-gap) 20px 12px;
   background: linear-gradient(180deg, var(--c-brand-soft) 0%, var(--paper) 100%);
 }
-.att-hero-top { display: flex; align-items: center; gap: 10px; }
-.att-hero-titles { flex: 1; min-width: 0; }
-.att-eyebrow { font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; color: var(--brand-600); }
-.att-title { margin-top: 2px; font-size: 22px; font-weight: 800; line-height: 1.2; }
-.att-hero-actions { display: flex; gap: 8px; }
 .att-icon-btn {
-  width: 34px; height: 34px; border-radius: 12px;
+  width: 34px; height: 34px; border-radius: 12px; margin-left: auto; flex: 0 0 auto;
   display: grid; place-items: center;
   background: var(--card); border: 1px solid var(--line);
   color: var(--brand-600);
@@ -22,7 +17,7 @@
 @keyframes att-spin { to { transform: rotate(360deg); } }
 
 .att-status {
-  margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin-top: 10px; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
   font-size: 11.5px; color: var(--ink-500);
 }
 .att-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
@@ -30,14 +25,9 @@
 .att-live-dot.error { background: var(--danger); }
 .att-status-sep { color: var(--ink-300); }
 .att-eta { color: var(--brand-600); font-weight: 700; }
-.att-filter-pill {
-  margin-top: 10px; padding: 9px 12px; min-height: 36px;
-  display: flex; align-items: center; justify-content: space-between;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-s);
-  font-size: 13px; color: var(--ink-700);
-}
-.att-filter-pill:active { opacity: 0.7; }
-.att-filter-pill svg { width: 14px; height: 14px; color: var(--ink-300); }
+.att-section-actions { display: flex; align-items: center; gap: 10px; }
+.att-section-filter { font-size: 12px; color: var(--brand-600); }
+.att-section-filter:active { opacity: 0.6; }
 
 .att-control {
   position: sticky; top: 0; z-index: 5;
@@ -78,18 +68,6 @@
 .att-section-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .att-section-title { font-size: 13px; font-weight: 800; color: var(--ink-900); }
 .att-section-sub { font-size: 11px; color: var(--ink-300); }
-
-.att-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-.att-kpi {
-  min-height: 74px; padding: 12px; border-radius: var(--radius-m);
-  background: var(--card); border: 1px solid var(--line);
-  display: flex; flex-direction: column; justify-content: center;
-}
-.att-kpi-value { font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.15; }
-.att-kpi-label { margin-top: 5px; font-size: 11.5px; color: var(--ink-500); }
-.att-kpi.bad .att-kpi-value { color: var(--danger); }
-.att-kpi.warn .att-kpi-value { color: var(--warn); }
-.att-kpi.ok .att-kpi-value { color: var(--ok); }
 
 .att-overview {
   display: flex; align-items: center; gap: 16px;
@@ -176,9 +154,10 @@
 .att-chip:active { opacity: 0.65; }
 
 .att-search {
-  width: 100%; padding: 9px 12px; border-radius: var(--radius-s);
+  width: 100%; min-width: 0; flex: 1 1 auto; box-sizing: border-box;
+  min-height: 40px; padding: 0 12px; border-radius: var(--radius-s);
   background: var(--card); border: 1px solid var(--line);
-  font-size: 13px; color: var(--ink-900);
+  font-size: 14px; line-height: 40px; color: var(--ink-900);
 }
 .att-meta { font-size: 11.5px; color: var(--ink-500); line-height: 1.55; }
 .att-miss { color: var(--danger); font-weight: 700; }
@@ -221,6 +200,35 @@
 }
 .att-opt.active { background: var(--c-brand-soft); border-color: var(--c-brand-soft); color: var(--brand-600); font-weight: 700; }
 .att-opt:active { opacity: 0.65; }
+.att-realtime-filter .att-opt {
+  display: block;
+  height: 32px; min-height: 0; min-width: 0; padding: 0 10px; box-sizing: border-box;
+  line-height: 30px; text-align: center;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.att-station-select { position: relative; z-index: 3; }
+.att-select-trigger {
+  min-height: 36px; padding: 0 12px; border-radius: 10px;
+  display: flex; align-items: center; justify-content: space-between;
+  background: var(--card); border: 1px solid var(--line);
+  font-size: 12.5px; color: var(--ink-700);
+}
+.att-select-arrow { width: 14px; height: 14px; color: var(--ink-300); transition: transform 0.2s; }
+.att-select-arrow.open { transform: rotate(180deg); }
+.att-select-panel {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 10;
+  max-height: 180px; overflow-y: auto;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  box-shadow: 0 8px 24px rgba(43, 29, 21, 0.12);
+}
+.att-select-option {
+  min-height: 34px; padding: 0 12px;
+  display: flex; align-items: center; justify-content: space-between;
+  font-size: 12.5px; color: var(--ink-700);
+}
+.att-select-option.active { color: var(--brand-600); font-weight: 700; background: var(--c-brand-soft); }
+.att-select-option:active { opacity: 0.65; }
+.att-select-check { font-size: 12px; }
 .att-date-input {
   width: 100%; padding: 10px 12px; border-radius: 10px;
   background: var(--card); border: 1px solid var(--line);
@@ -245,15 +253,12 @@
 .att-bottom-space { height: 16px; }
 
 @media (min-width: 560px) {
-  .att-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .att-card-detail { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .att-list.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
 }
 @media (orientation: landscape) and (min-height: 380px) {
   .att-hero { padding-top: calc(env(safe-area-inset-top, 0px) + 6px); padding-bottom: 8px; }
-  .att-title { font-size: 19px; }
   .att-status { margin-top: 6px; }
-  .att-filter-pill { margin-top: 6px; padding-top: 6px; padding-bottom: 6px; min-height: 32px; }
   .att-section { margin-top: 10px; }
   .att-list.two-col { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .att-sheet { max-height: 90vh; }
@@ -261,7 +266,6 @@
 @media (max-width: 360px) {
   .att-hero { padding-left: 14px; padding-right: 14px; }
   .att-control, .att-section, .att-notice, .att-page-foot { margin-left: 14px; margin-right: 14px; }
-  .att-kpi-value { font-size: 18px; }
   .att-donut { width: 68px; height: 68px; }
   .att-donut-inner { width: 50px; height: 50px; }
   .att-donut-num { font-size: 16px; }

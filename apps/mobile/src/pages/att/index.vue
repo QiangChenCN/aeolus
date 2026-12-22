@@ -12,27 +12,15 @@
         @scrolltolower="onScrollLower"
       >
         <view class="att-hero">
-          <view class="att-hero-top">
-            <view class="att-hero-titles">
-              <view class="att-eyebrow">AEOLUS · ATTENDANCE</view>
-              <view class="att-title">排班出勤</view>
-            </view>
-            <view class="att-hero-actions">
-              <view v-if="canRefresh" class="att-icon-btn" :class="{ 'att-spinning': store.loading }" aria-label="刷新" @click="store.refresh()">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round" /><path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </view>
-            </view>
-          </view>
           <view class="att-status">
             <view class="att-live-dot" :class="statusDot" />
             <text>{{ statusText }}</text>
             <text class="att-status-sep">·</text>
             <text>{{ store.fetchedAt ? '更新 ' + fmtBJ(store.fetchedAt).slice(5, 19) : '尚未读取' }}</text>
             <text v-if="store.loading" class="att-eta">刷新中（约 30~120 秒）</text>
-          </view>
-          <view class="att-filter-pill" @click="store.filterOpen = true">
-            <text>{{ store.filterSummary }}</text>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 6 6 6-6 6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <view v-if="canRefresh" class="att-icon-btn" :class="{ 'att-spinning': store.loading }" aria-label="刷新" @click="store.refresh()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 11a8 8 0 1 0-2.3 6.1" stroke-linecap="round" /><path d="M20 4.5V11h-6.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </view>
           </view>
         </view>
 
@@ -60,7 +48,7 @@
       </scroll-view>
     </AuthGate>
 
-    <AttFilterSheet :open="store.filterOpen" @close="store.filterOpen = false" />
+    <component :is="filterComponents[store.view]" :open="store.filterOpen" @close="store.filterOpen = false" />
     <AttFeedbackSheet :row="store.feedbackRow" @close="store.feedbackRow = null" />
     <AppTabBar current="att" />
     <wd-toast />
@@ -81,7 +69,10 @@ import AttStationView from '../../components/att/AttStationView.vue';
 import AttRiderView from '../../components/att/AttRiderView.vue';
 import AttPeriodView from '../../components/att/AttPeriodView.vue';
 import AttPreScheduleView from '../../components/att/AttPreScheduleView.vue';
-import AttFilterSheet from '../../components/att/AttFilterSheet.vue';
+import AttRealtimeFilter from '../../components/att/AttRealtimeFilter.vue';
+import AttRiderFilter from '../../components/att/AttRiderFilter.vue';
+import AttPeriodFilter from '../../components/att/AttPeriodFilter.vue';
+import AttPreFilter from '../../components/att/AttPreFilter.vue';
 import AttFeedbackSheet from '../../components/att/AttFeedbackSheet.vue';
 import { useAttendanceStore } from '../../stores/attendance.js';
 import { useTabStateStore } from '../../stores/tab-state.js';
@@ -106,6 +97,12 @@ const components = {
   period: AttPeriodView,
   pre: AttPreScheduleView,
 };
+const filterComponents = {
+  realtime: AttRealtimeFilter,
+  rider: AttRiderFilter,
+  period: AttPeriodFilter,
+  pre: AttPreFilter,
+};
 const realtimeRef = ref(null);
 const stationRef = ref(null);
 const riderRef = ref(null);
@@ -125,7 +122,7 @@ function onScrollLower() {
 async function onPullRefresh() { if (canRefresh.value) await store.pullRefresh(); }
 function setView(key) {
   if (store.view === key) return;
-  store.view = key;
+  store.activateView(key);
   tabState.setFilter('att-view', views.findIndex((v) => v.key === key));
   scrollTop.value = 0;
   tabState.setScroll('att', 0);
@@ -133,10 +130,10 @@ function setView(key) {
 
 onLoad((options) => {
   if (options?.view && components[options.view]) {
-    store.view = options.view;
+    store.activateView(options.view);
   } else {
     const i = tabState.getFilter('att-view', 0);
-    store.view = views[i]?.key || 'realtime';
+    store.activateView(views[i]?.key || 'realtime');
   }
 });
 onShow(() => { scrollTop.value = tabState.getScroll('att'); });

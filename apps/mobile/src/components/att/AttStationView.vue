@@ -2,8 +2,10 @@
   <view class="att-section">
     <view class="att-section-head">
       <text class="att-section-title">站点时段达成</text>
-      <text class="att-section-sub">{{ current.rows.length - 1 }} 个站点</text>
+      <text class="att-section-sub">{{ stationCount }} 个站点</text>
     </view>
+    <input class="att-search" v-model="stationKeyword" placeholder="搜索站点" confirm-type="search" />
+    <view style="height: 9px" />
     <view class="att-chip-row">
       <view v-for="(t, i) in tables" :key="t.title" class="att-chip" :class="{ active: i === tableIndex }" @click="tableIndex = i">{{ shortTitles[i] }}</view>
     </view>
@@ -11,7 +13,7 @@
     <text class="att-meta">{{ current.title }} · 口径随 PC 端，无目标视为达成</text>
     <view style="height: 9px" />
 
-    <view v-if="current.rows.length" class="att-list two-col">
+    <view v-if="filteredRows.length" class="att-list two-col">
       <view v-for="(r, idx) in pagedRows" :key="r.team_id + '_' + idx" class="att-card">
         <view class="att-card-head">
           <text class="att-card-name">{{ r._isTotal ? '全部站点合计' : (r.team_name || r.team_id) }}</text>
@@ -49,7 +51,7 @@
       </view>
     </view>
     <view v-else class="att-state">暂无站点数据</view>
-    <view v-if="current.rows.length > visibleCount" class="att-card-foot" style="text-align:center">继续上滑加载更多</view>
+    <view v-if="filteredRows.length > visibleCount" class="att-card-foot" style="text-align:center">继续上滑加载更多</view>
   </view>
 </template>
 
@@ -66,6 +68,16 @@ const shortTitles = ['有效/目标', '有效/排班', '有单/目标', '有单/
 const tables = computed(() => buildStationRateTables(stationRowsFiltered.value, stationPeriods.value));
 const tableIndex = ref(0);
 const current = computed(() => tables.value[tableIndex.value] || { title: '', rows: [], periods: [], numLabel: '有效', denLabel: '目标', scoreMode: false });
+const stationKeyword = ref('');
+const filteredRows = computed(() => {
+  const kw = String(stationKeyword.value || '').trim().toLowerCase();
+  if (!kw) return current.value.rows;
+  return current.value.rows.filter((r) => !r._isTotal
+    && String(r.team_name || r.team_id || '').toLowerCase().includes(kw));
+});
+const stationCount = computed(() => (stationKeyword.value.trim()
+  ? filteredRows.value.length
+  : Math.max(0, current.value.rows.length - 1)));
 
 function fmtRate(v) { return v == null ? '—' : `${v}%`; }
 function tone(rate) {
@@ -82,7 +94,8 @@ function openedFor(row) {
 }
 
 const visibleCount = ref(20);
-const pagedRows = computed(() => current.value.rows.slice(0, visibleCount.value));
+const pagedRows = computed(() => filteredRows.value.slice(0, visibleCount.value));
 watch(tableIndex, () => { visibleCount.value = 20; store.expanded = {}; });
+watch(stationKeyword, () => { visibleCount.value = 20; });
 defineExpose({ loadMore() { visibleCount.value += 20; } });
 </script>

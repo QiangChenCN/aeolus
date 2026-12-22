@@ -2,10 +2,13 @@
   <view class="att-section">
     <view class="att-section-head">
       <text class="att-section-title">骑手时段达成</text>
-      <text class="att-section-sub">{{ sortedRows.length }} 人 · 点击时段查看明细</text>
+      <view class="att-section-actions">
+        <text class="att-section-sub">{{ sortedRows.length }} 人 · 点击时段查看明细</text>
+        <text class="att-section-filter" @click="store.filterOpen = true">筛选 ›</text>
+      </view>
     </view>
     <view style="display:flex; gap:8px; align-items:center">
-      <input class="att-search" v-model="keyword" placeholder="搜索骑手 / 站点" confirm-type="search" />
+      <input class="att-search" v-model="store.riderFilters.keyword" placeholder="搜索骑手 / 站点" confirm-type="search" />
       <view class="att-sort" @click="cycleSort">{{ sortLabel }}</view>
     </view>
     <view style="height: 9px" />
@@ -57,22 +60,21 @@ import { sortRiderRows } from '@shared/attend-period/derive.js';
 const store = useAttendanceStore();
 const { riderRowsFiltered, riderPeriods } = storeToRefs(store);
 const periods = computed(() => riderPeriods.value.filter((p) => !p.is_full_day && String(p.time_code) !== '9999'));
-const keyword = ref('');
 const sortFields = ['', 'rider_name', 'team_name', 'full'];
 const sortLabel = computed(() => ({
   '': '默认排序', rider_name: '按骑手', team_name: '按站点', full: '按全天',
-}[store.sortField] || '默认排序'));
+}[store.riderFilters.sortField] || '默认排序'));
 function cycleSort() {
-  const i = sortFields.indexOf(store.sortField);
-  store.sortField = sortFields[(i + 1) % sortFields.length];
-  store.sortOrder = 'asc';
+  const i = sortFields.indexOf(store.riderFilters.sortField);
+  store.riderFilters.sortField = sortFields[(i + 1) % sortFields.length];
+  store.riderFilters.sortOrder = 'asc';
 }
 const rows = computed(() => {
-  const kw = String(keyword.value || '').trim().toLowerCase();
+  const kw = String(store.riderFilters.keyword || '').trim().toLowerCase();
   const list = kw
     ? riderRowsFiltered.value.filter((r) => [r.rider_name, r.rider_id, r.team_name].some((v) => String(v || '').toLowerCase().includes(kw)))
     : riderRowsFiltered.value;
-  return sortRiderRows(list, store.sortField, store.sortOrder);
+  return sortRiderRows(list, store.riderFilters.sortField, store.riderFilters.sortOrder);
 });
 
 function cell(row, tc) { return row.cells?.[String(tc)] || {}; }

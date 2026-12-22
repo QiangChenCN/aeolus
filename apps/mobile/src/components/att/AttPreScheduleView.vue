@@ -2,7 +2,10 @@
   <view class="att-section">
     <view class="att-section-head">
       <text class="att-section-title">预排班</text>
-      <text class="att-section-sub">按日期查看各站点时段排班满足率</text>
+      <view class="att-section-actions">
+        <text class="att-section-sub">按日期查看各站点时段排班满足率</text>
+        <text class="att-section-filter" @click="store.filterOpen = true">筛选 ›</text>
+      </view>
     </view>
     <view class="att-card">
       <view class="att-meta">开始日期</view>

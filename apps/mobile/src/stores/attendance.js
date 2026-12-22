@@ -7,6 +7,18 @@ import { todayStr, shiftYmd, feedbackKey } from '@shared/attend-period/derive.js
 // 页面壳与各视图组件共享一次初始化，避免重复请求。
 let initPromise = null;
 
+// 每个视图拥有独立筛选状态；工厂函数保证重置时拿到全新的数组。
+const VIEW_FILTER_DEFAULTS = {
+  realtime: () => ({
+    teamSelTouched: false, teamSel: [], keyword: '', statusFilter: 'all',
+    schedFilter: '', wsFilter: [], delivFilter: [],
+  }),
+  station: () => ({ teamSelTouched: false, teamSel: [] }),
+  rider: () => ({ teamSelTouched: false, teamSel: [], keyword: '', sortField: '', sortOrder: 'asc' }),
+  period: () => ({ teamSelTouched: false, teamSel: [], periodFilter: [], achFilter: [] }),
+  pre: () => ({ teamSelTouched: false, teamSel: [] }),
+};
+
 export const useAttendanceStore = defineStore('attendance', {
   state: () => ({
     initialized: false,
@@ -17,22 +29,18 @@ export const useAttendanceStore = defineStore('attendance', {
     error: '',
     note: '',
     date: todayStr(),
-    teamSel: [],
-    teamSelTouched: false,
+    historyDate: todayStr(),
     feedbackRows: [],
 
     view: 'realtime',
     onlineView: 'online',
-    keyword: '',
-    statusFilter: 'all',
-    schedFilter: '',
-    wsFilter: [],
-    delivFilter: [],
-    orderSort: '',
-    sortField: '',
-    sortOrder: 'asc',
-    periodFilter: [],
-    achFilter: [],
+    viewFilters: {
+      realtime: VIEW_FILTER_DEFAULTS.realtime(),
+      station: VIEW_FILTER_DEFAULTS.station(),
+      rider: VIEW_FILTER_DEFAULTS.rider(),
+      period: VIEW_FILTER_DEFAULTS.period(),
+      pre: VIEW_FILTER_DEFAULTS.pre(),
+    },
     expanded: {},
 
     filterOpen: false,
@@ -62,11 +70,17 @@ export const useAttendanceStore = defineStore('attendance', {
         .map((r) => ({ id: String(r.team_id), name: r.team_name || String(r.team_id) }));
     },
     allTeamIds() { return this.teamOptions.map((t) => String(t.id)); },
-    isAllTeamSelected() {
-      return this.allTeamIds.length > 0 && this.allTeamIds.every((id) => this.teamSel.map(String).includes(id));
-    },
+    currentFilters(state) { return state.viewFilters[state.view] || state.viewFilters.realtime; },
+    realtimeFilters(state) { return state.viewFilters.realtime; },
+    stationFilters(state) { return state.viewFilters.station; },
+    riderFilters(state) { return state.viewFilters.rider; },
+    periodFilters(state) { return state.viewFilters.period; },
+    preFilters(state) { return state.viewFilters.pre; },
     // null = 未手动筛选，展示全部；数组 = 只展示所选站点（空数组 = 无站点）
-    filterTeamIds(state) { return state.teamSelTouched ? state.teamSel.map(String) : null; },
+    filterTeamIds() {
+      const f = this.currentFilters;
+      return f.teamSelTouched ? f.teamSel.map(String) : null;
+    },
     stationRowsFiltered() {
       const ids = this.filterTeamIds;
       return ids === null ? this.stationRows : this.stationRows.filter((r) => ids.includes(String(r.team_id)));
@@ -85,15 +99,6 @@ export const useAttendanceStore = defineStore('attendance', {
     dataNote(state) { return state.resp?.data_note || ''; },
     needRefresh(state) { return !!state.resp && state.resp.need_refresh === true; },
     hasData() { return this.tpRows.length > 0 || this.stationRows.length > 0 || this.riderRows.length > 0; },
-    teamLabel() {
-      if (!this.teamSelTouched || !this.teamSel.length) return '全部站点';
-      if (this.isAllTeamSelected) return '全部站点';
-      if (this.teamSel.length === 1) return this.teamOptions.find((t) => String(t.id) === String(this.teamSel[0]))?.name || '1 个站点';
-      return `${this.teamSel.length} 个站点`;
-    },
-    filterSummary() {
-      return `${this.teamLabel} · ${this.date}`;
-    },
   },
   actions: {
     ensureInit() {
@@ -104,15 +109,16 @@ export const useAttendanceStore = defineStore('attendance', {
       return initPromise;
     },
     syncTeamSelection() {
-      if (!this.teamSelTouched) return;
       const ids = this.allTeamIds;
-      this.teamSel = this.teamSel.filter((id) => ids.includes(String(id)));
+      for (const f of Object.values(this.viewFilters)) {
+        if (!f.teamSelTouched) continue;
+        f.teamSel = f.teamSel.filter((id) => ids.includes(String(id)));
+      }
     },
-    markTeamTouched() { this.teamSelTouched = true; },
-    toggleAllTeams() {
-      const all = this.allTeamIds;
-      this.teamSel = this.isAllTeamSelected ? all.filter((id) => !this.teamSel.map(String).includes(id)) : [...all];
-      this.markTeamTouched();
+    resetViewFilters(view) {
+      const make = VIEW_FILTER_DEFAULTS[view];
+      if (!make) throw new Error(`未知筛选视图：${view}`);
+      this.viewFilters[view] = make();
       this.invalidatePre();
     },
     async loadFeedback() {
@@ -182,13 +188,18 @@ export const useAttendanceStore = defineStore('attendance', {
       await this.refresh();
       this.pulling = false;
     },
-    setDate(date) {
+    switchActiveDate(date) {
       if (!date || date === this.date) return;
       this.date = date;
       this.datasetKey = '';
       this.resp = null;
       this.invalidatePre();
       void this.loadCached();
+    },
+    activateView(view) {
+      if (this.view === view) return;
+      this.view = view;
+      this.switchActiveDate(view === 'realtime' ? todayStr() : this.historyDate);
     },
     tick() { this.nowTick = Date.now(); },
     loadMore() { this.moreTick = (this.moreTick || 0) + 1; },
