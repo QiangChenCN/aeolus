@@ -708,6 +708,12 @@ def _get_delivery_timeout(self, qs):
     return get_delivery_timeout(self, qs)
 
 
+def _get_delivery_timeout_history_orders(self, qs):
+    """单项考核·超时：历史运单明细中的 T8 超时明细。"""
+    from analytics.domains.delivery_timeout.history_orders import get_history_timeout_orders
+    return get_history_timeout_orders(self, qs)
+
+
 def _get_ov_site_orders(self, qs):
     """数据大屏 —— 站点维度「接单量 / 配送完成量」。
 
@@ -794,6 +800,7 @@ GET_ROUTES = {
     "/api/overview/assessment": _get_ov_assessment,
     "/api/assessment/station":    _get_assessment_station,
     "/api/delivery-timeout/data": _get_delivery_timeout,
+    "/api/delivery-timeout/history-orders": _get_delivery_timeout_history_orders,
     "/api/im-contact/data":       _get_im_contact,
 }
 

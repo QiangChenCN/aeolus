@@ -179,6 +179,72 @@ def is_starbucks(o):
     return "星巴克" in str(OR.order_val(o, MERCHANT_NAME_KEYS) or "")
 
 
+def build_order_detail(o, over_min, compound_sec, rider_id=None, rider_name=None,
+                       team_id=None, team_name=None, stat_date=None):
+    """T8 超时运单明细行（配送超时看板与单项考核·超时共用，保证列口径一致）。
+
+    调用方须先用 OR.is_t8_timeout(o) 过滤；over_min 为超平台期望分钟，
+    compound_sec 为考核方案分段复合超时秒数（见 assessment/compound.py）。
+    """
+    accept_ms = _int_ms(OR.order_val(o, OR.ACCEPT_KEYS))
+    arrive_ms = _int_ms(OR.order_val(o, ARRIVE_KEYS))
+    pickup_ms = _int_ms(OR.order_val(o, PICKUP_KEYS))
+    deliver_ms = _int_ms(OR.order_val(o, DELIVER_AT_KEYS))
+    expect_raw = OR.order_val(o, EXPECT_KEYS)
+    det = {
+        # —— 维度 ——
+        "order_id": OR.order_val(o, ORDER_ID_KEYS),
+        "flow_no": OR.order_val(o, FLOW_NO_KEYS),
+        "rider_id": OR.order_val(o, RIDER_ID_KEYS) if rider_id is None else rider_id,
+        "rider_name": OR.order_val(o, RIDER_NAME_KEYS) if rider_name is None else rider_name,
+        "merchant_id": OR.order_val(o, MERCHANT_ID_KEYS),
+        "merchant_name": OR.order_val(o, MERCHANT_NAME_KEYS),
+        # —— 时间戳（北京时间字符串） ——
+        "accept_time": _fmt_ms(accept_ms),        # 骑手接单时间
+        "arrive_time": _fmt_ms(arrive_ms),        # 骑手到店时间
+        "pickup_time": _fmt_ms(pickup_ms),        # 骑手取餐时间
+        "deliver_time": _fmt_ms(deliver_ms),      # 骑手送达时间
+        "expect_time": _fmt_expect(expect_raw),   # 平台期望时间
+        # —— 时长（秒） ——
+        "arrive_dur_sec": _dur_sec(accept_ms, arrive_ms),   # 到店时长 = 到店 - 接单
+        "wait_dur_sec": _dur_sec(arrive_ms, pickup_ms),    # 等餐时长 = 取餐 - 到店
+        "deliver_dur_sec": _dur_sec(pickup_ms, deliver_ms),# 配送时长 = 送达 - 取餐
+        # —— 超时指标 ——
+        "over_min": over_min,                              # 超平台期望时长（分钟）
+        "compound_overtime_sec": round(compound_sec, 1),   # 复合超时时长（秒，考核方案分段）
+        "severity": _severity_bucket(over_min),
+        "is_high_value": OR.is_high_value_order(o),       # 是否高比单（高笔单），用于下钻过滤
+    }
+    # 历史明细额外携带日期/站点维度；实时看板不下发，保持既有响应形状不变。
+    if stat_date is not None:
+        det["stat_date"] = stat_date
+    if team_id is not None:
+        det["team_id"] = team_id
+    if team_name is not None:
+        det["team_name"] = team_name
+    return det
+
+
+def build_history_order_detail(o, stat_date, team_id, team_name=None):
+    """历史运单明细的 T8 超时明细行；非 T8 超时单返回 None。
+
+    与实时看板共用 is_t8_timeout / 复合超时时长 / 明细字段构造，保证口径单一来源。
+    """
+    if not OR.is_t8_timeout(o):
+        return None
+    sec = OR.over_expect_seconds(o)
+    if sec is None:
+        return None
+    x = COMP.lateness_seconds(o)
+    compound_sec = COMP.compound_overtime_sec(x) if x is not None else 0.0
+    return build_order_detail(
+        o, _to_min(sec), compound_sec,
+        team_id=team_id,
+        team_name=OR.order_val(o, TEAM_NAME_KEYS) if team_name is None else team_name,
+        stat_date=stat_date,
+    )
+
+
 def analyze(orders, date, now_ms, early_delivered=0):
     """纯计算：给定已加载的 orders 列表、归属日、当前北京时间毫秒。
 
@@ -231,35 +297,7 @@ def analyze(orders, date, now_ms, early_delivered=0):
                 buckets[_severity_bucket(over_min)] += 1
                 if max_over is None or over_min > max_over:
                     max_over = over_min
-                accept_ms = _int_ms(OR.order_val(o, OR.ACCEPT_KEYS))
-                arrive_ms = _int_ms(OR.order_val(o, ARRIVE_KEYS))
-                pickup_ms = _int_ms(OR.order_val(o, PICKUP_KEYS))
-                deliver_ms = _int_ms(OR.order_val(o, DELIVER_AT_KEYS))
-                expect_raw = OR.order_val(o, EXPECT_KEYS)
-                det = {
-                    # —— 维度 ——
-                    "order_id": OR.order_val(o, ORDER_ID_KEYS),
-                    "flow_no": OR.order_val(o, FLOW_NO_KEYS),
-                    "rider_id": r["rider_id"],
-                    "rider_name": r["rider_name"],
-                    "merchant_id": OR.order_val(o, MERCHANT_ID_KEYS),
-                    "merchant_name": OR.order_val(o, MERCHANT_NAME_KEYS),
-                    # —— 时间戳（北京时间字符串） ——
-                    "accept_time": _fmt_ms(accept_ms),        # 骑手接单时间
-                    "arrive_time": _fmt_ms(arrive_ms),        # 骑手到店时间
-                    "pickup_time": _fmt_ms(pickup_ms),        # 骑手取餐时间
-                    "deliver_time": _fmt_ms(deliver_ms),      # 骑手送达时间
-                    "expect_time": _fmt_expect(expect_raw),   # 平台期望时间
-                    # —— 时长（秒） ——
-                    "arrive_dur_sec": _dur_sec(accept_ms, arrive_ms),   # 到店时长 = 到店 - 接单
-                    "wait_dur_sec": _dur_sec(arrive_ms, pickup_ms),    # 等餐时长 = 取餐 - 到店
-                    "deliver_dur_sec": _dur_sec(pickup_ms, deliver_ms),# 配送时长 = 送达 - 取餐
-                    # —— 超时指标 ——
-                    "over_min": over_min,                                  # 超平台期望时长（分钟）
-                    "compound_overtime_sec": round(compound_sec, 1),       # 复合超时时长（秒，考核方案分段）
-                    "severity": _severity_bucket(over_min),
-                    "is_high_value": OR.is_high_value_order(o),           # 是否高比单（高笔单），用于「高比单T8超时」下钻过滤
-                }
+                det = build_order_detail(o, over_min, compound_sec)
                 details.append(det)
                 r["timeout"] += 1
                 r["overtime_min"] += over_min
