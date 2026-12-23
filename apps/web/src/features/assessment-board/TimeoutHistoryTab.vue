@@ -3,19 +3,20 @@
   <el-config-provider size="small">
     <div class="ta">
       <div class="ta-bar">
-        <el-date-picker
-          v-model="dateRange"
-          type="daterange"
-          value-format="YYYY-MM-DD"
-          range-separator="至"
-          start-placeholder="开始日期"
-          end-placeholder="结束日期"
-          :shortcuts="shortcuts"
-          :disabled-date="disabledDate"
-          clearable
-          class="ta-date"
-          @change="onDateChange"
-        />
+        <div class="range-picker">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            :shortcuts="shortcuts"
+            :disabled-date="disabledDate"
+            clearable
+            @change="onDateChange"
+          />
+        </div>
         <el-select
           v-model="teamSel"
           multiple
@@ -289,9 +290,8 @@ onUnmounted(() => {
 <style scoped>
 .ta { padding: var(--sp-20); display: flex; flex-direction: column; height: 100%; box-sizing: border-box; }
 .ta-bar { display: flex; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-16); flex-wrap: wrap; }
-/* EP 在 .el-date-editor 上自带 --el-date-editor-daterange-width:350px，
-   会盖掉 :root 继承值，故本页显式定宽到全站统一的 220px。 */
-.ta-date { flex: 0 0 auto; width: 220px !important; }
+/* daterange 宽度由全局 .range-picker 统一控制（220px）；
+   EP 不向 .el-date-editor 透传 scoped data-v，故必须用外层包装。 */
 .ta-sel { width: 220px; }
 .ta-kw { width: 240px; }
 .ta-tag { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
