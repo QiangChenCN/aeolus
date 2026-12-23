@@ -75,10 +75,26 @@ export class AssessmentAutoRefreshService implements OnModuleInit, OnModuleDestr
     );
   }
 
-  getConfig(): { enabled: boolean; intervalSec: number } {
+  /** 供 GET / SSE 下发调度时钟：前端据此按绝对到期时刻倒计时，而非从「取数完成」盲倒数。 */
+  getConfig(): {
+    enabled: boolean;
+    intervalSec: number;
+    server_time_ms: number;
+    last_fetch_ms: number | null;
+    /** 下次自动取数的绝对时刻（epoch ms，服务端时钟）；关闭或未取过数时为 null。 */
+    next_fetch_at: number | null;
+  } {
     // 多实例时实例 B 的配置可能由实例 A 写入：读盘后再返回，避免返回本进程过期值。
     this.loadPersisted();
-    return { enabled: this.enabled, intervalSec: this.intervalSec };
+    return {
+      enabled: this.enabled,
+      intervalSec: this.intervalSec,
+      server_time_ms: Date.now(),
+      last_fetch_ms: this.lastFetch > 0 ? this.lastFetch : null,
+      next_fetch_at: this.enabled && this.lastFetch > 0
+        ? this.lastFetch + this.intervalSec * 1000
+        : null,
+    };
   }
 
   /** 启动时从持久化文件恢复上次设置（文件存在且可解析时优先于 env 默认）。 */

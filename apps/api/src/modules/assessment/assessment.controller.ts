@@ -2,6 +2,7 @@ import { RequirePerm } from '../../common/decorators/require-perm.decorator';
 import { Body, Controller, Get, Logger, Post, Sse } from '@nestjs/common';
 import { MessageEvent } from '@nestjs/common';
 import { Observable } from 'rxjs';
+import { map } from 'rxjs/operators';
 import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
 import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
 import { VisitFetchService } from './visit-fetch.service';
@@ -140,11 +141,17 @@ export class AssessmentController {
       (b.date || '').trim() || beijingDate(new Date());
     const manual = b.manual === true;
     if (manual && !this.cooldownSvc.tryBegin()) {
+      const status = this.cooldownSvc.status();
+      // 在途刷新期间 tryBegin 也会失败，此时冷却可能已归零：给 retry_after_sec 让前端
+      // 继续读秒，避免按钮显示「可用」而请求反复被在途单飞合并/拦下。
       const cooldown = {
         ok: false as const,
         cooldown: true as const,
-        remaining_sec: this.cooldownSvc.remainingSec(),
-        error: '手动刷新冷却中，请稍后再试',
+        pending: status.pending,
+        remaining_sec: status.remaining_sec,
+        retry_after_sec: status.remaining_sec > 0 ? status.remaining_sec : 1,
+        status,
+        error: status.remaining_sec > 0 ? '手动刷新冷却中，请稍后再试' : '已有刷新在途，请稍后再试',
       };
       return { ...cooldown, violation: cooldown, delivery: cooldown };
     }
@@ -158,7 +165,7 @@ export class AssessmentController {
         violation: r.violation,
         delivery: r.delivery,
         durations_ms: r.durations_ms,
-        ...(manual ? { remaining_sec: this.cooldownSvc.remainingSec() } : {}),
+        ...(manual ? { remaining_sec: this.cooldownSvc.remainingSec(), status: this.cooldownSvc.status() } : {}),
       };
     } catch (e) {
       if (manual) this.cooldownSvc.finish(false);
@@ -234,7 +241,24 @@ export class AssessmentController {
   @RequirePerm('view')
   @Sse('stream')
   stream(): Observable<MessageEvent> {
-    return this.events.toMessage();
+    // 附带服务端权威时钟/冷却/自动调度状态：前端收到 updated 后按绝对到期时刻校准读秒，
+    // 不再从「取数完成」本地盲倒数（自动调度以取数开始时刻计时，二者相差整个取数耗时）。
+    return this.events.toMessage().pipe(
+      map((ev) => {
+        try {
+          const payload = JSON.parse(String(ev.data));
+          const enriched = {
+            ...payload,
+            server_time_ms: Date.now(),
+            cooldown: this.cooldownSvc.status(),
+            auto: this.auto.getConfig(),
+          };
+          return { ...ev, data: JSON.stringify(enriched) } as MessageEvent;
+        } catch {
+          return ev;
+        }
+      }),
+    );
   }
 
   /**

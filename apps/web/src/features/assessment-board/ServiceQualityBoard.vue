@@ -528,9 +528,12 @@ const refreshMode = computed({
     }
   },
 });
-const countdown = ref(0);     // 距下次取数的 ETA（SSE 在线=服务端间隔；离线=前端间隔）
+const countdown = ref(0);     // 距下次取数的 ETA（SSE 在线=服务端 next_fetch_at；离线=前端回退轮询时刻）
 let pollTimer = null;          // 前端回退取数定时器（仅 SSE 断开时使用）
-let tickTimer = null;          // 倒计时显示
+let tickTimer = null;          // 统一读秒 tick（按绝对到期时刻重算，避免本地自减漂移）
+let serverClockSkew = 0;       // 服务端时钟 - 浏览器时钟（ms），用于把服务端绝对时刻换算到浏览器时钟
+let cooldownUntil = 0;         // 手动冷却到期时刻（浏览器时钟 epoch ms）
+let nextFetchAt = 0;           // 下次自动取数时刻（浏览器时钟 epoch ms）
 
 const sseConnected = ref(false);
 let es = null;                 // EventSource 实例
@@ -583,79 +586,140 @@ function scheduleReadback(at = 0) {
     void waitForFresh(lastUpdated.value || null, sinceMs);
   }, 600);
 }
-/** 订阅实时监控 SSE（/api/assessment-fetch/stream）：取数完成 → 服务端推 updated → 前端回读。 */
+/** 订阅实时监控 SSE（/api/assessment-fetch/stream）：取数完成 → 服务端推 updated → 前端回读并校准读秒。 */
 function initSse() {
   if (es) return;
   // withCredentials: 同源（vite 5173 → proxy → 8787，cookie 按 localhost 域共享）携带会话 Cookie，
   // 否则 EventSource 默认不带凭据，会被全局 AccessGuard 拒成 401，SSE 永远连不上。
   es = new EventSource('/api/assessment-fetch/stream', { withCredentials: true });
-  es.onopen = () => { sseConnected.value = true; applyPoll(); };
+  es.onopen = () => {
+    sseConnected.value = true;
+    void syncStatus(); // 连接建立即按服务端权威时钟/调度状态校准读秒
+    applyPoll();
+  };
   es.onerror = () => { sseConnected.value = false; applyPoll(); };
   es.onmessage = (ev) => {
     let p = {};
     try { p = JSON.parse(ev.data); } catch { /* ignore */ }
     if (p && p.type === 'updated') {
-      countdown.value = intervalSec.value; // 服务端刚取数，ETA 重新计满
+      // SSE 事件携带服务端权威的 cooldown / auto 状态：按绝对到期时刻校准两个读秒，
+      // 不再从「取数完成」时刻把 ETA 重置为 intervalSec（后端实际以取数开始时刻计时）。
+      applyCooldownStatus(p.cooldown || { server_time_ms: p.server_time_ms });
+      if (p.auto) applyAutoStatus(p.auto);
+      else { nextFetchAt = Date.now() + intervalSec.value * 1000; renderTick(); }
       scheduleReadback(p.at);
     }
   };
 }
 
-/* —— 手动刷新冷却（后端持久化冷却时间戳，页面刷新不失效）—— */
-const cooldownRemaining = ref(0); // 距可再次手动刷新的剩余秒数（≥0）
-let cooldownTimer = null;
-function startCooldownTick() {
-  stopCooldownTick();
-  cooldownTimer = setInterval(() => {
-    if (cooldownRemaining.value > 0) cooldownRemaining.value--;
-    else stopCooldownTick();
-  }, 1000);
-}
-function stopCooldownTick() {
-  if (cooldownTimer) { clearInterval(cooldownTimer); cooldownTimer = null; }
-}
+/* —— 读秒：以服务端权威时钟与绝对到期时刻为准 ——
+   后端手动冷却按持久化的 last_manual_refresh_ms + 60s 计算，自动调度按
+   lastFetch + intervalSec 计算。前端若用 setInterval 每秒自减，浏览器后台节流、
+   请求 RTT、刷新耗时超过前端超时都会让读秒与后端脱节。这里统一保存绝对到期时刻，
+   每次 tick 用 Date.now() 重算，并在关键时机向后端校准。 */
+const cooldownRemaining = ref(0); // 距可再次手动刷新的剩余秒数（≥0，由 cooldownUntil 推导）
 
-function stopPoll() {
-  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
-  stopTick();
-  countdown.value = 0;
+function syncServerClock(serverTimeMs) {
+  if (typeof serverTimeMs !== 'number' || !Number.isFinite(serverTimeMs)) return;
+  serverClockSkew = serverTimeMs - Date.now();
 }
-/** 前端回退取数定时器（仅 SSE 断开时启用，保持旧行为）。 */
-function startLegacyPoll() {
-  pollTimer = setInterval(() => void load(true, true, false), intervalSec.value * 1000);
-  startTick();
-  countdown.value = intervalSec.value;
+function applyCooldownStatus(s) {
+  if (!s) return;
+  syncServerClock(s.server_time_ms);
+  let until = 0;
+  if (Number.isFinite(Number(s.cooldown_until_ms)) && Number(s.cooldown_until_ms) > 0) {
+    until = Number(s.cooldown_until_ms) - serverClockSkew;
+  } else if (Number.isFinite(Number(s.remaining_sec)) && Number(s.remaining_sec) > 0) {
+    until = Date.now() + Number(s.remaining_sec) * 1000;
+  }
+  // 后端刷新在途时冷却可能已归零，但仍有 retry_after_sec：保证按钮继续读秒
+  if (Number.isFinite(Number(s.retry_after_sec)) && Number(s.retry_after_sec) > 0) {
+    until = Math.max(until, Date.now() + Number(s.retry_after_sec) * 1000);
+  }
+  cooldownUntil = Math.max(0, until);
+  renderTick();
+}
+function applyAutoStatus(ac) {
+  if (!ac) return;
+  syncServerClock(ac.server_time_ms);
+  if (typeof ac.enabled === 'boolean') autoRefresh.value = ac.enabled;
+  if (ac.intervalSec) intervalSec.value = ac.intervalSec;
+  nextFetchAt = Number.isFinite(Number(ac.next_fetch_at)) && Number(ac.next_fetch_at) > 0
+    ? Number(ac.next_fetch_at) - serverClockSkew
+    : 0;
+  renderTick();
+}
+function renderTick() {
+  cooldownRemaining.value = cooldownUntil > 0
+    ? Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000))
+    : 0;
+  countdown.value = nextFetchAt > 0
+    ? Math.max(0, Math.ceil((nextFetchAt - Date.now()) / 1000))
+    : (autoRefresh.value && sseConnected.value ? 0 : intervalSec.value);
 }
 function startTick() {
   stopTick();
-  tickTimer = setInterval(() => { if (countdown.value > 0) countdown.value--; }, 1000);
+  renderTick();
+  tickTimer = setInterval(renderTick, 500);
 }
 function stopTick() {
   if (tickTimer) { clearInterval(tickTimer); tickTimer = null; }
 }
+/** 拉取后端权威状态（冷却 + 自动调度）校准两个读秒；只 GET，不回写配置。 */
+async function syncStatus() {
+  const [cooldown, auto] = await Promise.all([
+    fetchRefreshCooldown().catch(() => null),
+    fetchAssessmentAutoConfig().catch(() => null),
+  ]);
+  applyCooldownStatus(cooldown);
+  if (auto) applyAutoStatus(auto);
+}
+
+function stopPoll() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+  nextFetchAt = 0;
+  renderTick();
+}
+/** 前端回退取数定时器（仅 SSE 断开时启用，保持旧行为）。 */
+function startLegacyPoll() {
+  stopPoll();
+  const schedule = () => {
+    // ETA 对齐下一次本地轮询的触发时刻
+    nextFetchAt = Date.now() + intervalSec.value * 1000;
+    renderTick();
+  };
+  schedule();
+  pollTimer = setInterval(() => {
+    schedule();
+    void load(true, true, false);
+  }, intervalSec.value * 1000);
+}
 
 // 把当前开关 + 间隔显式推到服务端（服务端持久化，重启不丢；单一真相源，前端不再用 localStorage）。
 function pushConfig() {
-  void saveAssessmentAutoConfig({
+  return saveAssessmentAutoConfig({
     enabled: autoRefresh.value,
     intervalSec: intervalSec.value,
+  }).then((ac) => {
+    // setConfig 会把 lastFetch 归零并立即触发一轮取数，用响应里的 next_fetch_at 校准读秒
+    applyAutoStatus(ac);
   }).catch(() => {
     ElMessage.warning('自动刷新配置保存失败，刷新页面后可能恢复旧设置');
   });
 }
 /**
  * 统一调度自动刷新：
- *   · SSE 在线 → 服务端按服务端配置定时取数并推送「updated」，前端只跑 ETA 倒计时（不自己打风神）；
+ *   · SSE 在线 → 服务端按服务端配置定时取数并推送「updated」，前端按 next_fetch_at 跑 ETA；
  *   · SSE 断开 → 回退前端定时取数（旧行为），保证仍有数据。
  * 注意：本函数只管定时器，不向服务端回写配置（避免在重连时用前端可能过期的旧值覆盖服务端持久化值）。
  */
 function applyPoll() {
   stopPoll();
-  // 关闭自动刷新后，无论 SSE 在线与否都不得再起定时器/取数循环。
+  // 关闭自动刷新后，无论 SSE 在线与否都不得再起定时器/取数循环（冷却读秒由常驻 tick 维持）。
   if (!autoRefresh.value) return;
   if (sseConnected.value) {
-    startTick();
-    countdown.value = intervalSec.value;
+    // 权威 ETA 由 syncStatus / SSE updated 下发；未就绪前显示 0，不盲显 intervalSec
+    renderTick();
   } else {
     startLegacyPoll();
   }
@@ -666,13 +730,12 @@ async function onAutoToggle(on) {
     // 从自动切回手动：默认进入 1 分钟冷却，避免刚切回就手动重算；后端落盘保证刷新页面也不失效
     try {
       const s = await markRefreshCooldown();
-      cooldownRemaining.value = s && s.remaining_sec != null ? s.remaining_sec : 60;
+      applyCooldownStatus(s && s.remaining_sec != null ? s : { remaining_sec: 60 });
     } catch (e) {
-      cooldownRemaining.value = 60;
+      applyCooldownStatus({ remaining_sec: 60 });
     }
-    startCooldownTick();
   }
-  pushConfig();
+  await pushConfig(); // 等 POST 返回后端最新调度状态再起定时器，避免 GET/POST 竞态覆盖
   applyPoll();
 }
 
@@ -1032,6 +1095,9 @@ async function load(silent = false, fetch = false, manual = false) {
       // 根治「违规被冷却拦下但运单已刷新」的半刷新状态。manual=false 的自动轮询不受冷却限制。
       const combined = await fetchAssessmentRefresh({ teams: ids, date: todayYmd(), manual }).catch((e) => {
         if (!silent) ElMessage.warning('考核数据刷新失败：' + (e?.message || e));
+        // 请求超时/网络失败时后端可能仍在取数并随后写冷却：立即校准一次，
+        // 后端完成后 SSE updated 还会带最新 cooldown 再校准，读秒始终跟随后端。
+        void fetchRefreshCooldown().then(applyCooldownStatus).catch(() => {});
         return null;
       });
       const cooldownPart = combined && combined.cooldown
@@ -1059,19 +1125,12 @@ async function load(silent = false, fetch = false, manual = false) {
       } else {
         refreshNote.value = '';
       }
-      // 剩余冷却由服务端放在统一刷新响应的【顶层】（manual=true 必定下发）；
-      // violation/delivery 子结果只有 {ok,msg,error}，不含 remaining_sec。
-      // 旧实现只读 violationRes.remaining_sec，手动刷新成功时它恒为 undefined，
-      // 于是按钮不进冷却、仍显示「可用」；要等下一次点击被后端冷却拦下才出倒计时。
-      // 以顶层为准，本次刷新成功即可立刻进入读秒。
-      const topRemaining = combined && combined.remaining_sec != null
-        && Number.isFinite(Number(combined.remaining_sec))
-        ? Number(combined.remaining_sec)
-        : null;
-      if (topRemaining != null) {
-        cooldownRemaining.value = topRemaining;
-        if (topRemaining > 0) startCooldownTick();
-      }
+      // 冷却权威状态由服务端放在统一刷新响应的【顶层】（manual=true 必定下发）：
+      // status 含 cooldown_until_ms / server_time_ms，冷却拒绝时还有 retry_after_sec。
+      // 以服务端绝对到期时刻为准，本次刷新成功即可立刻进入读秒，且不与后端漂移。
+      const cdStatus = combined && (combined.status || (combined.cooldown ? combined : null));
+      if (cdStatus) applyCooldownStatus(cdStatus);
+      else if (combined && combined.retry_after_sec != null) applyCooldownStatus(combined);
       didRefresh = (violationRes && violationRes.ok) || (deliveryRes && deliveryRes.ok);
     }
     // 刷新端点返回时：两路已落盘 + 缓存已失效 + SSE 已发，单次读盘就是完整新数据。
@@ -1098,32 +1157,31 @@ async function load(silent = false, fetch = false, manual = false) {
     loaded.value = true;
     refreshCycleActive = false;
     endLoad();
-    if (autoRefresh.value) countdown.value = intervalSec.value;
+    // 不在 load 结束时重置 countdown：ETA 由服务端 next_fetch_at（或前端回退轮询时刻）驱动，
+    // 任何本地读盘/刷新都不改变后端调度时钟。
   }
 }
 
+/** 页面从后台回到前台时按后端权威时钟校准读秒（后台标签页定时器会被浏览器节流）。 */
+function onVisibilityChange() {
+  if (document.visibilityState === 'visible' && !isHistory.value) void syncStatus();
+}
+
 onMounted(async () => {
-  // 五项初始化互不依赖：并行拉取，避免串行 await 拖慢首屏。
+  startTick(); // 常驻读秒 tick：按绝对到期时刻重算冷却与 ETA
+  // 四项初始化互不依赖：并行拉取，避免串行 await 拖慢首屏。
   await Promise.all([
     fetchTeams().then((t) => { teams.value = (t && t.teams) || []; teamsLoadError.value = ''; })
       .catch((e) => { teamsLoadError.value = (e && e.message) || '站点目录接口失败'; }),
     fetchAssessmentTeams().then((tc) => { teamsCfg.value = (tc && tc.teams) || []; teamsCfgLoadError.value = ''; })
       .catch((e) => { teamsCfgLoadError.value = (e && e.message) || '展示配置接口失败'; }),
     loadSqTargets(rangeEnd().slice(0, 7)),
-    fetchRefreshCooldown().then((s) => {
-      if (s && s.remaining_sec > 0) {
-        cooldownRemaining.value = s.remaining_sec;
-        startCooldownTick();
-      }
-    }).catch(() => {}),
-    fetchAssessmentAutoConfig().then((ac) => {
-      if (ac && typeof ac.enabled === 'boolean') autoRefresh.value = ac.enabled;
-      if (ac && ac.intervalSec) intervalSec.value = ac.intervalSec;
-    }).catch(() => {}),
+    syncStatus(),
   ]);
   // 页面加载即读盘展示：fetch=false 只读盘重算，不触发取数；未落盘时由信息栏引导刷新或自动取数兜底。
   await load(false, false, false);
   if (!isHistory.value) { initSse(); applyPoll(); }
+  document.addEventListener('visibilitychange', onVisibilityChange);
 });
 
 /* 日期切换：按新区间末日所在月份重取目标线；历史模式停掉实时轮询/SSE，实时模式恢复；随后重载。 */
@@ -1137,6 +1195,7 @@ watch(dateRange, () => {
   } else {
     if (!es) initSse();
     applyPoll();
+    void syncStatus();
   }
   load(false, false, false);
 });
@@ -1147,8 +1206,9 @@ watch(() => props.groupBy, () => { void load(false, false, false); });
 onUnmounted(() => {
   if (es) { es.close(); es = null; }
   if (rbTimer) { clearTimeout(rbTimer); rbTimer = null; }
+  document.removeEventListener('visibilitychange', onVisibilityChange);
   stopPoll();
-  stopCooldownTick();
+  stopTick();
 });
 </script>
 

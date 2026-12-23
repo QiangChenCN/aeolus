@@ -45,6 +45,11 @@ export class AssessmentCooldownService {
     return this.remainingSec() > 0;
   }
 
+  /** 同一进程内是否有手动刷新在途（供 429/冷却响应区分「在途」与「冷却中」）。 */
+  isPending(): boolean {
+    return this.pending;
+  }
+
   /**
    * 尝试占用一次手动刷新：冷却中或已有刷新在途则拒绝。
    * 调用方必须在结束时（成功/失败）调用 finish，避免标记悬挂。
@@ -78,12 +83,18 @@ export class AssessmentCooldownService {
     }
   }
 
-  /** 供 GET 端点返回，用于前端页面加载时恢复读秒。 */
+  /** 供 GET 端点返回，用于前端页面加载时恢复读秒；含权威到期时刻与服务端时钟，供前端对齐读秒。 */
   status() {
+    const last = this.readLast();
+    const now = Date.now();
     return {
       cooldown_sec: REFRESH_COOLDOWN_SEC,
       remaining_sec: this.remainingSec(),
-      last_refresh_ms: this.readLast(),
+      last_refresh_ms: last,
+      /** 冷却绝对到期时刻（epoch ms，服务端时钟）；无冷却时为 0。 */
+      cooldown_until_ms: last ? last + REFRESH_COOLDOWN_SEC * 1000 : 0,
+      server_time_ms: now,
+      pending: this.pending,
     };
   }
 

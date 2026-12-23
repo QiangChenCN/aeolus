@@ -218,7 +218,9 @@ export function saveAssessmentTeams(teams) {
 
 /* 考核看板统一刷新：违规 + 运单两路一次请求，后端单次冷却/失效/SSE 广播（看板主用）。 */
 export function fetchAssessmentRefresh({ teams = [], date, manual = false } = {}) {
-  return request('/assessment-fetch/refresh', { ...j({ teams, date, manual }), timeout: 120000 });
+  // 后端运单异步导出最长 180s（两路并行总耗时实测约 182s），前端超时必须更长，
+  // 否则前端先 abort、后端随后写冷却，按钮读秒与后端冷却脱节。
+  return request('/assessment-fetch/refresh', { ...j({ teams, date, manual }), timeout: 210000 });
 }
 /* 考核看板自有刷新：独立拉取违规处罚明细入库（与标准达成取数解耦，见 Nest AssessmentViolationFetchService） */
 export function refreshAssessment({ teams = [], date, manual = false } = {}) {
