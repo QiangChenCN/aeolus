@@ -5,10 +5,10 @@
         <div class="wf-bar">
           <h1 class="v-title">天气预报</h1>
           <span class="sp" />
-          <el-radio-group v-model="viewMode" class="wf-mode" size="small">
-            <el-radio-button value="hour">小时</el-radio-button>
-            <el-radio-button value="day">天</el-radio-button>
-          </el-radio-group>
+          <el-segmented v-model="viewMode" class="wf-mode" size="small" :options="[
+            { label: '小时', value: 'hour' },
+            { label: '天', value: 'day' },
+          ]" />
           <el-button size="small" :loading="loading" @click="refreshAll">
             <el-icon><Refresh /></el-icon>刷新
           </el-button>
@@ -692,7 +692,7 @@ onMounted(init);
 <style scoped>
 .wf { padding: var(--sp-20); height: 100%; box-sizing: border-box; font-size: var(--el-font-size-small); }
 .wf :deep(.el-button),
-.wf :deep(.el-radio-button__inner),
+.wf :deep(.el-segmented__item-label),
 .wf :deep(.el-alert__title),
 .wf :deep(.el-alert__description),
 .wf :deep(.el-empty__description p) { font-size: var(--el-font-size-small); }

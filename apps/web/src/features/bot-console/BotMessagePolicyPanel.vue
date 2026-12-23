@@ -18,10 +18,13 @@
         </el-option-group>
       </el-select>
       <template v-if="route">
-        <el-radio-group :model-value="routeMode" size="small" @update:model-value="setRouteMode">
-          <el-radio-button value="inherit">沿用默认</el-radio-button>
-          <el-radio-button value="custom">自定义</el-radio-button>
-        </el-radio-group>
+        <el-segmented
+          :model-value="routeMode" size="small" @update:model-value="setRouteMode"
+          :options="[
+            { label: '沿用默认', value: 'inherit' },
+            { label: '自定义', value: 'custom' },
+          ]"
+        />
         <el-button v-if="routeCustom" size="small" plain @click="promoteToDefault">提升为机器人默认</el-button>
       </template>
     </div>
@@ -49,15 +52,16 @@
             <el-icon class="bl-mp-arrow" :class="{ open: opened.group }"><ArrowRight /></el-icon>
           </div>
           <div v-show="opened.group" class="bl-mp-row-body">
-            <el-radio-group
+            <el-segmented
               :model-value="group.enabled ? 'some' : 'all'"
               size="small"
               :disabled="!editable"
               @update:model-value="(v) => write('trigger', 'group-respond-rules', { enabled: v === 'some' })"
-            >
-              <el-radio-button value="all">回复所有群消息</el-radio-button>
-              <el-radio-button value="some">满足条件时才回复</el-radio-button>
-            </el-radio-group>
+              :options="[
+                { label: '回复所有群消息', value: 'all' },
+                { label: '满足条件时才回复', value: 'some' },
+              ]"
+            />
 
             <template v-if="group.enabled">
               <p class="bl-mp-tip">满足下面任一条件就回复；私聊不受影响。</p>
@@ -114,16 +118,17 @@
             <el-icon class="bl-mp-arrow" :class="{ open: opened.access }"><ArrowRight /></el-icon>
           </div>
           <div v-show="opened.access" class="bl-mp-row-body">
-            <el-radio-group
+            <el-segmented
               :model-value="accessChoice"
               size="small"
               :disabled="!editable"
               @update:model-value="onAccessChoice"
-            >
-              <el-radio-button value="everyone">所有人</el-radio-button>
-              <el-radio-button value="blacklist">屏蔽部分会话</el-radio-button>
-              <el-radio-button value="whitelist">只允许部分会话</el-radio-button>
-            </el-radio-group>
+              :options="[
+                { label: '所有人', value: 'everyone' },
+                { label: '屏蔽部分会话', value: 'blacklist' },
+                { label: '只允许部分会话', value: 'whitelist' },
+              ]"
+            />
             <template v-if="accessChoice !== 'everyone'">
               <p class="bl-mp-tip">
                 会话格式：私聊 person_QQ号，群聊 group_群号；person_* / group_* 表示所有私聊 / 所有群聊。
@@ -340,15 +345,16 @@
               </div>
               <div class="bl-mp-field">
                 <label class="bl-mp-label">超出后</label>
-                <el-radio-group
+                <el-segmented
                   :model-value="rate.strategy"
                   size="small"
                   :disabled="!editable"
                   @update:model-value="(v) => write('safety', 'rate-limit', { strategy: v })"
-                >
-                  <el-radio-button value="drop">丢弃</el-radio-button>
-                  <el-radio-button value="wait">排队等待</el-radio-button>
-                </el-radio-group>
+                  :options="[
+                    { label: '丢弃', value: 'drop' },
+                    { label: '排队等待', value: 'wait' },
+                  ]"
+                />
               </div>
             </template>
           </div>
@@ -434,14 +440,13 @@
             <el-icon class="bl-mp-arrow" :class="{ open: opened.conversion }"><ArrowRight /></el-icon>
           </div>
           <div v-show="opened.conversion" class="bl-mp-row-body">
-            <el-radio-group
+            <el-segmented
               :model-value="conversion.strategy"
               size="small"
               :disabled="!editable"
               @update:model-value="(v) => write('output', 'message-conversion', { strategy: v })"
-            >
-              <el-radio-button v-for="(label, key) in CONVERSION_STRATEGY_LABELS" :key="key" :value="key">{{ label }}</el-radio-button>
-            </el-radio-group>
+              :options="conversionOptions"
+            />
             <template v-if="conversion.strategy !== 'none'">
               <p class="bl-mp-tip">{{ conversionHint }}</p>
               <div class="bl-mp-field">
@@ -499,16 +504,17 @@
             <el-icon class="bl-mp-arrow" :class="{ open: opened.exception }"><ArrowRight /></el-icon>
           </div>
           <div v-show="opened.exception" class="bl-mp-row-body">
-            <el-radio-group
+            <el-segmented
               :model-value="outMisc['exception-handling']"
               size="small"
               :disabled="!editable"
               @update:model-value="(v) => write('output', 'misc', { 'exception-handling': v })"
-            >
-              <el-radio-button value="show-hint">提示用户</el-radio-button>
-              <el-radio-button value="show-error">显示错误详情</el-radio-button>
-              <el-radio-button value="hide">不回复</el-radio-button>
-            </el-radio-group>
+              :options="[
+                { label: '提示用户', value: 'show-hint' },
+                { label: '显示错误详情', value: 'show-error' },
+                { label: '不回复', value: 'hide' },
+              ]"
+            />
             <p class="bl-mp-tip">{{ exceptionModeHint }}</p>
             <div class="bl-mp-field">
               <label class="bl-mp-label">自定义提示文案</label>
@@ -629,6 +635,9 @@ const shown = computed(() => (route.value
 
 /** 沿用默认的路由不可改（要先切到「自定义」）。 */
 const editable = computed(() => !route.value || routeCustom.value);
+const conversionOptions = computed(() =>
+  Object.entries(CONVERSION_STRATEGY_LABELS).map(([value, label]) => ({ label, value })),
+);
 
 const policy = computed(() => shown.value);
 const group = computed(() => policy.value.trigger?.['group-respond-rules'] || {});

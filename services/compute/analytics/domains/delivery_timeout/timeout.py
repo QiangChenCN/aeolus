@@ -225,6 +225,20 @@ def build_order_detail(o, over_min, compound_sec, rider_id=None, rider_name=None
     return det
 
 
+def finish_hour(o):
+    """运单完成时间（北京时间）的小时 0-23；缺失返回 None。
+
+    单日趋势图按小时分桶的口径，与考核复合超时的终态时间 finish_ms 同源。
+    """
+    s = _fmt_ms(COMP.finish_ms(o))
+    if s is None:
+        return None
+    try:
+        return int(s[11:13])
+    except (ValueError, IndexError):
+        return None
+
+
 def build_history_order_detail(o, stat_date, team_id, team_name=None):
     """历史运单明细的 T8 超时明细行；非 T8 超时单返回 None。
 

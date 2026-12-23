@@ -90,13 +90,14 @@
 
     <div class="bl-cmd-field">
       <label class="bl-cmd-label">没有权限时</label>
-      <el-radio-group
+      <el-segmented
         :model-value="settings.denied_reply || 'silent'" size="small"
         @update:model-value="(v) => write({ denied_reply: v })"
-      >
-        <el-radio-button value="silent">不回复</el-radio-button>
-        <el-radio-button value="notice">回复无权限提示</el-radio-button>
-      </el-radio-group>
+        :options="[
+          { label: '不回复', value: 'silent' },
+          { label: '回复无权限提示', value: 'notice' },
+        ]"
+      />
       <p class="bl-cmd-tip">{{ deniedHint }}</p>
     </div>
 

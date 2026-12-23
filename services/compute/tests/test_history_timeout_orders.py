@@ -107,3 +107,101 @@ def test_handler_pagination_and_t8_filter(monkeypatch):
     assert len(h.result["teams"]) == 2
     HO.get_history_timeout_orders(h, {"page": ["2"], "pageSize": ["1"]})
     assert h.result["rows"][0]["order_id"] == "A"
+    assert "_finish_hour" not in h.result["rows"][0]
+
+
+def _det(sd, hour, compound, order_id="A"):
+    return {
+        "stat_date": sd, "order_id": order_id, "compound_overtime_sec": compound,
+        "_finish_hour": hour,
+    }
+
+
+def test_finish_hour_beijing_time():
+    # 2026-12-22 00:00:00 UTC+8 = 1797868800000
+    assert TO.finish_hour({"trackingFinishAt": 1797868800000 + 13 * 3600 * 1000}) == 13
+    assert TO.finish_hour({"运单完成时间": "2026-12-22 23:59:50"}) == 23
+    assert TO.finish_hour({"completeAt": 1797868800000 + 2 * 3600 * 1000}) == 2
+    assert TO.finish_hour({}) is None
+
+
+def test_trend_hourly_single_day(monkeypatch):
+    details = [_det("2026-12-22", 0, 120.0), _det("2026-12-22", 0, 180.0),
+               _det("2026-12-22", 23, 90.0), _det("2026-12-22", None, 60.0)]
+    # 完成订单分母：00 时 10 单、23 时 3 单、未知 2 单（非 T8 单也计入）
+    by_date = {"2026-12-22": 15}
+    by_hour = {0: 10, 23: 3, None: 2}
+    monkeypatch.setattr(HO, "_load_cached", lambda *a: (details, {"S1": 4}, by_date, by_hour))
+    h = _Handler()
+    HO.get_history_timeout_trend(h, {"start": ["2026-12-22"], "end": ["2026-12-22"]})
+    assert h.code == 200
+    r = h.result
+    assert r["granularity"] == "hour"
+    assert len(r["buckets"]) == 25  # 00-23 + 未知
+    assert r["buckets"][0] == {
+        "key": "00", "label": "00:00", "count": 2, "completed": 10,
+        "compound_overtime_sec": 300.0, "avg_compound_overtime_sec": 30.0,
+    }
+    assert r["buckets"][23]["completed"] == 3 and r["buckets"][23]["avg_compound_overtime_sec"] == 30.0
+    assert r["buckets"][24]["key"] == "unknown" and r["buckets"][24]["count"] == 1
+    assert r["buckets"][24]["avg_compound_overtime_sec"] == 30.0
+    assert r["total"] == 4
+    assert r["completed"] == 15
+    assert r["compound_overtime_sec"] == 450.0
+    assert r["avg_compound_overtime_sec"] == 30.0
+
+
+def test_trend_multi_day_by_stat_date(monkeypatch):
+    details = [_det("2026-12-20", 9, 120.0), _det("2026-12-20", 10, 60.0),
+               _det("2026-12-22", 3, 90.0)]
+    by_date = {"2026-12-20": 10, "2026-12-21": 5, "2026-12-22": 3}
+    monkeypatch.setattr(HO, "_load_cached", lambda *a: (details, {"S1": 3}, by_date, {}))
+    h = _Handler()
+    HO.get_history_timeout_trend(h, {"start": ["2026-12-20"], "end": ["2026-12-22"]})
+    assert h.code == 200
+    r = h.result
+    assert r["granularity"] == "day"
+    assert [b["key"] for b in r["buckets"]] == ["2026-12-20", "2026-12-21", "2026-12-22"]
+    assert [b["label"] for b in r["buckets"]] == ["12-20", "12-21", "12-22"]
+    assert [b["count"] for b in r["buckets"]] == [2, 0, 1]
+    assert [b["compound_overtime_sec"] for b in r["buckets"]] == [180.0, 0.0, 90.0]
+    assert [b["completed"] for b in r["buckets"]] == [10, 5, 3]
+    assert [b["avg_compound_overtime_sec"] for b in r["buckets"]] == [18.0, 0.0, 30.0]
+    assert r["total"] == 3
+    assert r["completed"] == 18
+    assert r["avg_compound_overtime_sec"] == 15.0
+
+
+def test_handler_drill_date_and_hour(monkeypatch):
+    details = [
+        _det("2026-12-21", 12, 100.0, "A"),
+        _det("2026-12-22", 12, 200.0, "B"),
+        _det("2026-12-22", 18, 300.0, "C"),
+    ]
+    monkeypatch.setattr(HO, "_load_cached", lambda *a: (details, {"S1": 3}, {}, {}))
+    h = _Handler()
+    HO.get_history_timeout_orders(h, {"date": ["2026-12-22"]})
+    assert h.code == 200 and h.result["total"] == 2
+    assert [r["order_id"] for r in h.result["rows"]] == ["B", "C"]
+    HO.get_history_timeout_orders(h, {"hour": ["12"]})
+    assert h.result["total"] == 2
+    assert {r["order_id"] for r in h.result["rows"]} == {"A", "B"}
+    HO.get_history_timeout_orders(h, {"date": ["2026-12-22"], "hour": ["12"]})
+    assert h.result["total"] == 1 and h.result["rows"][0]["order_id"] == "B"
+    assert h.result["date"] == "2026-12-22" and h.result["hour"] == 12
+    HO.get_history_timeout_orders(h, {"hour": ["24"]})
+    assert h.code == 400
+    HO.get_history_timeout_orders(h, {"date": ["bad"]})
+    assert h.code == 400
+
+
+def test_trend_validation_and_scope(monkeypatch):
+    monkeypatch.setattr(HO, "_latest_stamp", lambda: (0, 0))
+    h = _Handler()
+    HO.get_history_timeout_trend(h, {"start": ["bad"]})
+    assert h.code == 400
+    HO.get_history_timeout_trend(h, {"start": ["2026-12-21"], "end": ["2026-12-20"]})
+    assert h.code == 400
+    h = _Handler("S1")
+    HO.get_history_timeout_trend(h, {"team": ["S2"]})
+    assert h.code == 403

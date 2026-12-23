@@ -14,11 +14,11 @@
         <span>筛选 · {{ filterSummary }}</span>
         <el-icon class="dv-filter-caret" :class="{ 'is-open': filterOpen }"><ArrowDown /></el-icon>
       </el-button>
-      <el-radio-group v-model="metricView" size="small" class="dv-metric-seg">
-        <el-radio-button value="score">得分</el-radio-button>
-        <el-radio-button value="rate">达成</el-radio-button>
-        <el-radio-button value="order">订单</el-radio-button>
-      </el-radio-group>
+      <el-segmented v-model="metricView" size="small" class="dv-metric-seg" :options="[
+        { label: '得分', value: 'score' },
+        { label: '达成', value: 'rate' },
+        { label: '订单', value: 'order' },
+      ]" />
       <div class="dv-refresh-group">
         <div class="dv-refresh-row">
         <el-popover

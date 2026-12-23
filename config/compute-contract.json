@@ -15,6 +15,7 @@
     "/api/assessment/station",
     "/api/delivery-timeout/data",
     "/api/delivery-timeout/history-orders",
+    "/api/delivery-timeout/history-trend",
     "/api/im-contact/data"
   ],
   "pythonPostRoutes": [

@@ -34,12 +34,12 @@
             <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
           </el-select>
         </div>
-        <el-radio-group v-model="workStatus" @change="reload">
-          <el-radio-button value="">全部</el-radio-button>
-          <el-radio-button value="1">在职</el-radio-button>
-          <el-radio-button value="applied">申请离职</el-radio-button>
-          <el-radio-button value="2">离职</el-radio-button>
-        </el-radio-group>
+        <el-segmented v-model="workStatus" @change="reload" :options="[
+          { label: '全部', value: '' },
+          { label: '在职', value: '1' },
+          { label: '申请离职', value: 'applied' },
+          { label: '离职', value: '2' },
+        ]" />
       </div>
 
 
@@ -339,12 +339,12 @@
           <el-tab-pane label="生命周期" name="life">
             <div class="rm-timeline-head">
               <span>入离职 / 调站 / 补正事件</span>
-              <el-radio-group v-model="historyFilter" size="small">
-                <el-radio-button value="all">全部</el-radio-button>
-                <el-radio-button value="life">入离职</el-radio-button>
-                <el-radio-button value="transfer">调站</el-radio-button>
-                <el-radio-button value="correction">补正</el-radio-button>
-              </el-radio-group>
+              <el-segmented v-model="historyFilter" size="small" :options="[
+                { label: '全部', value: 'all' },
+                { label: '入离职', value: 'life' },
+                { label: '调站', value: 'transfer' },
+                { label: '补正', value: 'correction' },
+              ]" />
             </div>
             <div v-loading="historyLoading" class="rm-timeline">
               <el-timeline v-if="filteredHistory.length">

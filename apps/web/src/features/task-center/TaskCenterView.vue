@@ -28,10 +28,11 @@
           <el-option label="排序：名称" value="name" />
           <el-option label="排序：状态优先" value="status" />
         </el-select>
-        <el-radio-group v-model="viewMode" size="default" class="tc-view">
-          <el-radio-button value="grid"><el-icon><Grid /></el-icon></el-radio-button>
-          <el-radio-button value="list"><el-icon><List /></el-icon></el-radio-button>
-        </el-radio-group>
+        <el-segmented v-model="viewMode" size="default" class="tc-view" :options="['grid', 'list']">
+          <template #default="{ item }">
+            <el-icon><Grid v-if="item === 'grid'" /><List v-else /></el-icon>
+          </template>
+        </el-segmented>
       </div>
     </div>
 
