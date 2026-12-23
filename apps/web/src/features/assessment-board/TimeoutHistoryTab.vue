@@ -41,7 +41,6 @@
           class="ta-kw"
         />
         <el-button :loading="loading" @click="onReload">刷新</el-button>
-        <span class="ta-tag">T8 口径：配送成功且超平台期望 &gt; 8 分钟 · 日期留空为全部历史</span>
       </div>
 
       <el-alert v-if="loadErrMsg" type="warning" :closable="false" show-icon class="ta-hint">
@@ -143,8 +142,8 @@ function disabledDate(time) {
   return time.getTime() > Date.parse(todayYmd() + 'T23:59:59+08:00');
 }
 
-/* 缺省不限日期、不限站点 = 历史所有日期全部站点。 */
-const dateRange = ref([]);
+/* 缺省日期 T-1（昨天）、不限站点；清空日期或点「全部历史」可查全部历史。 */
+const dateRange = ref([shiftDay(-1), shiftDay(-1)]);
 const teamSel = ref([]);
 const keyword = ref('');
 const teams = ref([]);
@@ -294,7 +293,6 @@ onUnmounted(() => {
    EP 不向 .el-date-editor 透传 scoped data-v，故必须用外层包装。 */
 .ta-sel { width: 220px; }
 .ta-kw { width: 240px; }
-.ta-tag { font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
 .ta-hint { margin-bottom: var(--sp-12); }
 .ta-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .ta-pg { flex: none; margin-top: auto; padding-top: var(--sp-20); display: flex; justify-content: flex-end; }
@@ -302,19 +300,11 @@ onUnmounted(() => {
 .rt { font-weight: var(--fw-bold); }
 .rt--bad { color: var(--danger, #d32f2f); }
 
+/* 表头走 Element Plus 默认样式；仅保留表格容器与表体的紧凑排版。 */
 .ta-table {
-  --el-table-header-bg-color: var(--el-color-primary-light-9);
-  --el-table-header-text-color: var(--el-color-primary);
   flex: none;
   border-radius: var(--el-border-radius-base);
 }
-.ta-table :deep(.el-table th.el-table__cell),
 .ta-table :deep(.el-table td.el-table__cell) { padding: 8px 0; }
-.ta-table :deep(.el-table .cell) { line-height: 22px; white-space: nowrap; }
-.ta-table :deep(.caret-wrapper) { display: none !important; }
-.ta-table :deep(.ascending .caret-wrapper),
-.ta-table :deep(.descending .caret-wrapper) { display: inline-flex !important; }
-.ta-table :deep(.is-sortable:hover .caret-wrapper) { display: inline-flex !important; opacity: 0.4; cursor: pointer; }
-.ta-table :deep(.el-table__header .cell) { white-space: nowrap; }
-.ta-table :deep(.el-table__header th.el-table__cell) { text-align: center; }
+.ta-table :deep(.el-table__body .cell) { line-height: 22px; white-space: nowrap; }
 </style>
