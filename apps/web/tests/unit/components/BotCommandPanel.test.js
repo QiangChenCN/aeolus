@@ -24,7 +24,7 @@ const mountPanel = (props = {}) => mount(BotCommandPanel, {
   },
 });
 
-/** 触发 Element Plus 控件的选中动作（内部 input 的 change 事件）。 */
+/** 触发 Element Plus 控件的选中动作（radio / segmented 内部 input 的 change 事件）。 */
 const pick = async (control) => {
   await control.find('input').trigger('change');
 };
@@ -114,7 +114,7 @@ describe('BotCommandPanel 系统命令面板', () => {
 
   it('没有权限时的行为可切换', async () => {
     const w = mountPanel();
-    const radios = w.findAll('.bl-cmd-field .el-radio-button');
+    const radios = w.findAll('.bl-cmd-field .el-segmented__item');
     await pick(radios[1]);
 
     const next = w.emitted('update:modelValue').at(-1)[0];

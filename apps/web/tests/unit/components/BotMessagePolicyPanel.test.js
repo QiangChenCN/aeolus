@@ -26,7 +26,7 @@ const lastPolicy = (w) => w.emitted('update:modelValue').at(-1)[0];
  * 触发 Element Plus 单选/多选控件的选中动作。
  *
  * 这些控件的真实交互入口是内部 input 的 change 事件
- * （radio 用 vModelRadio、checkbox 用 vModelCheckbox、switch 用 onChange），
+ * （radio / segmented 用内部 radio input、checkbox 用 vModelCheckbox、switch 用 onChange），
  * 直接点根节点不会改值。
  */
 const pick = async (control) => {
@@ -66,7 +66,7 @@ describe('BotMessagePolicyPanel 五组消息策略', () => {
   it('群聊回复条件：切到「满足条件时才回复」写回 trigger 段', async () => {
     const w = mountPanel();
     await w.findAll('.bl-mp-row')[0].find('.bl-mp-row-head').trigger('click');
-    const radios = w.findAll('.bl-mp-row')[0].findAll('.el-radio-button');
+    const radios = w.findAll('.bl-mp-row')[0].findAll('.el-segmented__item');
     await pick(radios[1]);
 
     const p = lastPolicy(w);
@@ -104,7 +104,7 @@ describe('BotMessagePolicyPanel 五组消息策略', () => {
     const w = mountPanel({ modelValue: policy });
     await w.findAll('.bl-mp-row')[1].find('.bl-mp-row-head').trigger('click');
 
-    const radios = w.findAll('.bl-mp-row')[1].findAll('.el-radio-button');
+    const radios = w.findAll('.bl-mp-row')[1].findAll('.el-segmented__item');
     await pick(radios[2]);
 
     const access = lastPolicy(w).trigger['access-control'];
@@ -126,7 +126,7 @@ describe('BotMessagePolicyPanel 五组消息策略', () => {
     const w = mountPanel({ modelValue: policy });
     await w.findAll('.bl-mp-row')[1].find('.bl-mp-row-head').trigger('click');
 
-    const radios = w.findAll('.bl-mp-row')[1].findAll('.el-radio-button');
+    const radios = w.findAll('.bl-mp-row')[1].findAll('.el-segmented__item');
     await pick(radios[0]);
 
     const access = lastPolicy(w).trigger['access-control'];
@@ -177,7 +177,7 @@ describe('BotMessagePolicyPanel 五组消息策略', () => {
     const w = mountPanel();
     const row = w.findAll('.bl-mp-row')[10];
     await row.find('.bl-mp-row-head').trigger('click');
-    const radios = row.findAll('.el-radio-button');
+    const radios = row.findAll('.el-segmented__item');
     await pick(radios[2]);
 
     expect(lastPolicy(w).output.misc['exception-handling']).toBe('hide');
