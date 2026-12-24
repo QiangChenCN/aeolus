@@ -8,7 +8,7 @@ name: Deploy (Backend + Web + Compute)
 # 依赖管理统一用 pnpm（见仓库根 pnpm-workspace.yaml / pnpm-lock.yaml；packageManager 锁定版本，靠 corepack 启用）。
 #
 # 结构（提速但不降校验强度）：
-#   · verify 门禁：Vitest + 架构守卫，失败则任何 deploy job 都不执行；
+#   · 部署前门禁：arch-guard（架构守卫）+ web-unit-tests（Vitest 3 分片并行），任一失败则任何 deploy job 都不执行；
 #   · 四个 deploy job 并行（各自独立 runner，文件目标互不重叠，服务器 ControlMaster 各占 1 个 sshd 槽位）；
 #   · finalize 收尾：四端代码全部就位后统一刷新 systemd 单元并重启服务，保证不混跑新旧代码；
 #   · SSH 配置与探活抽到 .github/actions/setup-ssh；服务器侧 pnpm install 按 lock hash 跳过未变安装。
@@ -46,8 +46,30 @@ concurrency:
 
 jobs:
   # ---------- 部署前质量门禁（失败即中止，所有 deploy job 均不执行） ----------
-  verify:
+  # 架构守卫是零依赖的 Node 脚本，单独一个轻量 job，几秒内出结果。
+  arch-guard:
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # 与根脚本 check:arch 等价（三个检查器均为零依赖 Node 脚本），无需装依赖/启用 corepack
+      - name: Architecture guard (api/web/compute boundaries)
+        run: |
+          node apps/api/scripts/check-arch.mjs
+          node apps/web/scripts/check-arch.mjs
+          node services/compute/scripts/check-arch.mjs
+
+  # Vitest 77 个测试文件按文件维度切成 3 片并行跑，覆盖 603 个用例与全量完全一致
+  # （本地已验证 3 片合计 77 文件/603 用例、无重复无遗漏）。
+  # 原先单进程跑 77s，其中大量耗时是 77 次 jsdom 环境创建；分 3 片后每片约 26 次。
+  # fail-fast: false 让 3 片都跑完，便于一次看清所有失败。
+  web-unit-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -82,18 +104,13 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @aeolus/shared build
 
-      # main 推送只跑本 workflow（ci.yml 已改为不监听 main），安全网不能丢：
-      # 工具函数 / store / 组件渲染单测，秒级反馈。
-      - name: Web unit tests (Vitest)
-        run: pnpm --filter aeolus-workbench-web test
-
-      # 架构守卫（守护分层与统一契约，防止回归；失败即中止部署）
-      - name: Architecture guard (api/web/compute boundaries)
-        run: pnpm check:arch
+      # main 推送只跑本 workflow（ci.yml 已改为不监听 main），安全网不能丢。
+      - name: Web unit tests (Vitest shard ${{ matrix.shard }}/3)
+        run: pnpm --filter aeolus-workbench-web exec vitest run --shard=${{ matrix.shard }}/3
 
   # ---------- Backend ----------
   deploy-backend:
-    needs: verify
+    needs: [arch-guard, web-unit-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -225,7 +242,7 @@ jobs:
 
   # ---------- Web（静态由后端托管，仅同步 dist，无需重启）----------
   deploy-web:
-    needs: verify
+    needs: [arch-guard, web-unit-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -277,7 +294,7 @@ jobs:
 
   # ---------- Mobile（uni-app H5，静态由 nginx /m/ 托管）----------
   deploy-mobile:
-    needs: verify
+    needs: [arch-guard, web-unit-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -335,7 +352,7 @@ jobs:
   # 绝不可用 --delete，否则会删除服务器本地配置、搞坏其他看板。
   # 仅同步源码 + 排除 .venv/缓存；依赖用 uv 在服务器 venv 内同步；最后 restart aeolus-compute。
   deploy-compute:
-    needs: verify
+    needs: [arch-guard, web-unit-tests]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
