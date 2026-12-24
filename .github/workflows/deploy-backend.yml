@@ -7,6 +7,12 @@ name: Deploy (Backend + Web + Compute)
 # 构建产物（dist/）与 .venv 不进 git 仓库，均在各自步骤现场产出 / 复用。
 # 依赖管理统一用 pnpm（见仓库根 pnpm-workspace.yaml / pnpm-lock.yaml；packageManager 锁定版本，靠 corepack 启用）。
 #
+# 结构（提速但不降校验强度）：
+#   · verify 门禁：Vitest + 架构守卫，失败则任何 deploy job 都不执行；
+#   · 四个 deploy job 并行（各自独立 runner，文件目标互不重叠，服务器 ControlMaster 各占 1 个 sshd 槽位）；
+#   · finalize 收尾：四端代码全部就位后统一刷新 systemd 单元并重启服务，保证不混跑新旧代码；
+#   · SSH 配置与探活抽到 .github/actions/setup-ssh；服务器侧 pnpm install 按 lock hash 跳过未变安装。
+#
 # 需要在仓库 Settings → Secrets and variables → Actions 中配置：
 #   ECS_HOST      服务器 IP 或域名
 #   ECS_USER      SSH 登录用户（需有 /opt/aeolus 写权限与 systemctl 权限）
@@ -25,6 +31,7 @@ on:
       - 'services/compute/**'
       - 'deploy/**'
       - '.github/workflows/**'
+      - '.github/actions/**'
       - 'pnpm-workspace.yaml'
       - 'pnpm-lock.yaml'
       - 'turbo.json'
@@ -32,8 +39,14 @@ on:
       - '.npmrc'
   workflow_dispatch: {}
 
+# 连续推送 main 时部署排队而非并发，避免两次部署同时写 /opt/aeolus 造成半成品
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
 jobs:
-  build-and-deploy:
+  # ---------- 部署前质量门禁（失败即中止，所有 deploy job 均不执行） ----------
+  verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -63,7 +76,49 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-pnpm-store-
 
-      # 单一依赖安装入口：pnpm 工作区一次性装齐（api/web/shared），后续构建步骤直接复用
+      - name: Install dependencies (frozen)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @aeolus/shared build
+
+      # main 推送只跑本 workflow（ci.yml 已改为不监听 main），安全网不能丢：
+      # 工具函数 / store / 组件渲染单测，秒级反馈。
+      - name: Web unit tests (Vitest)
+        run: pnpm --filter aeolus-workbench-web test
+
+      # 架构守卫（守护分层与统一契约，防止回归；失败即中止部署）
+      - name: Architecture guard (api/web/compute boundaries)
+        run: pnpm check:arch
+
+  # ---------- Backend ----------
+  deploy-backend:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
       - name: Install dependencies (frozen)
         run: pnpm install --frozen-lockfile
 
@@ -73,43 +128,18 @@ jobs:
       - name: Build shared package
         run: pnpm --filter @aeolus/shared build
 
-      # ---------- 部署前校验（失败即中止，不进入部署步骤）----------
-      # main 推送只跑本 workflow（ci.yml 已改为不监听 main），安全网不能丢：
-      # 工具函数 / store / 组件渲染单测，秒级反馈。
-      - name: Web unit tests (Vitest)
-        run: pnpm --filter aeolus-workbench-web test
+      - name: Setup SSH
+        uses: ./.github/actions/setup-ssh
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          user: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
 
-      # ---------- 架构守卫（守护分层与统一契约，防止回归；失败即中止部署）----------
-      - name: Architecture guard (api/web/compute boundaries)
-        run: pnpm check:arch
-
-      # ---------- Backend ----------
       - name: Build & Deploy Backend
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USER: ${{ secrets.ECS_USER }}
-          ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
         run: |
-          eval "$(ssh-agent -s)"
-          echo "$ECS_SSH_KEY" | tr -d '\r' | ssh-add -
-          # 服务器 ssh.socket + MaxStartups=10:30:100：并发 SSH 连接触顶后新连接会被随机 reset
-          # （2026-11-24 实际踩过：rsync kex_exchange_identification: Connection reset by peer）。
-          # 用 ControlMaster 把本 step 的 ssh/rsync 复用同一条连接（只占 1 个 sshd 槽位），
-          # 探活若仍被 reset 则退避重试 3 次。
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '\n' >> ~/.ssh/config
-          cat >> ~/.ssh/config <<EOF
-          Host $ECS_HOST
-            ControlMaster auto
-            ControlPath /tmp/aeolus-cm-%r@%h:%p
-            ControlPersist 10m
-          EOF
-          chmod 600 ~/.ssh/config
-          for i in 1 2 3; do
-            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$ECS_USER@$ECS_HOST" true && break
-            echo "SSH 探活失败（第 $i/3 次），5s 后重试"
-            sleep 5
-          done
           pnpm --filter aeolus-workbench-backend build
           # 仓库级路径契约（config/paths.json，原 contracts/ 已于 386c2cf 重命名为 config/）：
           # 后端 dist/config/paths.js 在启动时 readFileSync 读取它，但它不属于任何 dist 产物 —— 不同步的话服务器会
@@ -179,82 +209,118 @@ jobs:
               -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
               "$PKG" "$ECS_USER@$ECS_HOST:/opt/aeolus/$PKG"
           done
-          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "$ECS_USER@$ECS_HOST" 'cd /opt/aeolus && corepack pnpm install --frozen-lockfile --prod'
-          # Phase 5：下发全部 systemd 单元（4 个）并 daemon-reload。
-          # 之前只下发 aeolus-bi-worker.service：其余 3 个单元在仓库里的改动永远不会随
-          # Actions 生效（只有首次 setup.sh 拷过一次）。仓库即单元文件的唯一来源，故每次
-          # 部署统一同步；后端/worker/bi-worker 在此重启，compute 在本 job 的 Compute 阶段重启。
-          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/deploy'
-          rsync -az \
-            -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
-            deploy/aeolus-backend.service deploy/aeolus-compute.service \
-            deploy/aeolus-worker.service deploy/aeolus-bi-worker.service \
-            "$ECS_USER@$ECS_HOST:/opt/aeolus/deploy/"
-          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "$ECS_USER@$ECS_HOST" 'cp /opt/aeolus/deploy/aeolus-*.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable aeolus-bi-worker >/dev/null && systemctl restart aeolus-backend aeolus-worker aeolus-bi-worker'
+          # 提速：lock 未变且服务器 node_modules 已存在时跳过远端安装（可省 15–40s）；
+          # lock 一变（含首次部署）必装，装成功才写入 hash 标记，失败不落盘、下次重试。
+          LOCK_HASH=$(sha256sum pnpm-lock.yaml | awk '{print $1}')
+          SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          if ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" \
+            "test -d /opt/aeolus/node_modules && test \"\$(cat /opt/aeolus/.pnpm-install-hash 2>/dev/null)\" = '$LOCK_HASH'"; then
+            echo "服务器依赖与 pnpm-lock.yaml 一致，跳过 pnpm install"
+          else
+            ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" \
+              'cd /opt/aeolus && corepack pnpm install --frozen-lockfile --prod && sha256sum pnpm-lock.yaml | cut -d" " -f1 > .pnpm-install-hash'
+          fi
+          # systemd 单元下发与服务重启统一放到 finalize job：等四端代码全部就位后再重启，
+          # 既避免并行部署时新旧单元错序，也避免服务在部署中途短暂混跑新旧代码。
 
-      # ---------- Web（静态由后端托管，仅同步 dist，无需重启）----------
+  # ---------- Web（静态由后端托管，仅同步 dist，无需重启）----------
+  deploy-web:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies (frozen)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @aeolus/shared build
+
+      - name: Setup SSH
+        uses: ./.github/actions/setup-ssh
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          user: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+
       - name: Build & Deploy Web
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USER: ${{ secrets.ECS_USER }}
-          ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
         run: |
-          eval "$(ssh-agent -s)"
-          echo "$ECS_SSH_KEY" | tr -d '\r' | ssh-add -
-          # 服务器 ssh.socket + MaxStartups=10:30:100：并发 SSH 连接触顶后新连接会被随机 reset
-          # （2026-11-24 实际踩过：rsync kex_exchange_identification: Connection reset by peer）。
-          # 用 ControlMaster 把本 step 的 ssh/rsync 复用同一条连接（只占 1 个 sshd 槽位），
-          # 探活若仍被 reset 则退避重试 3 次。
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '\n' >> ~/.ssh/config
-          cat >> ~/.ssh/config <<EOF
-          Host $ECS_HOST
-            ControlMaster auto
-            ControlPath /tmp/aeolus-cm-%r@%h:%p
-            ControlPersist 10m
-          EOF
-          chmod 600 ~/.ssh/config
-          for i in 1 2 3; do
-            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$ECS_USER@$ECS_HOST" true && break
-            echo "SSH 探活失败（第 $i/3 次），5s 后重试"
-            sleep 5
-          done
           pnpm --filter aeolus-workbench-web build
           rsync -az --delete \
             -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
             apps/web/dist/ \
             "$ECS_USER@$ECS_HOST:/opt/aeolus/apps/web/dist/"
 
-      # ---------- Mobile（uni-app H5，静态由 nginx /m/ 托管）----------
+  # ---------- Mobile（uni-app H5，静态由 nginx /m/ 托管）----------
+  deploy-mobile:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Enable Corepack (pnpm)
+        run: corepack enable
+
+      - name: Get pnpm store directory
+        shell: bash
+        run: echo "STORE_PATH=$(pnpm store path --silent)" >> "$GITHUB_ENV"
+
+      - name: Cache pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.STORE_PATH }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: Install dependencies (frozen)
+        run: pnpm install --frozen-lockfile
+
+      - name: Build shared package
+        run: pnpm --filter @aeolus/shared build
+
+      - name: Setup SSH
+        uses: ./.github/actions/setup-ssh
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          user: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+
       - name: Build & Deploy Mobile
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USER: ${{ secrets.ECS_USER }}
-          ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
         run: |
-          eval "$(ssh-agent -s)"
-          echo "$ECS_SSH_KEY" | tr -d '\r' | ssh-add -
-          # 服务器 ssh.socket + MaxStartups=10:30:100：并发 SSH 连接触顶后新连接会被随机 reset
-          # （2026-11-24 实际踩过：rsync kex_exchange_identification: Connection reset by peer）。
-          # 用 ControlMaster 把本 step 的 ssh/rsync 复用同一条连接（只占 1 个 sshd 槽位），
-          # 探活若仍被 reset 则退避重试 3 次。
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '\n' >> ~/.ssh/config
-          cat >> ~/.ssh/config <<EOF
-          Host $ECS_HOST
-            ControlMaster auto
-            ControlPath /tmp/aeolus-cm-%r@%h:%p
-            ControlPersist 10m
-          EOF
-          chmod 600 ~/.ssh/config
-          for i in 1 2 3; do
-            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$ECS_USER@$ECS_HOST" true && break
-            echo "SSH 探活失败（第 $i/3 次），5s 后重试"
-            sleep 5
-          done
           pnpm --filter aeolus-mobile-web build
           # 服务器上首次部署时 mobile/dist 目录不存在，先建目录再 rsync
           ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
@@ -264,40 +330,34 @@ jobs:
             apps/mobile/dist/build/h5/ \
             "$ECS_USER@$ECS_HOST:/opt/aeolus/apps/mobile/dist/"
 
-      # ---------- Compute (Python) ----------
-      # 注意：services/compute/ 内含服务器本地运行时数据（dashboard/standard/*.json、logs/ 等，均 gitignore），
-      # 绝不可用 --delete，否则会删除服务器本地配置、搞坏其他看板。
-      # 仅同步源码 + 排除 .venv/缓存；依赖用 uv 在服务器 venv 内同步；最后 restart aeolus-compute。
+  # ---------- Compute (Python) ----------
+  # 注意：services/compute/ 内含服务器本地运行时数据（dashboard/standard/*.json、logs/ 等，均 gitignore），
+  # 绝不可用 --delete，否则会删除服务器本地配置、搞坏其他看板。
+  # 仅同步源码 + 排除 .venv/缓存；依赖用 uv 在服务器 venv 内同步；最后 restart aeolus-compute。
+  deploy-compute:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: ./.github/actions/setup-ssh
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          user: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+
       - name: Deploy Compute (Python)
         env:
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USER: ${{ secrets.ECS_USER }}
-          ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
         run: |
-          eval "$(ssh-agent -s)"
-          echo "$ECS_SSH_KEY" | tr -d '\r' | ssh-add -
-          # 服务器 ssh.socket + MaxStartups=10:30:100：并发 SSH 连接触顶后新连接会被随机 reset
-          # （2026-11-24 实际踩过：rsync kex_exchange_identification: Connection reset by peer）。
-          # 用 ControlMaster 把本 step 的 ssh/rsync 复用同一条连接（只占 1 个 sshd 槽位），
-          # 探活若仍被 reset 则退避重试 3 次。
-          mkdir -p ~/.ssh && chmod 700 ~/.ssh
-          printf '\n' >> ~/.ssh/config
-          cat >> ~/.ssh/config <<EOF
-          Host $ECS_HOST
-            ControlMaster auto
-            ControlPath /tmp/aeolus-cm-%r@%h:%p
-            ControlPersist 10m
-          EOF
-          chmod 600 ~/.ssh/config
-          for i in 1 2 3; do
-            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$ECS_USER@$ECS_HOST" true && break
-            echo "SSH 探活失败（第 $i/3 次），5s 后重试"
-            sleep 5
-          done
+          SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
           rsync -az \
             --exclude='.venv' --exclude='__pycache__' --exclude='*.pyc' \
             --exclude='*.err' --exclude='*.log' --exclude='logs/' \
-            -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            -e "ssh $SSH_OPTS" \
             services/compute/ \
             "$ECS_USER@$ECS_HOST:/opt/aeolus/services/compute/"
           # ---- 预置 DSH 大 wheel（92.9MiB）----
@@ -305,8 +365,7 @@ jobs:
           # 改由 Actions runner（海外网络）下载后 rsync 到服务器，uv 用 --find-links 本地安装。
           WHEEL_NAME="deepseek_harness_runtime_bin-0.2.2rc2-py3-none-manylinux_2_28_x86_64.whl"
           WHEEL_REL="/opt/aeolus/services/compute/.wheelhouse/$WHEEL_NAME"
-          if ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-               "$ECS_USER@$ECS_HOST" "test -f '$WHEEL_REL'"; then
+          if ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" "test -f '$WHEEL_REL'"; then
             echo "DSH wheel 已在服务器，跳过下载"
           else
             WHEEL_URL=$(python3 - <<'PY'
@@ -325,15 +384,13 @@ jobs:
             mkdir -p /tmp/dsh-wheelhouse
             curl -fsSL --retry 5 --retry-delay 3 "$WHEEL_URL" -o "/tmp/dsh-wheelhouse/$WHEEL_NAME"
             echo "DSH wheel 已在 runner 下载完成，开始 rsync"
-            ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-              "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/services/compute/.wheelhouse'
+            ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/services/compute/.wheelhouse'
             rsync -az \
-              -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+              -e "ssh $SSH_OPTS" \
               /tmp/dsh-wheelhouse/ \
               "$ECS_USER@$ECS_HOST:/opt/aeolus/services/compute/.wheelhouse/"
           fi
-          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-            "$ECS_USER@$ECS_HOST" \
+          ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" \
             'export PATH="$HOME/.local/bin:$PATH"
              cd /opt/aeolus
              rm -f /opt/aeolus/services/compute/analytics/assessment/timeout.py
@@ -344,5 +401,40 @@ jobs:
              # 按 uv.lock 精确复现依赖（含 OpenTelemetry）；--frozen 与 pyproject.toml 不一致会直接报错。
              (cd services/compute && uv sync --frozen --no-dev --find-links .wheelhouse)
              # 重启前预检：otel 包在服务器 venv 内可正常导入，避免 OTEL_ENABLED=true 时服务起不来。
-             (cd services/compute && OTEL_ENABLED=true uv run python -c "import compute_api.otel" && echo "compute otel import OK")
-             systemctl restart aeolus-compute'
+             (cd services/compute && OTEL_ENABLED=true uv run python -c "import compute_api.otel" && echo "compute otel import OK")'
+
+  # ---------- 统一收尾：下发 systemd 单元并重启全部服务 ----------
+  # 等四端代码全部下发完成后再统一重启，避免并行部署期间服务短暂混跑新旧代码，
+  # 也保证仓库里的 .service 单元先于对应服务重启生效。
+  finalize:
+    needs: [deploy-backend, deploy-web, deploy-mobile, deploy-compute]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        uses: ./.github/actions/setup-ssh
+        with:
+          host: ${{ secrets.ECS_HOST }}
+          user: ${{ secrets.ECS_USER }}
+          key: ${{ secrets.ECS_SSH_KEY }}
+
+      - name: Apply systemd units and restart services
+        env:
+          ECS_HOST: ${{ secrets.ECS_HOST }}
+          ECS_USER: ${{ secrets.ECS_USER }}
+        run: |
+          # Phase 5：下发全部 systemd 单元（4 个）并 daemon-reload。
+          # 之前只下发 aeolus-bi-worker.service：其余 3 个单元在仓库里的改动永远不会随
+          # Actions 生效（只有首次 setup.sh 拷过一次）。仓库即单元文件的唯一来源，故每次
+          # 部署统一同步。
+          SSH_OPTS="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/deploy'
+          rsync -az \
+            -e "ssh $SSH_OPTS" \
+            deploy/aeolus-backend.service deploy/aeolus-compute.service \
+            deploy/aeolus-worker.service deploy/aeolus-bi-worker.service \
+            "$ECS_USER@$ECS_HOST:/opt/aeolus/deploy/"
+          ssh $SSH_OPTS "$ECS_USER@$ECS_HOST" \
+            'cp /opt/aeolus/deploy/aeolus-*.service /etc/systemd/system/ && systemctl daemon-reload && systemctl enable aeolus-bi-worker >/dev/null && systemctl restart aeolus-backend aeolus-worker aeolus-bi-worker aeolus-compute'

@@ -18,6 +18,12 @@ on:
   pull_request:
     branches: [main]
 
+# 同一分支/PR 连续推送时自动取消过时的 CI 运行，避免排队与算力浪费；
+# 用 PR 编号或完整 ref 分组，防止 fork 同名分支误取消主干的运行。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-verify:
     runs-on: ubuntu-latest
@@ -85,12 +91,22 @@ jobs:
       # ---------- LangBot 字段同步校验 ----------
       # 渠道凭据字段由上游源码生成（apps/api/scripts/gen-langbot-fields.mjs）。
       # 按固定 commit 浅拉上游并重新生成比对，防止生成文件与上游漂移。
+      # 上游 commit 固定，缓存检出目录可省去每次的 git fetch（约 5–30s）；
+      # key 同时绑定生成脚本 hash，脚本变更时自动失效。
+      - name: Cache LangBot reference
+        uses: actions/cache@v4
+        with:
+          path: .langbot-reference
+          key: ${{ runner.os }}-langbot-ref-44adf39ae340977919511c8b0288870da0387c34-${{ hashFiles('apps/api/scripts/gen-langbot-fields.mjs') }}
+
       # 拉取本身失败（网络抖动 / 上游改仓名）只告警不阻塞：真正要拦的是「拉到之后校验不过」的漂移。
       - name: LangBot fields sync check
         run: |
           LANGBOT_REF=.langbot-reference
           LANGBOT_COMMIT=44adf39ae340977919511c8b0288870da0387c34
-          if (
+          if [ -d "$LANGBOT_REF/.git" ] && [ "$(git -C "$LANGBOT_REF" rev-parse HEAD 2>/dev/null)" = "$LANGBOT_COMMIT" ]; then
+            echo "命中 LangBot 参考缓存（$LANGBOT_COMMIT），跳过 fetch"
+          elif (
             set -e
             git init -q "$LANGBOT_REF"
             cd "$LANGBOT_REF"
@@ -101,14 +117,19 @@ jobs:
             git sparse-checkout set src/langbot/pkg/platform
             git checkout -q -f FETCH_HEAD
           ); then
-            pnpm check:langbot
+            echo "LangBot 源码已就绪（commit $LANGBOT_COMMIT）"
           else
             echo "::warning::未能拉取 LangBot 源码（commit $LANGBOT_COMMIT），本次跳过字段同步校验"
+            exit 0
           fi
+          pnpm check:langbot
 
       # ---------- Compute (Python) ----------
       - name: Setup uv
         uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: 'services/compute/uv.lock'
 
       - name: Sync compute deps (incl. OpenTelemetry)
         run: cd services/compute && uv sync --frozen --no-dev

@@ -1,0 +1,46 @@
+name: Setup SSH
+description: 载入部署私钥、配置 ControlMaster 复用并检查到 ECS 的连通性（供 deploy job 复用）
+
+inputs:
+  host:
+    description: 服务器 IP 或域名
+    required: true
+  user:
+    description: SSH 登录用户
+    required: true
+  key:
+    description: SSH 私钥内容
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Configure ssh-agent and ControlMaster
+      shell: bash
+      env:
+        ECS_HOST: ${{ inputs.host }}
+        ECS_USER: ${{ inputs.user }}
+        ECS_SSH_KEY: ${{ inputs.key }}
+      run: |
+        eval "$(ssh-agent -s)" > /dev/null
+        echo "$ECS_SSH_KEY" | tr -d '\r' | ssh-add -
+        # 把 agent 地址传给本 job 后续 step（每个 step 是独立进程）
+        echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+        # 服务器 ssh.socket + MaxStartups=10:30:100：并发 SSH 连接触顶后新连接会被随机 reset
+        # （2026-11-24 实际踩过：rsync kex_exchange_identification: Connection reset by peer）。
+        # 用 ControlMaster 把多条 ssh/rsync 复用同一条连接（只占 1 个 sshd 槽位）。
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        printf '\n' >> ~/.ssh/config
+        cat >> ~/.ssh/config <<EOF
+        Host $ECS_HOST
+          ControlMaster auto
+          ControlPath /tmp/aeolus-cm-%r@%h:%p
+          ControlPersist 10m
+        EOF
+        chmod 600 ~/.ssh/config
+        # 探活若仍被 reset 则退避重试 3 次，并借此建立 master 连接
+        for i in 1 2 3; do
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$ECS_USER@$ECS_HOST" true && break
+          echo "SSH 探活失败（第 $i/3 次），5s 后重试"
+          sleep 5
+        done
