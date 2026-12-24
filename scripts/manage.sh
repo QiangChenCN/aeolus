@@ -100,10 +100,22 @@ wait_ready() {
   echo "  [fail] $name ${to}s 内未就绪，请查 $LOGDIR"; return 1
 }
 
+# 等待无 HTTP 端口的进程特征串出现（如后端异步 fork 的任务 worker）；返回 0 表示就绪
+wait_proc() {
+  local pat=$1 name=$2 to=${3:-15} i=0
+  while [ "$i" -lt "$to" ]; do
+    if pgrep -f "$pat" >/dev/null 2>&1; then
+      echo "  [ok] $name 已就绪"; return 0
+    fi
+    sleep 1; i=$((i + 1))
+  done
+  echo "  [fail] $name ${to}s 内未就绪，请查 $LOGDIR/worker.log"; return 1
+}
+
 # 健康检查：打印各服务（端口型看端口 + HTTP，worker 型看进程）状态；
 # 全部健康返回 0，否则返回 1（供 start/restart 据此置 rc）。
 health_check() {
-  local all_ok=0
+  local all_ok=1
   echo "=== 服务状态 ==="
   local items=("compute:$CPORT:port:/" "backend:$BPORT:port:/" "web:$WPORT:port:/" "mobile:$MPORT:port:/m/" "worker:0:proc:" "bi-worker:0:proc:")
   for item in "${items[@]}"; do
@@ -312,6 +324,7 @@ cmd_start() {
   local rc=0
   for s in "${SERVICES[@]}"; do
     start_svc_retry "$s" 3 || rc=1
+    if [ "$s" = "backend" ]; then wait_proc "$WPAT" worker 15 || rc=1; fi
   done
   [ "$WITH_WATCHDOG" = "1" ] && { echo "[watchdog]"; start_watchdog; }
   echo; health_check || rc=1
@@ -373,6 +386,9 @@ cmd_restart() {
     # 端口释放窗口：stop 后立刻 start 容易撞上 TIME_WAIT / 旧进程未完全退出
     sleep 1
     start_svc_retry "$s" 3 || rc=1
+    # 后端启动后 WorkerSpawnerService 异步核实心跳并 fork worker，等它就绪再收尾，
+    # 避免 restart 结束瞬间 health_check 撞上拉起窗口误报 [✗] worker 异常。
+    if [ "$s" = "backend" ]; then wait_proc "$WPAT" worker 15 || rc=1; fi
   done
 
   # 按原状态恢复 watchdog（原本没跑就不自作主张拉起）

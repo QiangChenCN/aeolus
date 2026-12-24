@@ -114,7 +114,7 @@ export class HealthService {
 
   async checkWorker(): Promise<ServiceState> {
     try {
-      const p = await this.heartbeat.active();
+      const p = await this.heartbeat.activeAlive();
       return {
         ok: p.count > 0,
         count: p.count,

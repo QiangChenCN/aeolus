@@ -11,7 +11,8 @@ import { WorkerHeartbeatService } from './worker-heartbeat.service';
  * 背景：worker（消费 task_job 队列）原先是独立进程，需人工
  * `node dist/src/main-worker` 拉起；漏起则任务永远「排队中」。
  * 本服务在后端启动时自动拉起并看护它：
- *   · 启动时先看 PG 心跳表是否有存活 worker，有则不重复拉起（避免 restart 后端时产生双份）；
+ *   · 启动时先核实 PG 心跳表里是否有真正存活的 worker（按本机 PID 校验并清理残留心跳），
+ *     有则不重复拉起（避免 restart 后端时产生双份或漏拉）；
  *   · worker 退出（崩溃/异常）自动重启，带退避与防雪崩上限；
  *   · 仅挂在 AppModule（API 进程），不进 WorkerModule，故 worker 进程自身不会再去拉 worker。
  *
@@ -45,10 +46,10 @@ export class WorkerSpawnerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** 初始拉起：先看是否已有存活 worker，避免后端重启时产生第二个实例。 */
+  /** 初始拉起：先核实是否已有真正存活的 worker，避免后端重启时产生第二个实例或漏拉。 */
   private async ensureWorker(): Promise<void> {
     try {
-      const p = await this.heartbeat.active();
+      const p = await this.heartbeat.activeAlive();
       if (p.count > 0) {
         this.logger.log(`检测到已有存活 worker（${p.workers.join(', ')}），本次不重复拉起`);
         return;

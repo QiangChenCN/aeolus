@@ -39,12 +39,19 @@ export class WorkerService implements OnModuleInit, OnModuleDestroy {
     void this.recover();
   }
 
-  onModuleDestroy(): void {
+  async onModuleDestroy(): Promise<void> {
     this.stopFlag = true;
     if (this.tickTimer) clearTimeout(this.tickTimer);
     if (this.recoverTimer) clearInterval(this.recoverTimer);
     if (this.beatTimer) clearInterval(this.beatTimer);
-    void this.heartbeat.release(this.workerId); // 抹掉自己的在线记录
+    // 必须 await：Nest 的 enableShutdownHooks 会等待异步 onModuleDestroy，
+    // 否则进程随 SIGTERM 退出时这条 DELETE 会被丢弃，留下新鲜 last_seen 的幽灵心跳，
+    // 让紧接着重启的后端误判「已有存活 worker」而不拉起新 worker。
+    try {
+      await this.heartbeat.release(this.workerId);
+    } catch (e) {
+      this.logger.warn(`心跳清理失败：${(e as Error).message}`);
+    }
     this.logger.log('worker 正在停止（不再抢占新任务，进行中的任务将由其自行结束）');
   }
 
