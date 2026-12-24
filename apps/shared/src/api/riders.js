@@ -19,6 +19,11 @@ export function fetchRiderSettlement(knightId) {
   return request('/riders/settlement?knightId=' + encodeURIComponent(knightId));
 }
 
+/* 单独查看证件号完整值（档案默认展示脱敏值） */
+export function fetchRiderIdNumber(knightId) {
+  return request('/riders/id-number?knightId=' + encodeURIComponent(knightId));
+}
+
 /* 手动新增骑手：只写本地 rider_roster */
 export function createRider(data) { return request('/riders', j(data)); }
 

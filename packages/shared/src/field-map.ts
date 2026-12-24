@@ -373,7 +373,7 @@ export const KNIGHT_LOCAL_FIELDS: Array<{ col: string; key: string; label: strin
   { col: 'dimission_message', key: 'dimissionMessage', label: '离职原因' },
   { col: 'id_type', key: 'idType', label: '证件类型' },
   { col: 'pre_leave_date', key: 'preLeaveDate', label: '预离职日期' },
-  { col: 'apply_date', key: 'applyDate', label: '申请日期' },
+  { col: 'apply_date', key: 'applyDate', label: '离职申请日期' },
   { col: 'delete_account_date', key: 'deleteAccountDate', label: '删号日期' },
   { col: 'delete_operator', key: 'deleteOperator', label: '删号操作人' },
   { col: 'transfer_date', key: 'transferDate', label: '调站日期' },

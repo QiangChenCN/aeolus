@@ -479,6 +479,22 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     return { ok: true as const, knightId: kid, settlementPrice: str(row.settlement_price) };
   }
 
+  /** 单独查看证件号完整值（列表只展示脱敏值时按需请求）。 */
+  async idNumber(knightId: string, allowed: Set<string> | null = null) {
+    this.assertReady();
+    const kid = str(knightId);
+    if (!kid) throw new BizError('骑手ID不能为空');
+    const row = await this.pg.queryOne<{ department_id: string; id_number: string }>(
+      'SELECT department_id, id_number FROM rider_roster WHERE knight_id = $1',
+      [kid],
+    );
+    if (!row) throw new BizError('骑手不存在');
+    if (allowed && str(row.department_id) && !allowed.has(str(row.department_id))) {
+      throw new BizError('该站点不在你的数据权限范围内');
+    }
+    return { ok: true as const, knightId: kid, idNumber: str(row.id_number) };
+  }
+
   /** 页面读库：筛选/权限/分页都在 SQL 层。 */
   async list(opts: {
     keyword?: string;

@@ -46,6 +46,11 @@ export class RidersService {
     return this.details.settlement(knightId, allowed);
   }
 
+  /** 单独查看证件号完整值（列表/档案默认展示脱敏值）。 */
+  idNumber(knightId: string, allowed: Set<string> | null = null) {
+    return this.details.idNumber(knightId, allowed);
+  }
+
   /** 骑手管理页列表：读 rider_roster 新结构，筛选/权限/分页都在 SQL 层。 */
   listDetailRows(opts: {
     keyword?: string;

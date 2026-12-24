@@ -12,6 +12,7 @@ import { RidersService } from './riders.service';
  *  · GET  /api/riders/detail?keyword=&team=&workStatus=&page=&pageSize=
  *                                                              页面读库展示（view，SQL 层筛选/权限/分页）
  *  · GET  /api/riders/settlement?knightId=                     单独查看结算单价真实值（view，列表仅打码）
+ *  · GET  /api/riders/id-number?knightId=                      单独查看证件号完整值（view，档案默认脱敏）
  *  · POST /api/riders                                          手动新增骑手到 rider_roster（config:write）
  */
 @Controller('api')
@@ -25,7 +26,7 @@ export class RidersController {
   /** 页面列表：读 rider_roster 新结构，筛选/权限/分页都在 SQL 层。 */
   @RequirePerm('view')
   @Get('riders/detail')
-  detail(
+  async detail(
     @Query('keyword') keyword: string,
     @Query('team') team: string,
     @Query('workStatus') workStatus: string,
@@ -33,14 +34,18 @@ export class RidersController {
     @Query('pageSize') pageSize: string,
     @Req() req: Request,
   ) {
-    return this.riders.listDetailRows({
-      keyword,
-      team,
-      workStatus,
-      page: Number(page) || 1,
-      pageSize: Number(pageSize) || 50,
-      allowed: requestAllowedTeamIds(this.auth, this.dataPerm, req),
-    });
+    try {
+      return await this.riders.listDetailRows({
+        keyword,
+        team,
+        workStatus,
+        page: Number(page) || 1,
+        pageSize: Number(pageSize) || 50,
+        allowed: requestAllowedTeamIds(this.auth, this.dataPerm, req),
+      });
+    } catch (e) {
+      return { ok: false, error: (e as Error).message || String(e) };
+    }
   }
 
   /** 单独查看结算单价真实值（列表只返回打码占位）。 */
@@ -49,6 +54,17 @@ export class RidersController {
   settlement(@Query('knightId') knightId: string, @Req() req: Request) {
     try {
       return this.riders.settlement(knightId, requestAllowedTeamIds(this.auth, this.dataPerm, req));
+    } catch (e) {
+      return { ok: false, error: (e as Error).message || String(e) };
+    }
+  }
+
+  /** 单独查看证件号完整值（档案默认展示脱敏值，按需请求）。 */
+  @RequirePerm('view')
+  @Get('riders/id-number')
+  idNumber(@Query('knightId') knightId: string, @Req() req: Request) {
+    try {
+      return this.riders.idNumber(knightId, requestAllowedTeamIds(this.auth, this.dataPerm, req));
     } catch (e) {
       return { ok: false, error: (e as Error).message || String(e) };
     }

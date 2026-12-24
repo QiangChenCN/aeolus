@@ -13,7 +13,7 @@ import { RiderRosterDetailStoreService } from './rider-roster-detail-store.servi
 const ID_LABEL = '骑手ID';
 const MAX_CSV_BYTES = 8 * 1024 * 1024;
 const READ_ONLY_LABELS = new Set(['更新时间']);
-const DATE_LABELS = new Set(['入职日期', '离职日期', '申请日期', '预离职日期']);
+const DATE_LABELS = new Set(['入职日期', '离职日期', '离职申请日期', '预离职日期']);
 /** 在职状态只接受页面展示的文案，不接受 1/2 这类内部编码。 */
 const STATUS_TO_CODE: Record<string, string> = {
   '在职': '1', '离职': '2',
@@ -202,7 +202,7 @@ function checkRow(
         return {
           field: label,
           reason: value === '预离职'
-            ? '「预离职」由申请日期派生，请填写「申请日期」列；在职状态只能填 在职 / 离职'
+            ? '「预离职」由离职申请日期派生，请填写「离职申请日期」列；在职状态只能填 在职 / 离职'
             : '在职状态只能填 在职 / 离职',
         };
       }
