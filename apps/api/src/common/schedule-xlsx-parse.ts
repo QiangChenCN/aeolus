@@ -44,6 +44,11 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** SCHEDULE_HEADERS 的反向视图：归一英文键 → xlsx 中文表头，用于按列定位。 */
+const HEADER_BY_KEY: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(SCHEDULE_HEADERS).map(([header, key]) => [key, header]),
+);
+
 /**
  * 排班导出 xlsx → 排班统计行（调用方侧解析）。
  * 兼容「排班统计」sheet 名带日期前缀（如「2026-11-22至…排班统计」）。
@@ -72,15 +77,16 @@ export function parseScheduleXlsx(buf: Buffer, fileUrl: string): PreScheduleResu
   if (hi < 0) throw new Error(`sheet「${sheetName}」中未找到「${SCHEDULE_ANCHOR_HEADER}」表头`);
 
   const headers = (matrix[hi] || []).map((h) => (h == null ? '' : String(h).trim()));
-  const col = (name: string) => headers.indexOf(name);
-  const cTeam = col(SCHEDULE_HEADERS['团队id']);
-  const cName = col(SCHEDULE_HEADERS['团队名称']);
-  const cDate = col(SCHEDULE_HEADERS['日期']);
-  const cSize = col(SCHEDULE_HEADERS['站点人数']);
-  const cPeriod = col(SCHEDULE_HEADERS['时段']);
-  const cReq = col(SCHEDULE_HEADERS['应排人数']);
-  const cSch = col(SCHEDULE_HEADERS['排班人数']);
-  const cOrder = col(SCHEDULE_HEADERS['预估单量']);
+  // 按英文键查到对应的中文表头再定位列；SCHEDULE_HEADERS 的值是英文键，不能直接匹配表头。
+  const col = (key: string) => headers.indexOf(HEADER_BY_KEY[key] ?? key);
+  const cTeam = col('team_id');
+  const cName = col('team_name');
+  const cDate = col('date');
+  const cSize = col('team_size');
+  const cPeriod = col('period');
+  const cReq = col('required');
+  const cSch = col('scheduled');
+  const cOrder = col('predict_order');
   if ([cTeam, cName, cDate, cPeriod, cReq, cSch].some((i) => i < 0)) {
     throw new Error(
       `sheet「${sheetName}」缺少必需列：${SCHEDULE_REQUIRED_HEADERS.join('/')}`,
