@@ -1,0 +1,95 @@
+{
+  "$comment": "全项目「多键兼容取值」集合的唯一事实源（跨语言：NestJS + Python 计算侧共用）。背景：上游同一语义字段在不同接口/不同批次里会以中文键或英文键出现，落库去重与统计口径都必须按「一组候选键」依次取第一个非空值。各调用方口径不同（落库去重键的候选集合不一致），故按口径分组保留，禁止跨口径合并 —— 合并会改变去重行为。TS 侧见 packages/shared/src/dicts/field-keys.ts，Python 侧见 services/compute/analytics/core/field_dicts.py。",
+  "version": 1,
+  "deliveryStore": {
+    "$comment": "apps/api delivery-store.service.ts：运单实时表落库去重键与站点键。",
+    "orderNoKeys": ["trackingId", "运单id", "platformTrackingId", "订单号", "platformMerchantSeq", "orderNo", "merchantOrderSerial"],
+    "teamKeys": ["teamId", "站点id", "团队ID"]
+  },
+  "assessmentDetailStore": {
+    "$comment": "apps/api assessment-detail-store.service.ts：考核明细落库口径。",
+    "orderNoKeys": ["trackingId", "运单id", "platformTrackingId", "订单号", "orderNo", "orderId"],
+    "teamKeys": ["teamId", "站点id", "teamID", "团队ID"]
+  },
+  "deliveryTimeoutStore": {
+    "$comment": "apps/api delivery-timeout-orders-store.service.ts：超时单落库口径。",
+    "orderNoKeys": ["platformTrackingId", "trackingId", "platformMerchantSeq", "orderNo", "订单号", "merchantOrderSerial", "运单id"],
+    "teamKeys": ["teamId", "团队ID"]
+  },
+  "standardBroadcast": {
+    "$comment": "apps/api standard-broadcast.compute.ts：标准播报取数键。",
+    "riderIdKeys": ["knightId", "骑手ID", "riderId", "riderID"],
+    "riderNameKeys": ["knightName", "骑手姓名", "riderName"],
+    "teamKeys": ["teamId", "团队ID", "站点id"],
+    "acceptKeys": ["assignAtLast", "骑手接单时间"],
+    "createKeys": ["trackingCreatedAt", "运单创建时间", "createTime", "orderCreateTime"]
+  },
+  "computeOrderRules": {
+    "$comment": "services/compute analytics/core/order_rules.py：实时/历史运单取数键（全仓唯一口径来源）。",
+    "riderIdKeys": ["knightId", "骑手ID", "riderId", "riderID"],
+    "riderNameKeys": ["knightName", "骑手姓名", "riderName"],
+    "teamKeys": ["teamId", "团队ID"],
+    "createKeys": ["trackingCreatedAt", "运单创建时间", "createTime", "orderCreateTime"],
+    "acceptKeys": ["assignAtLast", "骑手接单时间"],
+    "platformExpectKeys": ["logisticsPredictDeliveryAt", "平台期望时间"],
+    "deliverKeys": ["completeAt", "骑手送达时间"],
+    "overExpectKeys": ["overPlatfromExpecteTime", "超平台期望送达时长"],
+    "excludeTypeKeys": {
+      "reverse": ["isReverse", "是否逆向单"],
+      "reassign": ["isReassign", "是否改派"]
+    }
+  },
+  "computeViolations": {
+    "$comment": "services/compute analytics/domains/assessment/violations.py：违规明细取数键与中文分类口径。",
+    "teamIdKeys": ["团队ID", "teamId"],
+    "catKeys": ["违规分类", "category"],
+    "typeKeys": ["违规类型", "type"],
+    "statusKeys": ["违规状态", "status"],
+    "reasonKeys": ["违规原因", "reason"],
+    "waybillJoinKeys": ["运单id", "trackingId", "订单号", "platformTrackingId", "orderNo"],
+    "categories": {
+      "投诉": "complaint",
+      "差评": "bad_review",
+      "餐货损": "claim",
+      "取消": "cancel_liable"
+    },
+    "typeContains": {
+      "提前点送达": "early_delivered"
+    },
+    "statusEstablished": "成立",
+    "falseReportTypeSub": "违规取消",
+    "falseReportReasonSub": "虚假报备了商户出货慢",
+    "metricKeys": ["complaint", "bad_review", "claim", "cancel_liable", "early_delivered"]
+  },
+  "computeCompound": {
+    "$comment": "services/compute analytics/domains/assessment/compound.py：复合超时口径取数键。",
+    "finishKeys": ["trackingFinishAt", "运单完成时间"],
+    "typeKeys": ["deliverTypeName", "运单类型", "配送类型名称"],
+    "secondCallKeys": ["isSecondCallOrder", "是否二呼单"]
+  },
+  "computeTimeout": {
+    "$comment": "services/compute analytics/domains/delivery_timeout/timeout.py：超时看板取数键。",
+    "stateDescKeys": ["状态描述", "stateDesc", "statusDesc", "statusName"],
+    "riderIdKeys": ["knightId", "骑手ID", "riderId", "riderID"],
+    "riderNameKeys": ["knightName", "骑手姓名", "riderName"],
+    "falseMarkReasonKeys": ["虚假标记项", "isBogusMarkReasons"],
+    "merchantNameKeys": ["平台商家名称", "platformMerchantName"],
+    "stateKeys": ["状态", "state", "status", "statusCode", "orderStatus"],
+    "orderIdKeys": ["运单ID", "trackingId", "orderId"],
+    "flowNoKeys": ["商家订单流水号", "platformMerchantSeq", "订单号", "orderNo", "platformTrackingId", "平台运单ID", "platformOrderId"],
+    "merchantIdKeys": ["平台商家ID", "platformMerchantId", "shopId", "merchantId"],
+    "teamNameKeys": ["团队/站点名称", "teamName", "站点名称"],
+    "arriveKeys": ["最近到店时间", "arriveAtLast", "骑手到店时间"],
+    "pickupKeys": ["最近取货时间", "fetchAtLast", "骑手取餐时间"],
+    "deliverAtKeys": ["完成时间", "运单完成时间", "completeAt", "骑手送达时间"],
+    "expectKeys": ["平台期望时间", "logisticsPredictDeliveryAt"]
+  },
+  "computeSiteOrders": {
+    "$comment": "services/compute analytics/domains/standard/site_orders.py：站点维度取数键。",
+    "nameKeys": ["teamName", "团队/站点名称", "团队名称"]
+  },
+  "computeBoard": {
+    "$comment": "services/compute analytics/domains/assessment/board.py：考核看板取数键。",
+    "weatherLevelKeys": ["weatherGradeName", "天气等级", "weatherLevel"]
+  }
+}

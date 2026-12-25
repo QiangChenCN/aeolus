@@ -12,7 +12,7 @@ import { DeliveryController } from './delivery.controller';
  * 看板定位：把「实时运单明细」这一份原始层数据直接摊开给人看 —— 按天 / 站点 / 关键字
  * 查单，不再经过任何聚合计算。因此这里**没有** Python 计算依赖，也没有内部读端点：
  *   · `DeliveryStoreService`   `delivery_realtime` 表的本看板侧读写方（代码不跨看板共享）；
- *   · `DeliveryRefreshService` 刷新取数（复用共享底座 `OrdersFetchService`，落同一张表）；
+ *   · `DeliveryRefreshService` 刷新取数（复用共享底座 `DeliveryFetchService`，落同一张表）；
  *   · `DeliveryController`     看板 HTTP 入口（`/orders` 查询、`/refresh` 刷新）。
  *
  * 依赖：PgModule 是 @Global，PgService 直接注入；`FetchModule` 提供底层取数与

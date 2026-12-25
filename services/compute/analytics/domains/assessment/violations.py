@@ -37,6 +37,7 @@ import json
 import datetime
 
 from common import nest_client
+from analytics.core import field_dicts as FD
 from analytics.core import order_rules as OR
 
 BJ = datetime.timezone(datetime.timedelta(hours=8))
@@ -45,36 +46,32 @@ BJ = datetime.timezone(datetime.timedelta(hours=8))
 # 经 Nest 内部端点读取（端点按天返回全站行，本模块不再解析全站文件）。
 VIOLATIONS_PATH = "/api/assessment-internal/violations"
 
+# 取数键与中文分类口径的事实源：packages/shared/src/dicts/field-keys.json
+# （与 NestJS 侧共用同一份，Python 只读派生；禁止在此另抄一份）。
+#
 # 指标键 ← CSV「违规分类」原始名（精确相等）。
-CATEGORIES = {
-    "投诉": "complaint",
-    "差评": "bad_review",
-    "餐货损": "claim",
-    "取消": "cancel_liable",
-}
+CATEGORIES = FD.VIOLATIONS_CATEGORIES
 # 指标键 ← CSV「违规类型」原始名的子串（真实取值形如 `提前点送达（索赔）`，故用包含匹配）。
-TYPE_CONTAINS = {
-    "提前点送达": "early_delivered",
-}
-STATUS_ESTABLISHED = "成立"
+TYPE_CONTAINS = FD.VIOLATIONS_TYPE_CONTAINS
+STATUS_ESTABLISHED = FD.VIOLATIONS_STATUS_ESTABLISHED
 # 全部可在 count_violations 中统计的指标键（顺序即前端展示顺序）。
-METRIC_KEYS = ("complaint", "bad_review", "claim", "cancel_liable", "early_delivered")
+METRIC_KEYS = FD.VIOLATIONS_METRIC_KEYS
 # 「会话失效」错误码等已由 Nest 侧统一处理，本模块不再持有副本。
 
-TEAM_ID_KEYS = ("团队ID", "teamId")
-CAT_KEYS = ("违规分类", "category")
-TYPE_KEYS = ("违规类型", "type")
-STATUS_KEYS = ("违规状态", "status")
-REASON_KEYS = ("违规原因", "reason")
+TEAM_ID_KEYS = FD.VIOLATIONS_TEAM_ID_KEYS
+CAT_KEYS = FD.VIOLATIONS_CAT_KEYS
+TYPE_KEYS = FD.VIOLATIONS_TYPE_KEYS
+STATUS_KEYS = FD.VIOLATIONS_STATUS_KEYS
+REASON_KEYS = FD.VIOLATIONS_REASON_KEYS
 
 # 虚假报备商户出餐慢取消：违规类型子串 + 违规原因子串（业务确认口径）
-FALSE_REPORT_TYPE_SUB = "违规取消"
-FALSE_REPORT_REASON_SUB = "虚假报备了商户出货慢"
+FALSE_REPORT_TYPE_SUB = FD.VIOLATIONS_FALSE_REPORT_TYPE_SUB
+FALSE_REPORT_REASON_SUB = FD.VIOLATIONS_FALSE_REPORT_REASON_SUB
 
 # 违规明细 ↔ 运单「高比单」JOIN 用的运单标识键：违规明细用「运单号」，运单明细用
 # 「运单id / trackingId」，订单号 orderNo 作兜底键。同一运单在两侧取数口径下可能以
 # 不同标识出现，故多键建索引，提升命中率（保守：未命中不计入高比单）。
-WAYBILL_JOIN_KEYS = ("运单id", "trackingId", "订单号", "platformTrackingId", "orderNo")
+WAYBILL_JOIN_KEYS = FD.VIOLATIONS_WAYBILL_JOIN_KEYS
 
 
 def _pick(row, keys):

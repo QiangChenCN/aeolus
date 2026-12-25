@@ -9,8 +9,14 @@
  * 仍需建服务文件 + FetchModule 注册 + Controller 端点（带 @RequirePerm）。
  */
 
-export type SourceTrigger = '手动' | '定时' | '自动' | '任务管线' | '内部调用' | '外部调用';
 export type SourceAuth = 'aeolus' | 'quark' | 'dingtalk' | 'none';
+
+export interface SourceEndpoint {
+  method: 'GET' | 'POST';
+  path: string;
+  /** 该入口的中文功能说明。 */
+  desc: string;
+}
 
 export interface SourceCatalogItem {
   id: string;
@@ -22,9 +28,8 @@ export interface SourceCatalogItem {
   service: string;
   /** 服务源文件（相对仓库根），仅详情可见。 */
   file: string;
-  trigger: SourceTrigger;
   /** 对外 HTTP 入口；空数组表示只被内部服务调用。 */
-  endpoints: string[];
+  endpoints: SourceEndpoint[];
   /** 依赖的登录态，供前端结合现有状态胶囊渲染徽标。 */
   dependsOn: SourceAuth;
   /** 主要落盘 / 数据表，仅详情可见。 */
@@ -43,56 +48,58 @@ export interface SourceCatalogItem {
 
 export const SOURCE_CATALOG: SourceCatalogItem[] = [
   {
-    id: 'orders',
+    id: 'delivery-fetch',
     name: '运单明细导出',
     tags: ['导出'],
-    desc: '按时间窗拉取风神运单明细，仅走异步导出、无分页兜底，是运单/超时/考核等看板的共同取数入口。',
-    service: 'OrdersFetchService',
-    file: 'apps/api/src/infra/fetch/sources/orders-fetch.service.ts',
-    trigger: '手动',
-    endpoints: ['GET /api/fetch/orders', 'POST /api/fetch/refresh-orders', 'POST /api/fetch/orders-raw'],
+    desc: '按日期/站点/时间窗完整导出风神运单明细，走三段式异步导出、无分页兜底。连接器只取数，出口是上游 xlsx 原始字节。',
+    service: 'DeliveryFetchService',
+    file: 'apps/api/src/infra/fetch/sources/delivery-fetch.service.ts',
+    endpoints: [
+      { method: 'GET', path: '/api/fetch/orders', desc: '按日期/时间窗/站点三段式导出运单明细，直接返回上游 xlsx 文件' },
+    ],
     dependsOn: 'aeolus',
     storage: [],
-    linked: ['运单明细', '配送超时', '考核看板', '标准达成'],
-    rawKinds: ['orders'],
+    linked: [],
     params: [
-      'team_ids：风神站点 ID 列表，导出时按站点过滤（数字数组或逗号分隔）；不传则全站',
+      'team_ids：风神站点 ID 列表，导出时按站点过滤（逗号分隔）；不传则全站',
       'date：日期（YYYY-MM-DD，北京时间，默认今天）',
+      'start_ms / end_ms：毫秒时间窗；不传时按 date 取全天',
       'time_field：时间字段，可选 trackingCreated / platformBooked / trackingFinish（默认 trackingFinish）',
-      'start_ms / end_ms：毫秒时间窗（orders-raw 端点）；不传时按 date 取全天',
-      'teams：站点列表（refresh-orders 端点，导出时按这些站点过滤并落盘）',
+      'force=1：跳过结果缓存强制重取',
     ],
-    notes: '取数由 DeliveryExportService 承担：三段式异步导出（触发 → 轮询 → 取签名 URL → 下载 xlsx）并解析成中英双键行，失败或残缺直接报错（无分页兜底）。字段映射（中文表头 ↔ 英文键）收敛在 @aeolus/shared 公共字典，导出与 API 共用。\n服务本身不落盘，只返回行数据。\n下游调用方：\n标准达成阶段 0 → runtime/raw/orders_*（按站点分组落 JSON 文件）\n运单明细看板 → PG delivery_realtime（整日覆盖写）\n配送超时看板 → PG delivery_realtime（整日覆盖写）\n考核看板 → PG delivery_realtime（实时整日覆盖）/ PG delivery_history（与运单明细看板共用，每日 04:00 滚动回补）',
+    notes: '完整取数由 DeliveryFetchService.fetchOrders 编排：先 cookie 探活（无效则登录取 cookie 再探活），再由 DeliveryExportService 做三段式异步导出（触发 → 轮询 → 取签名 URL → 下载 xlsx），失败或返回空时直接报出真实错误。\n出口是**上游 xlsx 原始字节**（Buffer），不解析、不做字段映射；xlsx → 行的解析由调用方调用 common/delivery-xlsx-parse.ts 的 parseXlsxBytes（字段映射口径收敛在 @aeolus/shared 公共字典 CN2EN）。',
   },
   {
     id: 'delivery-query',
     name: '运单明细查询',
     tags: ['API'],
-    desc: '运单明细实时查询基座：按 日期/站点/骑手 实时打 queryTracking，返回归一化明细行，不落盘。与「运单明细导出」互补——导出整站落库免限流，本基座交互式点查即时返回。',
+    desc: '按 日期/站点/骑手 实时打 queryTracking，返回上游原始明细行，不落盘。与「运单明细导出」互补——导出走异步三段式，本基座交互式点查即时返回。',
     service: 'DeliveryQueryService',
     file: 'apps/api/src/infra/fetch/sources/delivery-query.service.ts',
-    trigger: '外部调用',
-    endpoints: ['GET /api/fetch/orders-query'],
+    endpoints: [
+      { method: 'GET', path: '/api/fetch/orders-query', desc: '按日期/站点/骑手实时查询运单明细（展示列投影在调用方）' },
+    ],
     dependsOn: 'aeolus',
     storage: [],
-    linked: ['OrdersFetchService（导出后对账打第 1 页）', '其他程序 / AI Agent 调用'],
+    linked: ['其他程序 / AI Agent 调用'],
     params: [
       'date：日期 YYYY-MM-DD（北京时间，默认今天）',
       'team_ids：风神站点 ID，逗号分隔；不传=全站（下推 teamIds）',
       'rider：骑手 ID 或姓名（下推 knightInfo，仅返回该骑手单据）',
       'time_field：trackingFinish / trackingCreated / platformBooked（默认 trackingFinish）',
     ],
-    notes: '两层职责：底层 query() 单次请求（OrdersFetchService 对账用）；编排层 queryOrders() 含下推/翻页/切片/会话自愈/限流退避/归一化/去重。\n返回 {ok, date, team_ids, rider, total, rows, columns, elapsed_sec, truncated, stats}。rows 为归一化行（与 /api/delivery/orders 同构）。\n站点/骑手均下推上游，通常命中少量页；全站无骑手且单日>9000 单时按 4 时段切片（可能数十秒）。翻页上限 190 页，超限 truncated=true。',
+    notes: 'queryOrders() 含下推/翻页/切片；cookie 探活由 AeolusCookieService 负责，会话失效、限流等错误直接报出真实错误。\n连接器只取数，出口是**上游原始行**；展示列投影（时间格式化 / 枚举翻译 / 布尔）是调用方的事（modules/delivery/delivery-normalize 的 normalizeOrderRow）。\n返回 {ok, date, team_ids, rider, total, rows, columns, elapsed_sec, truncated}。\n站点/骑手均下推上游，通常命中少量页；全站无骑手且单日>9000 单时按 4 时段切片（可能数十秒）。翻页上限 190 页，超限 truncated=true。\n⚠️ 运维须知：上游 queryTracking 有**按分钟计费的大页配额** —— pageSize=50 的翻页请求在配额耗尽时被拒（REQUEST_TOO_FREQUENT /「请求太频繁」），而 pageSize=1 的探活仍放行；本连接器按约定**不做退避重试**，遇限流立即如实报错，调用方需自行重试（间隔建议 ≥ 1 分钟）。',
   },
   {
     id: 'violation-csv',
     name: '违规处罚明细导出',
     tags: ['导出'],
-    desc: '按时间窗导出违规处罚明细 CSV，供考核看板与申诉提醒任务复用。',
+    desc: '按时间窗导出违规处罚明细 CSV，供考核看板与申诉提醒任务复用。连接器只取数，出口是上游 CSV 原始字节（GBK，解码由调用方做）。',
     service: 'ViolationFetchService',
     file: 'apps/api/src/infra/fetch/sources/violation-fetch.service.ts',
-    trigger: '内部调用',
-    endpoints: ['POST /api/fetch/violation-csv'],
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/violation-csv', desc: '按毫秒时间窗导出违规处罚 CSV 原始字节与下载地址' },
+    ],
     dependsOn: 'aeolus',
     storage: ['PG violation_realtime', 'PG violation'],
     linked: ['考核看板', '申诉提醒任务'],
@@ -105,8 +112,10 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '违规处罚明细分页查询接口，支持站点/骑手下推、逐日与时段切片、单日/区间全量；另有每日定时回补历史表。',
     service: 'ViolationListFetchService',
     file: 'apps/api/src/infra/fetch/sources/violation-list-fetch.service.ts',
-    trigger: '定时',
-    endpoints: ['POST /api/fetch/violation-list', 'POST /api/fetch/violation-range'],
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/violation-list', desc: '违规处罚明细分页查询，支持站点/骑手下推' },
+      { method: 'POST', path: '/api/fetch/violation-range', desc: '违规处罚明细整段区间全量，自动翻页与切片' },
+    ],
     dependsOn: 'aeolus',
     storage: ['PG violation'],
     linked: ['违规处罚看板', '考核看板'],
@@ -116,7 +125,7 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
       'rider：骑手 ID 或姓名，下推上游',
       'page_no / page_size：单页查询参数（violation-list 默认 1/10；violation-range 默认 200）',
     ],
-    notes: '字段映射与 CSV 导出共用 @aeolus/shared 公共字典的违规区块，行归一后按违规编号去重。\n整段全量先逐日切开；单日总量超 9000 且无下推时再按 4 时段切片，避免上游跨度/翻页上限。\n限流走 AIMD + 指数退避；会话失效强制重登后重试。每日 03:00 回补任务写入历史表 violation。',
+    notes: '字段映射与 CSV 导出共用 @aeolus/shared 公共字典的违规区块（normalizeViolationRow / violationId）。\n连接器只取数，出口是**上游原始行**；字典归一是调用方的事。\n整段全量先逐日切开；单日总量超 9000 且无下推时再按 4 时段切片，避免上游跨度/翻页上限。\ncookie 探活由 AeolusCookieService 负责，会话失效、限流等错误直接报出真实错误。',
   },
   {
     id: 'attendance',
@@ -124,10 +133,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '按站点与时间点拉取在线/考勤快照，标准达成链路按站调用。',
     service: 'AttendanceFetchService',
     file: 'apps/api/src/infra/fetch/sources/attendance-fetch.service.ts',
-    trigger: '内部调用',
     endpoints: [
-      'POST /api/fetch/attendance-raw',
-      'POST /api/fetch/attendance-snapshot（取数并清空重写快照表）',
+      { method: 'POST', path: '/api/fetch/attendance-raw', desc: '单站实时考勤原始 JSON' },
+      { method: 'POST', path: '/api/fetch/attendance-snapshot', desc: '单站实时考勤取数并刷新实时考勤快照' },
     ],
     dependsOn: 'aeolus',
     storage: ['biz.attendance_realtime（payload JSONB，清空重写）'],
@@ -139,8 +147,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '按站点与日期拉取排班目标数据，标准达成链路按站调用。',
     service: 'ScheduleFetchService',
     file: 'apps/api/src/infra/fetch/sources/schedule-fetch.service.ts',
-    trigger: '内部调用',
-    endpoints: ['POST /api/fetch/sched-raw'],
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/sched-raw', desc: '单站按天拉取排班统计原始行' },
+    ],
     dependsOn: 'aeolus',
     storage: ['runtime/raw/sched_*'],
     linked: ['标准达成'],
@@ -149,11 +158,12 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
   {
     id: 'schedule-export',
     name: '排班统计导出取数',
-    desc: '多站导出排班统计 xlsx，解析为站×日×时段排班满足率，供排班出勤「预排班」tab。',
+    desc: '多站导出排班统计 xlsx，连接器只取数（返回原始字节），解析为站×日×时段排班满足率由调用方做，供排班出勤「预排班」tab。',
     service: 'ScheduleExportFetchService',
     file: 'apps/api/src/infra/fetch/sources/schedule-export.service.ts',
-    trigger: '内部调用',
-    endpoints: ['POST /api/fetch/sched-export'],
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/sched-export', desc: '多站导出排班统计 xlsx（调用方解析为各时段满足率）' },
+    ],
     dependsOn: 'aeolus',
     storage: [],
     linked: ['排班出勤'],
@@ -165,8 +175,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '拉取商站任务列表原始 JSON，供任务管线渲染图片并推送钉钉。',
     service: 'BoardFetchService',
     file: 'apps/api/src/infra/fetch/sources/board-fetch.service.ts',
-    trigger: '任务管线',
-    endpoints: ['POST /api/run（task_id=task_board）'],
+    endpoints: [
+      { method: 'POST', path: '/api/run', desc: '任务中心下发任务：task_id=task_board' },
+    ],
     dependsOn: 'aeolus',
     storage: ['runtime/jobs/board/out/task_list_raw.json'],
     linked: ['任务中心'],
@@ -175,15 +186,16 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
   {
     id: 'contact-im',
     name: 'IM 电联取数',
-    desc: '从 Quark/FBI 报表拉取电联与 IM 回复明细，直接返回看板所需行列结构。',
+    desc: '从 Quark/FBI 报表拉取电联与 IM 回复明细，连接器只取数（返回原始响应体），透视表展开由调用方做。',
     service: 'ContactImFetchService',
     file: 'apps/api/src/infra/fetch/sources/contact-im-fetch.service.ts',
-    trigger: '手动',
-    endpoints: ['POST /api/fetch/contact-im'],
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/contact-im', desc: '按日期/大区从 Quark/FBI 报表取电联与 IM 回复透视表' },
+    ],
     dependsOn: 'quark',
     storage: [],
     linked: ['IM 电联看板'],
-    notes: '报表 ID 473269 / 数据集 77667002，依赖 Quark DA cookie。',
+    notes: '报表 ID 473269 / 数据集 77667002，依赖 Quark DA cookie。\n连接器只取数，出口是 WidgetAction 原始响应文本；透视表展开与列名映射在调用方侧（common/quark-report-parse.ts 的 parseContactImReport），字段定义在共享包 @aeolus/shared（CONTACT_IM_FIELD_*）。',
   },
   {
     id: 'teams',
@@ -191,8 +203,10 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '拉取全量站点目录并落盘，5 分钟缓存；风神不可达时回落本地缓存，前端与 Python 共用。',
     service: 'TeamsFetchService',
     file: 'apps/api/src/infra/fetch/sources/teams-fetch.service.ts',
-    trigger: '内部调用',
-    endpoints: ['GET /api/fetch/teams', 'GET /api/teams'],
+    endpoints: [
+      { method: 'GET', path: '/api/fetch/teams', desc: '全量风神站点目录，?force=1 跳过缓存强制重取' },
+      { method: 'GET', path: '/api/teams', desc: '站点目录（按用户站点数据权限过滤后下发）' },
+    ],
     dependsOn: 'aeolus',
     storage: ['runtime/teams.json'],
     linked: ['站点配置', '各看板站点选择器', 'Python 计算侧'],
@@ -204,8 +218,10 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '考核看板专用的实时/历史运单取数，支持手动刷新、自动刷新与每日 04:00 历史回补。',
     service: 'AssessmentDeliveryFetchService',
     file: 'apps/api/src/modules/assessment/assessment-delivery-fetch.service.ts',
-    trigger: '自动',
-    endpoints: ['POST /api/assessment-fetch/delivery', 'POST /api/assessment-fetch/backfill-history'],
+    endpoints: [
+      { method: 'POST', path: '/api/assessment-fetch/delivery', desc: '抓当日全站运单明细（兼容旧调用）' },
+      { method: 'POST', path: '/api/assessment-fetch/backfill-history', desc: '历史回补：按日期回补运单历史数据' },
+    ],
     dependsOn: 'aeolus',
     storage: ['PG delivery_realtime', 'PG assessment_backfill_state'],
     linked: ['考核看板'],
@@ -217,8 +233,10 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '考核看板专用的实时/历史违规取数，支持手动刷新、自动刷新与每日 04:00 历史回补。',
     service: 'AssessmentViolationFetchService',
     file: 'apps/api/src/modules/assessment/assessment-violation-fetch.service.ts',
-    trigger: '自动',
-    endpoints: ['POST /api/assessment-fetch/violation', 'POST /api/assessment-fetch/backfill-history'],
+    endpoints: [
+      { method: 'POST', path: '/api/assessment-fetch/violation', desc: '按日期拉取考核违规明细（手动刷新带冷却）' },
+      { method: 'POST', path: '/api/assessment-fetch/backfill-history', desc: '历史回补：按日期回补违规历史数据' },
+    ],
     dependsOn: 'aeolus',
     storage: ['PG violation_realtime', 'PG violation', 'PG assessment_backfill_state'],
     linked: ['考核看板'],
@@ -230,8 +248,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '拉取考核口径的商家拜访/回访记录，自动取数时尽力而为调用。',
     service: 'VisitFetchService',
     file: 'apps/api/src/modules/assessment/visit-fetch.service.ts',
-    trigger: '自动',
-    endpoints: ['POST /api/assessment-fetch/visit'],
+    endpoints: [
+      { method: 'POST', path: '/api/assessment-fetch/visit', desc: '拉取商家拜访/回访记录' },
+    ],
     dependsOn: 'aeolus',
     storage: ['PG visit_history'],
     linked: ['考核看板'],
@@ -242,8 +261,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '配送超时看板刷新时拉取运单明细并写入实时表，供 Python 计算服务读取。',
     service: 'DeliveryTimeoutRefreshService',
     file: 'apps/api/src/modules/delivery-timeout/delivery-timeout-refresh.service.ts',
-    trigger: '手动',
-    endpoints: ['POST /api/delivery-timeout/refresh'],
+    endpoints: [
+      { method: 'POST', path: '/api/delivery-timeout/refresh', desc: '同步拉取当日运单明细' },
+    ],
     dependsOn: 'aeolus',
     storage: ['PG delivery_realtime'],
     linked: ['配送超时看板'],
@@ -254,8 +274,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '全系统唯一的 openDingTalkId 获取入口：先读缓存，未命中再按姓名搜索通讯录，不写花名册。',
     service: 'DingtalkIdBaseService',
     file: 'apps/api/src/modules/dingtalk-id/dingtalk-id-base.service.ts',
-    trigger: '任务管线',
-    endpoints: ['POST /api/notify/station-managers/resolve（手动解析入口）'],
+    endpoints: [
+      { method: 'POST', path: '/api/notify/station-managers/resolve', desc: '手动解析站点负责人 openDingTalkId' },
+    ],
     dependsOn: 'dingtalk',
     storage: ['runtime/manager_ids_cache.json'],
     linked: ['钉钉通知', '站点负责人配置', '任务管线'],
@@ -267,8 +288,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '按 hitTime 时间窗分页拉取 QC 判定列表；申诉任务复用同一基座。',
     service: 'OrangeStormFetchService',
     file: 'apps/api/src/infra/fetch/sources/orange-storm-fetch.service.ts',
-    trigger: '任务管线',
-    endpoints: ['POST /api/run（task_id=orange_storm / orange_storm_appeal）'],
+    endpoints: [
+      { method: 'POST', path: '/api/run', desc: '任务中心下发任务：task_id=orange_storm / orange_storm_appeal' },
+    ],
     dependsOn: 'aeolus',
     storage: ['runtime/jobs/orange_storm/out/', 'runtime/jobs/orange_storm_appeal/out/'],
     linked: ['任务中心'],
@@ -280,8 +302,9 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     desc: '按规则 ID 拉取规则文档正文并落盘为 HTML/Markdown。',
     service: 'RuledocFetchService',
     file: 'apps/api/src/infra/fetch/sources/ruledoc-fetch.service.ts',
-    trigger: '任务管线',
-    endpoints: ['POST /api/run（task_id=rule_doc）'],
+    endpoints: [
+      { method: 'POST', path: '/api/run', desc: '任务中心下发任务：task_id=rule_doc' },
+    ],
     dependsOn: 'aeolus',
     storage: ['runtime/jobs/ruledoc/out/rule_doc_*'],
     linked: ['任务中心'],
@@ -290,11 +313,12 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
   {
     id: 'equipment',
     name: '装备点亮取数',
-    desc: '拉取骑手装备数据并生成点亮/未点亮 CSV，供通知链路使用。',
+    desc: '拉取骑手装备数据（连接器只取数，返回 Quark 报表原始响应体），生成点亮/未点亮 CSV 由任务管线做，供通知链路使用。',
     service: 'EquipmentFetchService',
     file: 'apps/api/src/infra/fetch/sources/equipment-fetch.service.ts',
-    trigger: '任务管线',
-    endpoints: ['POST /api/run（task_id=task_equipment）'],
+    endpoints: [
+      { method: 'POST', path: '/api/run', desc: '任务中心下发任务：task_id=task_equipment' },
+    ],
     dependsOn: 'aeolus',
     storage: ['runtime/jobs/equipment/out/rider_equipment_*'],
     linked: ['任务中心'],

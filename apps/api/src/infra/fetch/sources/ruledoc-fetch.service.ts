@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 骑士规则中心取数（移植自 get_data/ruledoc.py，单一来源）。
@@ -34,10 +33,7 @@ export class RuleQueryError extends Error {
 
 @Injectable()
 export class RuledocFetchService {
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   async queryRule(
     ruleId: number | string,
@@ -46,9 +42,8 @@ export class RuledocFetchService {
   ): Promise<Record<string, any>> {
     const ck = cookie || (await this.cookies.ensure());
     const defaultBody = { params: { request: { isHistory, id: ruleId } } };
-    const { url, body } = await this.sourceConfig.override(
-      'ruledoc', { ruleId, isHistory }, RULEDOC_API, defaultBody,
-    );
+    const url = RULEDOC_API;
+    const body = defaultBody;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
     let resp: Record<string, any>;

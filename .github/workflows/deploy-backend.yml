@@ -377,6 +377,17 @@ jobs:
             -e "ssh $SSH_OPTS" \
             services/compute/ \
             "$ECS_USER@$ECS_HOST:/opt/aeolus/services/compute/"
+          # 跨语言字典事实源：Python 计算侧（services/compute/analytics/core/field_dicts.py）
+          # 与 NestJS 侧共用 packages/shared/src/dicts/*.json（同一份口径，禁各抄一份）。
+          # 服务器上的 packages/shared/src/ 来自最初 setup.sh 的 git clone，不随 CI 更新 ——
+          # 不同步的话计算侧会读到旧口径（甚至文件缺失导致 compute 启动失败）。
+          # 只同步 dicts/ 子目录（其余 TS 源码服务器用不到），--delete 保证不残留旧字典文件。
+          ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+            "$ECS_USER@$ECS_HOST" 'mkdir -p /opt/aeolus/packages/shared/src/dicts'
+          rsync -az --delete \
+            -e "ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            packages/shared/src/dicts/ \
+            "$ECS_USER@$ECS_HOST:/opt/aeolus/packages/shared/src/dicts/"
           # ---- 预置 DSH 大 wheel（92.9MiB）----
           # 服务器直连 PyPI 下载大文件曾中断（2026-11-28 uv sync SSH exit 255）。
           # 改由 Actions runner（海外网络）下载后 rsync 到服务器，uv 用 --find-links 本地安装。

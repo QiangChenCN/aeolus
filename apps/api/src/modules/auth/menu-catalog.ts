@@ -214,7 +214,7 @@ export const MENU_CATALOG: MenuNode[] = [
           { key: 'qweather', title: '和风天气凭证', perm: 'admin:qweather' },
         ],
       },
-      { key: 'sys:sources', title: '取数基座', icon: 'Connection', kind: 'sys-sources', perm: 'view', actions: [{ key: 'view', title: '查看', perm: 'view' }] },
+      { key: 'sys:sources', title: '数据连接器', icon: 'Connection', kind: 'sys-sources', perm: 'view', actions: [{ key: 'view', title: '查看', perm: 'view' }] },
       { key: 'sys:rbac', title: '权限管理', icon: 'Tools', kind: 'rbac', perms: ['admin:users', 'admin:roles', 'admin:data-perm'] },
       { key: 'sys:rbac-users', title: '权限管理 · 账号', kind: 'rbac-users', perm: 'admin:users', hidden: true, actions: [{ key: 'manage', title: '增删改账号/改密/解绑', perm: 'admin:users' }] },
       // 菜单可见性已并入角色管理弹窗，不再有独立「菜单权限」页签节点

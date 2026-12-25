@@ -1,14 +1,23 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { Body, Controller, ForbiddenException, Get, Logger, Post, Query, Req } from '@nestjs/common';
-import type { Request } from 'express';
+import {
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  Logger,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import type { Request, Response } from 'express';
 import { requestAllowedTeamIds } from '../../common/perm-request.util';
 import { AuthService } from '../../modules/auth/auth.service';
 import { DataPermService } from '../../modules/auth/data-perm.service';
 import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service';
-import { OrdersFetchService } from './sources/orders-fetch.service';
-import { FetchPaceService } from './runners/fetch-pace.service';
+import { DeliveryFetchService } from './sources/delivery-fetch.service';
 import { RefreshAllService } from './runners/refresh-all.service';
-import { TIME_FIELDS, TIME_FIELD, DeliveryQueryService } from './sources/delivery-query.service';
+import { TIME_FIELD, DeliveryQueryService } from './sources/delivery-query.service';
 import { QuarkCredsService } from './creds/quark-creds.service';
 import { TeamsFetchService } from './sources/teams-fetch.service';
 import { ContactImFetchService } from './sources/contact-im-fetch.service';
@@ -22,13 +31,17 @@ import { ViolationListFetchService } from './sources/violation-list-fetch.servic
 import { ViolationStoreService } from './storage/violation-store.service';
 import { RealtimeStoreService } from './storage/realtime-store.service';
 import { ViolationSchedulerService } from './runners/violation-scheduler.service';
-import { DELIVERY_COLUMNS } from '../../modules/delivery/delivery-normalize';
+import { DELIVERY_COLUMNS, normalizeOrderRow } from '../../modules/delivery/delivery-normalize';
 import { todayYmd } from '../../common/date.util';
 import {
   AttendanceRealtimeStoreService,
   buildAttendancePayload,
 } from './storage/attendance-realtime-store.service';
 import { RawCacheService } from './storage/raw-cache.service';
+import { normalizeViolationRow } from '@aeolus/shared';
+import { decodeCsvBytes } from '../../common/csv';
+import { parseScheduleXlsx } from '../../common/schedule-xlsx-parse';
+import { parseContactImReport } from '../../common/quark-report-parse';
 
 /** 北京时间（UTC+8）某天的 [00:00:00.000, 23:59:59.999] 毫秒区间。 */
 function dayRangeMs(date: string): [number, number] {
@@ -40,8 +53,7 @@ export class FetchController {
   private readonly logger = new Logger(FetchController.name);
 
   constructor(
-    private readonly orders: OrdersFetchService,
-    private readonly pace: FetchPaceService,
+    private readonly orders: DeliveryFetchService,
     private readonly refreshAll: RefreshAllService,
     private readonly quark: QuarkCredsService,
     private readonly teams: TeamsFetchService,
@@ -104,13 +116,6 @@ export class FetchController {
     return { ok: true, ...(await this.quark.cacheStatus()) };
   }
 
-  /** 当前节奏状态（AIMD 下限 / 当前间隔 / 碰撞次数 / 抓取统计）。 */
-  @RequirePerm('view')
-  @Get('pace')
-  paceStats() {
-    return { ok: true, stats: this.pace.statsSnapshot() };
-  }
-
   /**
    * 全量站点目录（原 Python `get_data/teams.py` + `server.py::_fetch_all_teams`）。
    *
@@ -128,49 +133,50 @@ export class FetchController {
   }
 
   /**
-   * 拉取指定日期的运单明细（不落盘，用于验证取数链路）。
-   * 可选 team_ids（逗号分隔的风神站点 ID）按站点导出；不传则全站。
+   * 运单明细导出（**纯取数**）：cookie 探活 → 三段式异步导出 → 直接吐上游 xlsx 原文。
+   *
+   * 连接器只负责取数，因此本端点的响应体就是上游那份 xlsx 文件本身
+   * （Content-Type: xlsx，Content-Disposition: attachment），
+   * **不做解析、不做字段映射**；要行请自行解析该文件。
+   *
+   * 查询参数：
+   *   ?date=YYYY-MM-DD        北京时间某天全天（缺省今天）
+   *   &start_ms=&end_ms=      任意毫秒时间窗（给了就覆盖 date）
+   *   &team_ids=1,2,3         风神站点 ID，逗号分隔；不传=全站（按上游 teamIds 下推）
+   *   &time_field=trackingFinish|trackingCreated|platformBooked
+   *   &force=1                跳过协调器快照缓存
    */
   @RequirePerm('view')
   @Get('orders')
   async fetchOrders(
     @Req() req: Request,
+    @Res() res: Response,
     @Query('date') date?: string,
+    @Query('start_ms') startMs?: string,
+    @Query('end_ms') endMs?: string,
     @Query('time_field') timeField?: string,
     @Query('team_ids') teamIds?: string,
     @Query('force') force?: string,
-  ) {
+  ): Promise<void> {
     const d = date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-    const [startMs, endMs] = dayRangeMs(d);
+    const [dayStart, dayEnd] = dayRangeMs(d);
+    const s = startMs != null && startMs !== '' ? Number(startMs) : dayStart;
+    const e = endMs != null && endMs !== '' ? Number(endMs) : dayEnd;
+    const tf = timeField || TIME_FIELD;
     const teams = this.scopedTeams(teamIds, req);
-    const key = `fetch:orders:${d}:${timeField || TIME_FIELD}:${(teams || []).join(',')}`;
-    const t0 = Date.now();
-    const rows = await this.coordinator.run({
-      key,
+    const buf = await this.coordinator.run<Buffer>({
+      key: `fetch:orders:${s}:${e}:${tf}:${(teams || []).join(',') || 'all'}`,
       scope: teams,
       ttlMs: force === '1' ? 0 : 60_000,
-      fetch: async () => {
-        this.pace.statsReset();
-        return this.orders.fetchOrders(startMs, endMs, timeField || TIME_FIELD, teams);
-      },
+      fetch: () => this.orders.fetchOrders(Number(s), Number(e), tf, teams),
     });
-    const elapsed = (Date.now() - t0) / 1000;
-
-    const byTeam: Record<string, number> = {};
-    for (const r of rows) {
-      const tid = String(r['teamId'] ?? r['team_id'] ?? '_unknown');
-      byTeam[tid] = (byTeam[tid] || 0) + 1;
-    }
-    return {
-      ok: true,
-      date: d,
-      time_field: timeField || TIME_FIELD,
-      available_time_fields: TIME_FIELDS,
-      rows: rows.length,
-      by_team: byTeam,
-      elapsed_sec: Math.round(elapsed * 10) / 10,
-      stats: this.pace.statsSnapshot(),
-    };
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="orders_${d}.xlsx"`);
+    res.setHeader('Content-Length', String(buf.length));
+    res.end(buf);
   }
 
   /**
@@ -183,9 +189,14 @@ export class FetchController {
    *   &time_field=trackingFinish|trackingCreated|platformBooked
    *
    * 返回 {ok, date, time_field, team_ids, rider, total, rows, columns,
-   *       elapsed_sec, truncated, stats}。rows 为归一化后的运单明细行（与
+   *       elapsed_sec, truncated}。rows 为归一化后的运单明细行（与
    * /api/delivery/orders 同构），columns 为列定义；不落盘。
    * 站点/骑手均下推到上游，通常只命中少量页；全站且无骑手的大单量日会按 4 时段切片。
+   *
+   * ⚠️ 上游 queryTracking 有**按分钟计费的大页配额**：pageSize=50 的翻页请求在配额
+   * 耗尽时被拒（REQUEST_TOO_FREQUENT /「请求太频繁」），而 pageSize=1 的探活仍放行。
+   * 失败时按本控制器惯例返回 {ok:false, error:<上游真实文案>}，便于调用方区分
+   * 「限流」与「会话失效」——不要只看 HTTP 码。
    */
   @RequirePerm('view')
   @Get('orders-query')
@@ -198,16 +209,22 @@ export class FetchController {
     @Query('force') force?: string,
   ) {
     const teams = this.scopedTeams(teamIds, req);
-    const result = await this.coordinator.run({
-      key: `fetch:orders-query:${date || ''}:${timeField || ''}:${(teams || []).join(',')}:${rider || ''}`,
-      scope: teams,
-      ttlMs: force === '1' ? 0 : 30_000,
-      fetch: () => this.querySvc.queryOrders({ date, timeField, teamIds: teams, rider }),
-    });
-    return {
-      ...result,
-      columns: DELIVERY_COLUMNS.map((c) => ({ key: c.key, label: c.label, kind: c.kind })),
-    };
+    try {
+      const result = await this.coordinator.run({
+        key: `fetch:orders-query:${date || ''}:${timeField || ''}:${(teams || []).join(',')}:${rider || ''}`,
+        scope: teams,
+        ttlMs: force === '1' ? 0 : 30_000,
+        fetch: () => this.querySvc.queryOrders({ date, timeField, teamIds: teams, rider }),
+      });
+      return {
+        ...result,
+        // 连接器只取数（上游原始行）；展示列投影由调用方（这里）做。
+        rows: result.rows.map(normalizeOrderRow),
+        columns: DELIVERY_COLUMNS.map((c) => ({ key: c.key, label: c.label, kind: c.kind })),
+      };
+    } catch (e) {
+      return this.fail(e);
+    }
   }
 
   /**
@@ -224,58 +241,6 @@ export class FetchController {
     const t0 = Date.now();
     const r = await this.refreshAll.refreshOrders(teams, d);
     return { ...r, date: d, elapsed_sec: Math.round((Date.now() - t0) / 100) / 10 };
-  }
-
-  /**
-   * 只取数、不落盘，把原始行直接返回给调用方（供 Python 编排层回调）。
-   * 反爬节奏/限流退避/会话重登都在本进程完成，Python 侧只负责分组落盘与聚合计算。
-   * 可传 start_ms/end_ms，或只传 date（缺省今天）。
-   */
-  @RequirePerm('view')
-  @Post('orders-raw')
-  async ordersRaw(
-    @Req() req: Request,
-    @Body() b: {
-      start_ms?: number;
-      end_ms?: number;
-      date?: string;
-      time_field?: string;
-      team_ids?: Array<string | number> | string;
-    },
-  ) {
-    let s = b.start_ms;
-    let e = b.end_ms;
-    if (s == null || e == null) {
-      const d = b.date || new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-      const [a, z] = dayRangeMs(d);
-      s = a;
-      e = z;
-    }
-    const teams = this.scopedTeams(b.team_ids, req);
-    const t0 = Date.now();
-    const rows = await this.coordinator.runScoped<Record<string, unknown>[], Record<string, unknown>[]>({
-      key: `fetch:orders-raw:${s}:${e}:${b.time_field || TIME_FIELD}`,
-      scope: teams,
-      ttlMs: 60_000,
-      coalesceMs: 200,
-      fetch: (union) => {
-        this.pace.statsReset();
-        return this.orders.fetchOrders(Number(s), Number(e), b.time_field || TIME_FIELD, union);
-      },
-      rowsOf: (result) => result,
-      teamOf: (row) => {
-        const r = row as Record<string, unknown>;
-        const id = r['teamId'] ?? r['team_id'];
-        return id == null || id === '' ? undefined : String(id);
-      },
-      project: (_full, filtered) => filtered as Record<string, unknown>[],
-    });
-    return {
-      ok: true,
-      rows,
-      elapsed_sec: Math.round((Date.now() - t0) / 100) / 10,
-      stats: this.pace.statsSnapshot(),
-    };
   }
 
   // ───────────── 阶段 1+ 三路取数（考勤 / 排班 / 违规 CSV）─────────────
@@ -362,7 +327,8 @@ export class FetchController {
 
   /**
    * 排班统计导出（预排班看板）：多站 team_ids + start/end → 各时段排班满足率行。
-   * 三段式取数（触发导出 → OSS 下载 xlsx → 解析）由 ScheduleExportFetchService 承担。
+   * 三段式取数（触发导出 → OSS 下载 xlsx）由 ScheduleExportFetchService 承担（只取数）；
+   * xlsx → 排班统计行的解析在本端点（调用方）做。
    */
   @RequirePerm('view')
   @Post('sched-export')
@@ -378,14 +344,15 @@ export class FetchController {
       return { ok: false, error: 'team_ids（或 team_id）/ start / end 必填' };
     }
     try {
-      const r = await this.scheduleExport.fetchStats(ids, b.start, b.end, b.cookie);
+      const raw = await this.scheduleExport.fetchStats(ids, b.start, b.end, b.cookie);
+      const r = parseScheduleXlsx(raw.buf, raw.fileUrl);
       return { ok: true, rows: r.rows, periods: r.periods, file_url: r.file_url };
     } catch (e) {
       return this.fail(e);
     }
   }
 
-  /** 违规处罚 CSV，返回 `{text, file_url}`。 */
+  /** 违规处罚 CSV（原始字节取回后由调用方按 GBK 解码），返回 `{text, file_url}`。 */
   @RequirePerm('view')
   @Post('violation-csv')
   async violationCsv(@Body() b: { start_ms?: number; end_ms?: number; cookie?: string }) {
@@ -394,7 +361,7 @@ export class FetchController {
     }
     try {
       const r = await this.violation.downloadCsv(Number(b.start_ms), Number(b.end_ms), b.cookie);
-      return { ok: true, text: r.text, file_url: r.fileUrl };
+      return { ok: true, text: decodeCsvBytes(r.buf), file_url: r.fileUrl };
     } catch (e) {
       return this.fail(e);
     }
@@ -541,10 +508,10 @@ export class FetchController {
           b.cookie,
           { teamIds: union, rider: b.rider },
         ),
-        rowsOf: (result) => result.rows,
+        rowsOf: (result) => result.rows.map(normalizeViolationRow),
         teamOf: (row) => {
           const v = row as Record<string, unknown>;
-          const id = v['teamId'] ?? v['team_id'] ?? v['team'];
+          const id = v['teamId'] ?? v['team_id'] ?? v['team'] ?? v['团队ID'];
           return id == null || id === '' ? undefined : String(id);
         },
         project: (result, rows) => ({
@@ -640,15 +607,17 @@ export class FetchController {
       return { ok: false, error: 'startDate / endDate 必填（YYYY-MM-DD）' };
     }
     try {
-      const view = await this.coordinator.run({
+      const raw = await this.coordinator.run({
         key: `fetch:contact-im:${b.startDate}:${b.endDate}:${(b.region || []).join(',')}`,
         ttlMs: 60_000,
-        fetch: () => this.contactImSvc.fetchReportView({
+        fetch: () => this.contactImSvc.fetchRaw({
           startDate: b.startDate!,
           endDate: b.endDate!,
           region: Array.isArray(b.region) ? b.region : [],
         }),
       });
+      // 连接器只取数（原始响应体）；透视表展开由调用方做。
+      const view = parseContactImReport(raw);
       return {
         ok: true,
         shape: view.shape,

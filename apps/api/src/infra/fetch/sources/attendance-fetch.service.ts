@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 实时考勤取数（移植自 get_data/attendance.py，单一来源）。
@@ -49,10 +48,7 @@ function isRetryable(e: unknown): boolean {
 
 @Injectable()
 export class AttendanceFetchService {
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   private async requestOnce(
     url: string,
@@ -86,9 +82,8 @@ export class AttendanceFetchService {
     const defaultBody = {
       params: { request: { teamId, timeCode: String(timeCode), shiftedOffline: 0 } },
     };
-    const { url, body } = await this.sourceConfig.override(
-      'attendance', { teamId, timeCode: String(timeCode) }, ATTENDANCE_API, defaultBody,
-    );
+    const url = ATTENDANCE_API;
+    const body = defaultBody;
     let lastErr: unknown;
     for (let attempt = 0; attempt <= RETRY_DELAY_MS.length; attempt++) {
       try {

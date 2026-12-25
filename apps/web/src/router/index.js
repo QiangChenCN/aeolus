@@ -214,8 +214,8 @@ const routes = [
           { path: 'minio', name: 'credentials-minio', component: MinioSettingsView, meta: { title: 'MinIO 凭证', kind: 'sys-minio', id: '', perm: 'admin:minio' } },
           { path: 'qweather', name: 'credentials-qweather', component: QweatherSettingsView, meta: { title: '和风天气凭证', kind: 'sys-qweather', id: '', perm: 'admin:qweather' } },
         ] },
-      // 取数基座目录：只读盘点页，所有登录用户可看（详情内部信息由后端按权限收敛）
-      { path: 'settings/sources', name: 'sources', component: SourceRegistryView, meta: { title: '取数基座', kind: 'sys-sources', perm: 'view' } },
+      // 数据连接器目录：只读盘点页，所有登录用户可看（详情内部信息由后端按权限收敛）
+      { path: 'settings/sources', name: 'sources', component: SourceRegistryView, meta: { title: '数据连接器', kind: 'sys-sources', perm: 'view' } },
       // 旧路径深链兼容：机器人相关地址统一指向新一级模块
       { path: 'cron', redirect: { name: 'schedules' } },
       { path: 'settings/aeolus', redirect: { name: 'credentials-aeolus' } },

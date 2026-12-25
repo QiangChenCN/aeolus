@@ -99,7 +99,14 @@ export const CN2EN: Record<string, string> = {
   是否二呼单: 'isSecondCallOrder',
 };
 
-/** 布尔列：导出用「是/否」，下游只认 0/false/空，需标准化为布尔。 */
+/** 英文真名 → 中文表头（由 CN2EN 反向生成，唯一事实源仍是正向表）。 */
+export const EN2CN: Record<string, string> = Object.fromEntries(
+  Object.entries(CN2EN).map(([cn, en]) => [en, cn]),
+);
+
+/**
+ * 布尔列：导出用「是/否」，下游只认 0/false/空，需标准化为布尔。
+ */
 export const BOOL_EN = new Set<string>([
   'isCheat',
   'isReverse',

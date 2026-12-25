@@ -41,6 +41,7 @@ month_summary(team_id, date)：从当月 1 号累加到 date，逐日读原始�
 import datetime
 
 from analytics.core import cache as CACHE
+from analytics.core import field_dicts as FD
 from analytics.core import order_rules as OR
 
 BJ = datetime.timezone(datetime.timedelta(hours=8))
@@ -48,9 +49,10 @@ BJ = datetime.timezone(datetime.timedelta(hours=8))
 # ---- 取数键（live 英文键 / 导出中文键兼容）----
 PLATFORM_EXPECT_KEYS = OR.PLATFORM_EXPECT_KEYS          # logisticsPredictDeliveryAt / 平台期望时间
 DELIVER_KEYS = OR.DELIVER_KEYS                          # completeAt / 骑手送达时间
-FINISH_KEYS = ("trackingFinishAt", "运单完成时间")        # 终态时间（保留供 finish_ms 兜底，已不再用于归属过滤）
-TYPE_KEYS = ("deliverTypeName", "运单类型", "配送类型名称")   # 即时单 / 预订单
-SECOND_CALL_KEYS = ("isSecondCallOrder", "是否二呼单")
+# 取数键的事实源：packages/shared/src/dicts/field-keys.json（与 NestJS 侧共用同一份）。
+FINISH_KEYS = FD.COMPOUND_FINISH_KEYS                   # 终态时间（保留供 finish_ms 兜底，已不再用于归属过滤）
+TYPE_KEYS = FD.COMPOUND_TYPE_KEYS                       # 即时单 / 预订单
+SECOND_CALL_KEYS = FD.COMPOUND_SECOND_CALL_KEYS         # 是否二呼单
 
 # ---- 分段阈值（秒）----
 T_NONE = 480        # <=8min 不考核

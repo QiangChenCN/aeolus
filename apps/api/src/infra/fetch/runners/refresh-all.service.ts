@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OrdersFetchService, OrderRow } from '../sources/orders-fetch.service';
-import { FetchPaceService } from './fetch-pace.service';
+import { DeliveryFetchService } from '../sources/delivery-fetch.service';
+import { parseXlsxBytes, OrderRow } from '../../../common/delivery-xlsx-parse';
 import { RawCacheService } from '../storage/raw-cache.service';
 import { StandardRawStoreService } from '../storage/standard-raw-store.service';
 import {
@@ -87,8 +87,7 @@ export class RefreshAllService {
   private readonly logger = new Logger(RefreshAllService.name);
 
   constructor(
-    private readonly orders: OrdersFetchService,
-    private readonly pace: FetchPaceService,
+    private readonly orders: DeliveryFetchService,
     private readonly raw: RawCacheService,
     private readonly stdStore: StandardRawStoreService,
     private readonly attStore: AttendanceRealtimeStoreService,
@@ -107,13 +106,13 @@ export class RefreshAllService {
     perTeam: { team: string; rows: number; saved: boolean }[];
     /** 抓取返回里实际出现的站点 id（含无 teamId 的 _unknown），用于诊断「配置站 vs 账号可见站」错配。 */
     distinctTeams: string[];
-    stats: unknown;
   }> {
     const [startMs, endMs] = dayRangeMs(date);
-    this.pace.statsReset();
     this.logger.log(`开始阶段 0：站点 ${teams.join(',')}，日期 ${date}`);
 
-    const rows = await this.orders.fetchOrders(startMs, endMs, 'trackingFinish', teams);
+    // 连接器只取数：拿回上游 xlsx 原始字节 → 调用方解析成行再分组落盘。
+    const buf = await this.orders.fetchOrders(startMs, endMs, 'trackingFinish', teams);
+    const rows = parseXlsxBytes(buf);
 
     const grouped = new Map<string, OrderRow[]>();
     for (const r of rows) {
@@ -152,7 +151,6 @@ export class RefreshAllService {
       hit,
       perTeam,
       distinctTeams: [...grouped.keys()],
-      stats: this.pace.statsSnapshot(),
     };
   }
 

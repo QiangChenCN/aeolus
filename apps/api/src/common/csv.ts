@@ -3,6 +3,16 @@
  * 支持：引号包裹、字段内逗号/换行、双引号转义、CRLF/LF、UTF-8 BOM。
  */
 
+/**
+ * CSV 原始字节 → 文本（调用方侧解码）。
+ *
+ * 风神风控处罚导出固定为 **GBK** 字节。连接器只负责把字节取回来，
+ * 解码口径统一收敛在这里，避免各处各写一份 `TextDecoder('gbk')` 走偏。
+ */
+export function decodeCsvBytes(buf: Buffer): string {
+  return new TextDecoder('gbk').decode(buf);
+}
+
 /** 解析为二维数组（首行为表头也照常返回）。 */
 export function parseCsvRows(text: string): string[][] {
   const s = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;

@@ -21,7 +21,6 @@ export class SourceRegistryController {
       tags: s.tags || [],
       desc: s.desc,
       service: s.service,
-      trigger: s.trigger,
       endpoints: s.endpoints,
       dependsOn: s.dependsOn,
       linked: s.linked,

@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OrdersFetchService, OrderRow } from '../../infra/fetch/sources/orders-fetch.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
+import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse';
 import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
 import { todayYmd } from '../../common/date.util';
 import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service';
@@ -7,7 +8,7 @@ import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-sto
 /**
  * 配送超时看板的**独立**刷新入口（不依赖标准达成的 `RefreshRunnerService` 编排）。
  *
- * 与标准达成共享的只剩**底层取数**：`OrdersFetchService.fetchOrders`（风神运单，一次拉全站）。
+ * 与标准达成共享的只剩**底层取数**：`DeliveryFetchService.fetchOrders`（风神运单，一次拉全站）。
  * 落盘却在 2026-10-21 彻底分家 —— 结果写本看板自己的 PG 表
  * `delivery_realtime`（实时运单明细），**不再写**
  * `apps/api/runtime/raw/orders_{team}_{date}.json`，也不再依赖考核看板的
@@ -43,7 +44,7 @@ export class DeliveryTimeoutRefreshService {
   private readonly logger = new Logger(DeliveryTimeoutRefreshService.name);
 
   constructor(
-    private readonly orders: OrdersFetchService,
+    private readonly orders: DeliveryFetchService,
     private readonly raw: RawCacheService,
     private readonly store: DeliveryTimeoutOrdersStoreService,
   ) {}
@@ -67,7 +68,10 @@ export class DeliveryTimeoutRefreshService {
 
     let rows: OrderRow[];
     try {
-      rows = await this.orders.fetchOrders(startMs, endMs, 'trackingFinish');
+      // 连接器只取数（xlsx 原始字节），解析由调用方做。
+      rows = parseXlsxBytes(
+        await this.orders.fetchOrders(startMs, endMs, 'trackingFinish'),
+      );
     } catch (e) {
       const why = `运单取数失败：${(e as Error).message}`;
       this.logger.error(why);

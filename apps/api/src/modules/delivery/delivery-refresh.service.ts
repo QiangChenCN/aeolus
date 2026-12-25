@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OrdersFetchService, OrderRow } from '../../infra/fetch/sources/orders-fetch.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
+import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse';
 import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
 import { todayYmd } from '../../common/date.util';
 import { DeliveryStoreService } from './delivery-store.service';
@@ -7,7 +8,7 @@ import { DeliveryStoreService } from './delivery-store.service';
 /**
  * 运单明细看板的刷新入口（`POST /api/delivery/refresh`）。
  *
- * 与配送超时看板「共享的只剩底层取数」`OrdersFetchService.fetchOrders`（风神运单，一次拉全站）；
+ * 与配送超时看板「共享的只剩底层取数」`DeliveryFetchService.fetchOrders`（风神运单，一次拉全站）；
  * 落库写的是同一张 `delivery_realtime`，且**写入口径刻意与配送超时刷新保持一致**
  * （时间维度固定 trackingFinish、整日覆盖写、只落有 teamId 的行）——
  * 这样两个入口刷出来的明细完全等价，不会因为「谁最后刷」而让别的看板数字跳变。
@@ -34,7 +35,7 @@ export class DeliveryRefreshService {
   private readonly logger = new Logger(DeliveryRefreshService.name);
 
   constructor(
-    private readonly orders: OrdersFetchService,
+    private readonly orders: DeliveryFetchService,
     private readonly raw: RawCacheService,
     private readonly store: DeliveryStoreService,
   ) {}
@@ -65,7 +66,10 @@ export class DeliveryRefreshService {
 
     let rows: OrderRow[];
     try {
-      rows = await this.orders.fetchOrders(startMs, endMs, 'trackingFinish');
+      // 连接器只取数（xlsx 原始字节），解析由调用方做。
+      rows = parseXlsxBytes(
+        await this.orders.fetchOrders(startMs, endMs, 'trackingFinish'),
+      );
     } catch (e) {
       const why = `运单取数失败：${(e as Error).message}`;
       this.logger.error(why);

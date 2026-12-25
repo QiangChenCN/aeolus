@@ -34,6 +34,13 @@
 <script setup>
 import { ref, watch } from 'vue';
 import { fetchPersonnelChanges } from '../../api/personnel.js';
+import {
+  CHANGE_DOT_TYPES,
+  CHANGE_LABELS,
+  CHANGE_TAG_TYPES,
+  FIELD_LABELS,
+  STATUS_LABELS,
+} from '../../dicts/personnel-changes.js';
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -50,24 +57,13 @@ const total = ref(0);
 const page = ref(1);
 const pageSize = 20;
 
-const CHANGE_LABELS = {
-  create: '新增建档', delete: '删除', transfer: '调店',
-  transfer_position: '岗位调整', status: '状态变更', edit: '资料修改',
-};
-const FIELD_LABELS = {
-  name: '姓名', knight_id: '骑手ID', mobile: '手机号', team_id: '所属站点',
-  work_type: '工作类型', position: '岗位', username: '关联账号',
-  id_card_last4: '证件尾号', status: '状态', hired_at: '入职日期', left_at: '离职日期', note: '备注',
-};
-const STATUS_LABELS = { active: '在职', quit: '离职', suspended: '停用' };
-
 function label(t) { return CHANGE_LABELS[t] || t || '—'; }
 function fieldLabel(f) { return f ? (FIELD_LABELS[f] || f) : ''; }
 function dotType(t) {
-  return { create: 'primary', delete: 'danger', transfer: 'warning', transfer_position: 'warning', status: 'success', edit: 'info' }[t] || 'info';
+  return CHANGE_DOT_TYPES[t] || 'info';
 }
 function tagType(t) {
-  return { create: 'success', delete: 'danger', transfer: 'warning', transfer_position: 'warning', status: 'success', edit: 'info' }[t] || 'info';
+  return CHANGE_TAG_TYPES[t] || 'info';
 }
 
 function displayValue(field, v) {

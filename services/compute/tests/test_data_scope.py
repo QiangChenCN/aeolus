@@ -152,4 +152,4 @@ def test_python_no_longer_triggers_relogin():
 
 # 注：原 3 个 `orders_fetch.Session` 用例（重登上限 / 重登后恢复 / 限流不重登）随之删除 ——
 # 本地运单拉取路径已按「取数归 NestJS」移除，那次重登编排的等价实现在 Nest 侧
-# （`fetch-pace` + `orders-fetch`，由 `refresh-runner.spec.ts` 覆盖编排层）。
+# （`fetch-pace` + `delivery-fetch`，由 `refresh-runner.spec.ts` 覆盖编排层）。

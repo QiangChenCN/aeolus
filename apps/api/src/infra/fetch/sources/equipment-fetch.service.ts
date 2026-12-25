@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { QuarkCreds, QuarkCredsService } from '../creds/quark-creds.service';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 骑手装备点亮明细取数。
  *
  * 数据接口：Quark/Aeolus FBI 平台报表（reportId=860325）。
  * 凭证（DA cookie / 三件套 token）由 QuarkCredsService 统一兑换，
- * 本服务只负责「构造 params → POST WidgetAction → 解析二维表」。
+ * 本服务只负责「构造 params → POST WidgetAction → 拿回**原始响应体**」。
+ *
+ * **本服务只取数**：出口是 WidgetAction 的原始响应文本，不解析二维表。
+ * 解析在调用方侧（`common/quark-report-parse.ts` 的 `parseEquipmentReport`）。
  */
 export const EQUIPMENT_URL =
   'https://quark.alibaba.com/fbi/.json' +
@@ -64,10 +66,7 @@ export function defaultDates(): { start: string; end: string; asOf: string } {
 
 @Injectable()
 export class EquipmentFetchService {
-  constructor(
-    private readonly creds: QuarkCredsService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly creds: QuarkCredsService) {}
 
   /** 构造与 curl 等价的 params（逐字段对照 Python build_payload）。 */
   buildPayload(
@@ -121,7 +120,7 @@ export class EquipmentFetchService {
   ): Promise<string> {
     const payload = this.buildPayload(reportToken, secure, start, end, asOf, metaTime);
     const body = new URLSearchParams({ params: JSON.stringify(payload) }).toString();
-    const url = await this.sourceConfig.overrideUrl('equipment', EQUIPMENT_URL);
+    const url = EQUIPMENT_URL;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
     try {
@@ -137,44 +136,20 @@ export class EquipmentFetchService {
     }
   }
 
-  /** 从响应里抽出二维表 → { headers, rows, labels }。 */
-  parseRows(raw: string): { headers: string[]; rows: any[][]; labels: Record<string, string> } {
-    const j = JSON.parse(raw);
-    const val = (j.data || {}).value || {};
-    const cols: any[] = val.columns || [];
-    const headers: string[] = [];
-    const labels: Record<string, string> = {};
-    for (const c of cols) {
-      const cell = (c.cells || [{}])[0];
-      const p = cell.props || {};
-      const guid = p.guid || '';
-      const label = p.label || p.title || p.name || guid;
-      headers.push(guid);
-      if (guid) labels[guid] = label;
-    }
-    const rowsRaw: any[] = val.values || [];
-    const rows: any[][] = [];
-    for (const r of rowsRaw) {
-      if (Array.isArray(r)) {
-        rows.push(r.map((cell) => (cell && typeof cell === 'object' ? cell.v : cell)));
-      } else if (r && typeof r === 'object') {
-        rows.push(headers.map((h) => r[h]));
-      }
-    }
-    return { headers, rows, labels };
-  }
-
   /**
-   * 一站式取数：拿凭证 → POST → 解析。
+   * 一站式取数：拿凭证 → POST → 返回**原始响应体**。
    * 若响应是 HTML（DA cookie 失效被踢回登录页）→ 强制重兑凭证后重试。
+   *
+   * 出口是 WidgetAction 的原始响应文本（不含任何解析）；调用方自行用
+   * `common/quark-report-parse.ts` 的 `parseEquipmentReport` 展开二维表。
    */
-  async fetchReportView(opts: {
+  async fetchRaw(opts: {
     startDate: string;
     endDate: string;
     asOf: string;
     maxAttempts?: number;
     log?: (s: string) => void;
-  }): Promise<ReportView> {
+  }): Promise<string> {
     const maxAttempts = opts.maxAttempts ?? 3;
     const log = opts.log ?? (() => undefined);
     let lastErr: unknown;
@@ -203,12 +178,13 @@ export class EquipmentFetchService {
         continue;
       }
       try {
-        const { headers, rows, labels } = this.parseRows(raw);
-        return { headers, rows, labels, raw };
+        JSON.parse(raw);
       } catch (e) {
         lastErr = e;
-        log(`  ! 响应解析失败：${(e as Error).message}`);
+        log(`  ! 响应不是合法 JSON：${(e as Error).message}`);
+        continue;
       }
+      return raw;
     }
     throw new Error(`取数失败（尝试 ${maxAttempts} 次）：${(lastErr as Error)?.message ?? lastErr}`);
   }

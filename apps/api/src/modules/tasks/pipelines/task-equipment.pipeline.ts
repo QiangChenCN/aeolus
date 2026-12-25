@@ -6,6 +6,7 @@ import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handle
 import { Pipeline } from '../pipeline';
 import { TaskHandlersService } from '../task-handlers.service';
 import { EquipmentFetchService, defaultDates } from '../../../infra/fetch/sources/equipment-fetch.service';
+import { parseEquipmentReport } from '../../../common/quark-report-parse';
 import { ReportRenderService } from '../../render/report-render.service';
 import { MinioService } from '../../media/minio.service';
 import { DingtalkService } from '../../dingtalk/dingtalk.service';
@@ -117,7 +118,9 @@ export class TaskEquipmentPipeline implements TaskHandler {
 
     p.stage('fetch', '取数', async () => {
       ctx.log(`[fetch] 日期窗口 ${start} ~ ${end}（as_of=${asOf}）`);
-      const rv = await this.equipment.fetchReportView({ startDate: start, endDate: end, asOf, log: (s) => ctx.log(s) });
+      const raw = await this.equipment.fetchRaw({ startDate: start, endDate: end, asOf, log: (s) => ctx.log(s) });
+      // 连接器只取数（原始响应体）；二维表解析由调用方做。
+      const rv = parseEquipmentReport(raw);
       if (!rv.rows.length) throw new TaskStop('报表无数据，终止。');
       state.names = rv.headers.map((h) => rv.labels[h] || h);
       state.rows = rv.rows;

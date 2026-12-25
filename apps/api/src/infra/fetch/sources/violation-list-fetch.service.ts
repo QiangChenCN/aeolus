@@ -1,25 +1,16 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import {
-  STATIC_HEADERS,
-  ViolationApiError,
-  isViolationAuthError,
-} from './violation-fetch.service';
-import {
-  FetchPaceService,
-  MAX_RETRIES,
-  RELOGIN_MAX,
-  RELOGIN_BACKOFF_BASE,
-} from '../runners/fetch-pace.service';
-import { normalizeViolationRow, violationId } from '@aeolus/shared';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
+import { STATIC_HEADERS, ViolationApiError } from './violation-fetch.service';
 
 /**
  * 违规处罚明细列表取数（独立于 `violation-fetch.service.ts` 的 CSV 下载）。
  *
  * 上游：风神 `violationOrderAeolusCenterApi.queryList/1.0`（分页 JSON 列表）。
- * 与 CSV 下载共用请求头、错误类型与会话失效判定；编排层补齐下推、逐日/时段切片、
- * 限流退避、重登自愈与按违规编号去重。
+ * cookie 探活 / 失效重登由 AeolusCookieService 负责；会话失效、限流等错误直接抛真实错误，
+ * 不做反爬节奏、退避重试与去重。
+ *
+ * **本服务只取数**：出口是上游列表项的**原始行**（不做字典归一）。
+ * 需要「中文规范键」的调用方自行用 `@aeolus/shared` 的 `normalizeViolationRow` 归一。
  */
 export const VIOLATION_LIST_URL =
   'https://httpizza.ele.me/xtop/xtop.lpd.quality.control.violation.violationOrderAeolusCenterApi.queryList/1.0';
@@ -43,22 +34,13 @@ const MAX_PAGES = 200;
 const DAY_MS = 86400000;
 const OFFSET_MS = 8 * 3600 * 1000;
 
-type ViolationRow = Record<string, string>;
+type ViolationRow = Record<string, unknown>;
 
 @Injectable()
 export class ViolationListFetchService {
-  private readonly logger = new Logger(ViolationListFetchService.name);
+  constructor(private readonly cookies: AeolusCookieService) {}
 
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly pace: FetchPaceService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
-
-  /**
-   * 单页查询（保留原有位置参数签名，供控制器与排查脚本调用）。
-   * 会话失效强制重登后重试；限流 / 网络失败按 AIMD + 指数退避处理。
-   */
+  /** 单页查询（保留原有位置参数签名，供控制器与排查脚本调用）。 */
   async queryList(
     startMs: number,
     endMs: number,
@@ -68,59 +50,10 @@ export class ViolationListFetchService {
     filters?: ViolationPushFilters,
   ): Promise<any> {
     const ck = cookie || (await this.cookies.ensure());
-    return this.queryWithCookie(ck, startMs, endMs, pageNo, pageSize, !cookie, filters);
+    return this.doQuery(ck, startMs, endMs, pageNo, pageSize, filters);
   }
 
-  private async queryWithCookie(
-    ck: string,
-    startMs: number,
-    endMs: number,
-    pageNo: number,
-    pageSize: number,
-    allowRelogin: boolean,
-    filters?: ViolationPushFilters,
-  ): Promise<any> {
-    let current = ck;
-    let relogins = 0;
-    let attempt = 0;
-    for (;;) {
-      try {
-        this.pace.bump('requests');
-        const out = await this.doQuery(current, startMs, endMs, pageNo, pageSize, filters);
-        this.pace.reward();
-        this.pace.bump('ok');
-        return out;
-      } catch (e) {
-        if (
-          e instanceof ViolationApiError &&
-          isViolationAuthError(e) &&
-          allowRelogin &&
-          relogins < RELOGIN_MAX
-        ) {
-          relogins += 1;
-          this.pace.bump('relogin');
-          this.logger.warn(`违规列表会话失效，重登第 ${relogins} 次后重试`);
-          current = await this.cookies.relogin();
-          await this.pace.backoffSleep(RELOGIN_BACKOFF_BASE, relogins - 1);
-          attempt = 0;
-          continue;
-        }
-        if (this.pace.isThrottle(e)) {
-          this.pace.penalize();
-          this.pace.bump('throttle');
-        } else {
-          this.pace.penalizeNet();
-          this.pace.bump('failed');
-        }
-        if (attempt >= MAX_RETRIES) throw e;
-        this.pace.bump('retries');
-        await this.pace.backoffSleep(undefined, attempt);
-        attempt += 1;
-      }
-    }
-  }
-
-  /** 单次请求（不含重试），成功返回上游 result。 */
+  /** 单次请求，成功返回上游 result。 */
   private async doQuery(
     ck: string,
     startMs: number,
@@ -140,15 +73,8 @@ export class ViolationListFetchService {
     if (filters?.rider?.trim()) request.knightInfo = filters.rider.trim();
 
     const defaultBody = { params: { request } };
-    const { url, body } = await this.sourceConfig.override(
-      'violation-list',
-      {
-        startMs, endMs, current: pageNo, pageSize,
-        teamIds: teamIds.length ? teamIds : undefined,
-        rider: filters?.rider?.trim() || undefined,
-      },
-      VIOLATION_LIST_URL, defaultBody, pageSize,
-    );
+    const url = VIOLATION_LIST_URL;
+    const body = defaultBody;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
     let res: Response;
@@ -215,7 +141,7 @@ export class ViolationListFetchService {
 
   /**
    * 整段区间全量：先按北京时间自然日切窗口，单日总量超阈值且无下推时再按 4 时段切片；
-   * 行按公共字典归一为同构中文行，并按违规编号去重，返回 `{total, rows}`。
+   * 返回 `{total, rows}`，rows 为**上游原始行**（未做字典归一）。
    */
   async queryRange(
     startMs: number,
@@ -225,7 +151,6 @@ export class ViolationListFetchService {
     filters?: ViolationPushFilters,
   ): Promise<{ total: number; rows: ViolationRow[] }> {
     const all: ViolationRow[] = [];
-    const seen = new Set<string>();
     for (const [dayStart, dayEnd] of this.dayWindows(startMs, endMs)) {
       const probe = await this.queryList(dayStart, dayEnd, 1, 1, cookie, filters);
       const { total } = this.extractList(probe);
@@ -236,19 +161,13 @@ export class ViolationListFetchService {
 
       for (const [ws, we] of windows) {
         const rows = await this.fetchWindow(ws, we, pageSize, cookie, filters);
-        for (const row of rows) {
-          const id = violationId(row);
-          if (id && seen.has(id)) continue;
-          if (id) seen.add(id);
-          all.push(row);
-        }
-        if (segmented) await this.pace.coarseSleep();
+        all.push(...rows);
       }
     }
     return { total: all.length, rows: all };
   }
 
-  /** 单个时间窗自动翻页 + 字典归一。 */
+  /** 单个时间窗自动翻页（返回上游原始行）。 */
   private async fetchWindow(
     startMs: number,
     endMs: number,
@@ -260,10 +179,9 @@ export class ViolationListFetchService {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const r = await this.queryList(startMs, endMs, page, pageSize, cookie, filters);
       const { list, total } = this.extractList(r);
-      out.push(...list.map((row) => normalizeViolationRow(row)));
+      out.push(...list);
       if (total != null && total > 0 && out.length >= total) break;
       if (list.length < pageSize) break;
-      await this.pace.pageSleep();
     }
     return out;
   }

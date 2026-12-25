@@ -14,37 +14,34 @@ rows 键为 Quark 报表字段中文名（见下方 F_* 常量），计数字段
 """
 
 import json
+from analytics.core import field_dicts as FD
 from common.pg import connect, pg_configured
 
 # ---- 字段中文键（与 Nest 落盘行、Quark 报表 473269 字段配置一一对应）----
-F_DATE = "送达日期"
-F_WAR_ZONE = "战区"
-F_CITY = "城市"
-F_TEAM_ID = "站点id"
-F_TEAM_NAME = "站点名称"
-F_ZONE_ID = "商圈id"
-F_ZONE_NAME = "商圈名称"
-F_CAPACITY_LINE = "运力线"
-F_AGENT_ID = "代理商id"
-F_AGENT_NAME = "代理商名称"
-F_RIDER_ID = "骑手id"
-F_RIDER_NAME = "骑手姓名"
-F_CALL_RATE = "送达电联率"
-F_IM_REPLY_RATE = "IM及时回复率"
-F_IM_REPLY_CNT = "IM及时回复单量"
-F_IM_CONSULT_CNT = "IM咨询单量"
-F_CALL_EXCLUDED = "电联剔除单量"
-F_AFTER_EXCLUDE_ORDERS = "剔除后接单量"
-F_VALID_CALL_ORDERS = "剔除后有效电联单量"
+# 事实源：packages/shared/src/dicts/quark-im-fields.json（与 NestJS 侧共用同一份，
+# Python 只读派生；常量名 → 中文列名的对应关系由 JSON 的 py 字段给出）。
+F_DATE = FD.QUARK_IM_LABELS["F_DATE"]
+F_WAR_ZONE = FD.QUARK_IM_LABELS["F_WAR_ZONE"]
+F_CITY = FD.QUARK_IM_LABELS["F_CITY"]
+F_TEAM_ID = FD.QUARK_IM_LABELS["F_TEAM_ID"]
+F_TEAM_NAME = FD.QUARK_IM_LABELS["F_TEAM_NAME"]
+F_ZONE_ID = FD.QUARK_IM_LABELS["F_ZONE_ID"]
+F_ZONE_NAME = FD.QUARK_IM_LABELS["F_ZONE_NAME"]
+F_CAPACITY_LINE = FD.QUARK_IM_LABELS["F_CAPACITY_LINE"]
+F_AGENT_ID = FD.QUARK_IM_LABELS["F_AGENT_ID"]
+F_AGENT_NAME = FD.QUARK_IM_LABELS["F_AGENT_NAME"]
+F_RIDER_ID = FD.QUARK_IM_LABELS["F_RIDER_ID"]
+F_RIDER_NAME = FD.QUARK_IM_LABELS["F_RIDER_NAME"]
+F_CALL_RATE = FD.QUARK_IM_LABELS["F_CALL_RATE"]
+F_IM_REPLY_RATE = FD.QUARK_IM_LABELS["F_IM_REPLY_RATE"]
+F_IM_REPLY_CNT = FD.QUARK_IM_LABELS["F_IM_REPLY_CNT"]
+F_IM_CONSULT_CNT = FD.QUARK_IM_LABELS["F_IM_CONSULT_CNT"]
+F_CALL_EXCLUDED = FD.QUARK_IM_LABELS["F_CALL_EXCLUDED"]
+F_AFTER_EXCLUDE_ORDERS = FD.QUARK_IM_LABELS["F_AFTER_EXCLUDE_ORDERS"]
+F_VALID_CALL_ORDERS = FD.QUARK_IM_LABELS["F_VALID_CALL_ORDERS"]
 
 # 计数字段（跨行求和用；两个比率为派生量，禁止跨行平均）
-COUNT_FIELDS = (
-    F_IM_REPLY_CNT,
-    F_IM_CONSULT_CNT,
-    F_CALL_EXCLUDED,
-    F_AFTER_EXCLUDE_ORDERS,
-    F_VALID_CALL_ORDERS,
-)
+COUNT_FIELDS = FD.QUARK_IM_COUNT_FIELDS
 
 
 def fetch_status():

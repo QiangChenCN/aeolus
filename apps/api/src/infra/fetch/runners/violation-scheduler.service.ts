@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { normalizeViolationRow } from '@aeolus/shared';
 import { ViolationStoreService } from '../storage/violation-store.service';
 import { ViolationListFetchService } from '../sources/violation-list-fetch.service';
 
@@ -37,7 +38,8 @@ export class ViolationSchedulerService implements OnModuleInit {
     const end = Date.parse(`${ds}T23:59:59.999+08:00`);
     try {
       const r = await this.violation.queryRange(start, end, 200);
-      const rows = r.rows || [];
+      // 连接器只取数（上游原始行）；字典归一由调用方做。
+      const rows = (r.rows || []).map(normalizeViolationRow);
       const n = this.store.upsertDay(ds, rows);
       this.logger.log(`同步 ${ds}：接口返回 ${rows.length} 条，入库 ${n} 条`);
       return n;

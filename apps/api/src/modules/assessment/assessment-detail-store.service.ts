@@ -1,5 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { violationId } from '@aeolus/shared';
+import {
+  ASSESSMENT_DETAIL_ORDER_NO_KEYS,
+  ASSESSMENT_DETAIL_TEAM_KEYS,
+  violationId,
+} from '@aeolus/shared';
 import { PgService } from '../pg/pg.service';
 import { DDL_DELIVERY_REALTIME, DDL_VIOLATION_REALTIME, DDL_VIOLATION } from '../pg/ddl';
 
@@ -39,10 +43,11 @@ CREATE TABLE IF NOT EXISTS assessment_backfill_state (
   updated_at      TEXT);
 `;
 
-/** 运单号取值键（与 Python order_rules 同口径）。风神真名 platformTrackingId / trackingId；旧数据或带 orderNo。 */
-const ORDER_NO_KEYS = ['trackingId', '运单id', 'platformTrackingId', '订单号', 'orderNo', 'orderId'];
+/** 运单号取值键（与 Python order_rules 同口径）。风神真名 platformTrackingId / trackingId；旧数据或带 orderNo。
+ * 唯一事实源 = @aeolus/shared（packages/shared/src/dicts/field-keys.json）。 */
+const ORDER_NO_KEYS = ASSESSMENT_DETAIL_ORDER_NO_KEYS;
 /** 站点 id 取值键。 */
-const TEAM_KEYS = ['teamId', '站点id', 'teamID', '团队ID'];
+const TEAM_KEYS = ASSESSMENT_DETAIL_TEAM_KEYS;
 @Injectable()
 export class AssessmentDetailStoreService implements OnModuleInit {
   private readonly logger = new Logger(AssessmentDetailStoreService.name);
@@ -71,7 +76,7 @@ export class AssessmentDetailStoreService implements OnModuleInit {
     );
   }
 
-  private cell(r: Record<string, unknown>, keys: string[]): string {
+  private cell(r: Record<string, unknown>, keys: readonly string[]): string {
     for (const k of keys) {
       const v = r?.[k];
       if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
@@ -124,7 +129,7 @@ export class AssessmentDetailStoreService implements OnModuleInit {
     if (!this.pg.isEnabled) throw new Error('PG 未启用：无法写入实时运单明细');
     const now = this.nowStr();
     return this.pg.tx(async (c) => {
-      // 运单是全站快照：与配送超时看板同口径（同一 OrdersFetchService），直接覆盖当天。
+      // 运单是全站快照：与配送超时看板同口径（同一 DeliveryFetchService），直接覆盖当天。
       await c.query('DELETE FROM delivery_realtime WHERE stat_date = $1', [date]);
       let n = 0;
       const cols = 5;

@@ -7,7 +7,18 @@
  *
  * 注意：scoreOf 是前端唯一打分入口，其分段线性插值口径必须与 Python 侧
  * score_metric 保持一致；一致性由 config/tier-score-cases.json 双向夹具锁定。
+ *
+ * 天气等级字典（中文名 ↔ 英文键 / 严重度 / 标签色）统一取自 @shared/dicts/weather.js
+ * （事实源 config/assessment-rules.json），web 与 mobile 共用同一份。
  */
+
+import {
+  WEATHER_KEY_BY_NAME,
+  WEATHER_RANK_BY_NAME,
+  WEATHER_SEVERITIES,
+  WEATHER_TAG_BY_KEY,
+  weatherTagType,
+} from '@shared/dicts/weather.js';
 
 export function num(x) { const n = Number(x); return Number.isFinite(n) ? n : 0; }
 export function pct(n, d) { return d > 0 ? (n / d) * 100 : null; }
@@ -43,14 +54,11 @@ export function scoreBelowFull(v) {
   return v != null && Number.isFinite(n) && n < 100;
 }
 
-export const WEATHER_TAG = {
-  '正常天': 'success',
-  '轻微恶天': 'info',
-  '一般恶天': 'warning',
-  '严重恶天': 'danger',
-};
-export const WEATHER_RANK = { '正常天': 0, '轻微恶天': 1, '一般恶天': 2, '严重恶天': 3 };
-export const WEATHER_SEVERITY = ['normal', 'light', 'moderate', 'severe'];
+export const WEATHER_TAG = Object.fromEntries(
+  Object.entries(WEATHER_KEY_BY_NAME).map(([name, key]) => [name, WEATHER_TAG_BY_KEY[key]]),
+);
+export const WEATHER_RANK = WEATHER_RANK_BY_NAME;
+export const WEATHER_SEVERITY = WEATHER_SEVERITIES;
 
 /** 严重度序号：前 4 档固定键按序排，第 5 档起 wx4/wx5/…；未知键 -1（null 沉底）。 */
 export function weatherSeverityRank(key) {
@@ -59,7 +67,7 @@ export function weatherSeverityRank(key) {
   const m = /^wx(\d+)$/.exec(String(key || ''));
   return m ? 4 + Number(m[1]) : -1;
 }
-export function weatherTagType(v) { return WEATHER_TAG[v] || 'info'; }
+export { weatherTagType };
 export function weatherRank(r) {
   const fixed = WEATHER_RANK[r.weather_level];
   if (fixed != null) return fixed;
