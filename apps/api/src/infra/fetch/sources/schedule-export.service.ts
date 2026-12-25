@@ -1,19 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as XLSX from 'xlsx';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
 import { netError } from '../../../common/net-error';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 import { SchedAuthError } from './schedule-fetch.service';
+import { asDateStr } from '../../../common/schedule-xlsx-parse';
 
 /**
  * 排班统计导出取数 —— 风神排班页「导出」按钮对应的三段式接口：
  *   1) POST exportSchedule（多站 teamIds + 日期区间）→ result.data.url（OSS 临时下载链接）
  *   2) GET url（免鉴权）→ xlsx bytes
- *   3) 解析 xlsx 中「排班统计」sheet → 站×日×时段行（应排人数/排班人数/预估单量）
  *
  * 与单站 schedule-fetch.service.ts（listScheduleStatistics，返回 JSON）互补：
  * 本服务专门供给「预排班」看板，口径 actualNum/predictNum = 排班人数/应排人数，
  * 与「标准达成」一致。上游 URL / headers 只保留在本文件。
+ *
+ * **本服务只取数**：出口是上游 xlsx 的**原始字节**（Buffer）+ 下载链接，不解析 sheet。
+ * 需要「排班统计行」的调用方自行用 `common/schedule-xlsx-parse.ts` 的 `parseScheduleXlsx`。
  */
 const EXPORT_API =
   'https://httpizza.ele.me/xtop/xtop.fs.special.schedule.exportSchedule/1.0';
@@ -34,123 +35,20 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** 一行「站×日×时段」排班统计（xlsx「排班统计」sheet 归一后的英文键）。 */
-export interface PreScheduleRow {
-  team_id: string;
-  team_name: string;
-  date: string;
-  team_size: number;
-  period: string;
-  required: number;
-  scheduled: number;
-  predict_order: number;
-  /** 排班满足率（%），保留 1 位；应排人数为 0（如「休息」行）时为 null。 */
-  rate: number | null;
-}
-
-/** 触发导出、下载并解析后的结果。 */
-export interface PreScheduleResult {
-  rows: PreScheduleRow[];
-  /** xlsx 中出现的时段名（去掉「休息」），供前端生成列。 */
-  periods: string[];
-  /** 下载链接文件名里的原始日期范围，仅用于展示/排障。 */
-  file_url: string;
-}
-
-function asDateStr(d: string | Date): string {
-  if (d instanceof Date) {
-    const p = (n: number) => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-  }
-  return String(d);
-}
-
-function num(v: unknown): number {
-  if (v == null || v === '') return 0;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : 0;
-}
-
-/**
- * xlsx → 排班统计行。兼容「排班统计」sheet 名带日期前缀（如「2026-11-22至…排班统计」）。
- * 找不到该 sheet 时回落最后一个 sheet；找不到「时段」表头则抛错（避免静默返回空看板）。
- */
-function parseScheduleXlsx(buf: Buffer, fileUrl: string): PreScheduleResult {
-  const wb = XLSX.read(buf, { type: 'buffer', raw: true, cellDates: true });
-  const sheetName =
-    wb.SheetNames.find((n) => n.includes('排班统计')) ||
-    wb.SheetNames[wb.SheetNames.length - 1];
-  if (!sheetName) throw new Error('导出的 xlsx 没有任何 sheet');
-
-  const matrix = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], {
-    header: 1,
-    defval: null,
-    raw: true,
-  }) as unknown[][];
-
-  let hi = -1;
-  for (let i = 0; i < Math.min(matrix.length, 10); i++) {
-    if ((matrix[i] || []).some((c) => String(c ?? '').trim() === '时段')) {
-      hi = i;
-      break;
-    }
-  }
-  if (hi < 0) throw new Error(`sheet「${sheetName}」中未找到「时段」表头`);
-
-  const headers = (matrix[hi] || []).map((h) => (h == null ? '' : String(h).trim()));
-  const col = (name: string) => headers.indexOf(name);
-  const cTeam = col('团队id');
-  const cName = col('团队名称');
-  const cDate = col('日期');
-  const cSize = col('站点人数');
-  const cPeriod = col('时段');
-  const cReq = col('应排人数');
-  const cSch = col('排班人数');
-  const cOrder = col('预估单量');
-  if ([cTeam, cName, cDate, cPeriod, cReq, cSch].some((i) => i < 0)) {
-    throw new Error(`sheet「${sheetName}」缺少必需列：团队id/团队名称/日期/时段/应排人数/排班人数`);
-  }
-
-  const rows: PreScheduleRow[] = [];
-  for (let ri = hi + 1; ri < matrix.length; ri++) {
-    const r = matrix[ri] || [];
-    const period = String(r[cPeriod] ?? '').trim();
-    if (!period) continue;
-    const required = num(r[cReq]);
-    const scheduled = num(r[cSch]);
-    rows.push({
-      team_id: String(r[cTeam] ?? ''),
-      team_name: String(r[cName] ?? ''),
-      date: String(r[cDate] ?? ''),
-      team_size: num(r[cSize]),
-      period,
-      required,
-      scheduled,
-      predict_order: num(r[cOrder]),
-      rate: required > 0 ? Math.round((scheduled / required) * 1000) / 10 : null,
-    });
-  }
-
-  // 时段列顺序按首次出现；「休息」行不应排人数=0，前端不展示，但仍保留原始行备查。
-  const periods: string[] = [];
-  for (const row of rows) {
-    if (row.period === '休息' || periods.includes(row.period)) continue;
-    periods.push(row.period);
-  }
-  return { rows, periods, file_url: fileUrl };
+/** 触发导出 → 下载后的原始产物：xlsx 字节 + 上游下载链接。 */
+export interface ScheduleExportRaw {
+  buf: Buffer;
+  fileUrl: string;
 }
 
 @Injectable()
 export class ScheduleExportFetchService {
   private readonly logger = new Logger(ScheduleExportFetchService.name);
 
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   /**
-   * 多站排班统计导出 → 各时段排班满足率行。
+   * 多站排班统计导出 → 上游 xlsx 原始字节 + 下载链接。
    *
    * @param teamIds 站点 id 列表（空数组由调用方拦截）
    * @param startDate/endDate YYYY-MM-DD
@@ -161,7 +59,7 @@ export class ScheduleExportFetchService {
     startDate: string | Date,
     endDate: string | Date,
     cookie?: string,
-  ): Promise<PreScheduleResult> {
+  ): Promise<ScheduleExportRaw> {
     const ck = cookie || (await this.cookies.ensure());
     const defaultBody = {
       params: {
@@ -172,16 +70,13 @@ export class ScheduleExportFetchService {
         },
       },
     };
-    const { url: triggerUrl, body } = await this.sourceConfig.overrideDownload(
-      'schedule-export',
-      { teamIds, startDate: asDateStr(startDate), endDate: asDateStr(endDate) },
-      EXPORT_API, defaultBody,
-    );
+    const triggerUrl = EXPORT_API;
+    const body = defaultBody;
 
     const url = await this.trigger(JSON.stringify(body), ck, triggerUrl);
     const buf = await this.download(url);
-    this.logger.log(`排班导出解析完成：${buf.length} bytes，${teamIds.length} 站`);
-    return parseScheduleXlsx(buf, url);
+    this.logger.log(`排班导出下载完成：${buf.length} bytes，${teamIds.length} 站`);
+    return { buf, fileUrl: url };
   }
 
   /** 触发导出 → result.data.url。沿用排班接口的会话失效/限流判定。 */

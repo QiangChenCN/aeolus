@@ -1,10 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as XLSX from 'xlsx';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
 import { AuthError, TIME_FIELDS, TIME_FIELD } from './delivery-query.service';
 import { netError } from '../../../common/net-error';
-import { CN2EN, TIME_EN, toMs } from '@aeolus/shared';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 运单明细「导出优先」取数（移植自 Python `get_data/delivery_export.py`）。
@@ -22,8 +19,9 @@ import { SourceConfigRuntimeService } from '../source-config/source-config-runti
  *
  * 归属算法：触发前记 max_id，触发后轮询到 id>max_id 且 status=1 即认领（taskId 服务端自增唯一）。
  *
- * 字段映射：xlsx 中文表头 → 双写中文原名 + 英文键，对齐 queryTracking 返回值，
- * 使下游 order_rules / rider_dimension / achievement 零改动（含时间列转毫秒、布尔「是/否」转布尔）。
+ * **本服务只取数**：出口是上游 xlsx 的**原始字节**（Buffer），不解析、不做字段映射、
+ * 不做中英双键。xlsx → 行的解析由调用方自行调用 `common/delivery-xlsx-parse.ts` 的
+ * `parseXlsxBytes`（字段映射口径收敛在 `@aeolus/shared` 公共字典 CN2EN）。
  *
  * 注意前缀差异（已验证）：exportTracking 单 agencyTrackingFs；queryExportTask/queryTaskUrl 双形式。
  */
@@ -58,15 +56,12 @@ function checkTimeField(f?: string): string {
 export class DeliveryExportService {
   private readonly logger = new Logger(DeliveryExportService.name);
 
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   /**
-   * 完整链路：触发 → 轮询认领 → 拿URL → 下载 → 解析，返回 dict 列表（中文+英文双键）。
+   * 完整链路：触发 → 轮询认领 → 拿URL → 下载，**返回上游 xlsx 原始字节**。
    * cookie 可选（不传则 ensure）；会话失效自动重登重试一次。
-   * 其它失败（任务超时/网络/触发未受理）抛异常，由调用方直接报错（已禁用分页兜底）。
+   * 其它失败（任务超时/网络/触发未受理）直接抛真实错误，无分页兜底。
    */
   async exportOrders(
     startMs: number,
@@ -74,7 +69,7 @@ export class DeliveryExportService {
     timeField?: string,
     cookie?: string,
     teamIds: number[] = [],
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<Buffer> {
     let ck = cookie || (await this.cookies.ensure());
     try {
       return await this.run(ck, startMs, endMs, timeField, teamIds);
@@ -94,42 +89,22 @@ export class DeliveryExportService {
     endMs: number,
     timeField?: string,
     teamIds: number[] = [],
-  ): Promise<Record<string, unknown>[]> {
+  ): Promise<Buffer> {
     const f = checkTimeField(timeField);
-    // 生产配置覆盖（仅 enabled + published）：读取/渲染失败一律回退内建常量。
-    const active = await this.sourceConfig.active('orders');
-    const ex = active?.export;
-    const triggerUrl = ex?.triggerUrl || EXPORT_URL;
-    const taskListUrl = ex?.taskListUrl || TASK_URL;
-    const taskUrlEndpoint = ex?.taskUrlUrl || URL_URL;
-    const pollIntervalMs = ex ? Number(ex.pollIntervalMs) || POLL_INTERVAL * 1000 : POLL_INTERVAL * 1000;
-    const pollTimeoutMs = ex ? Number(ex.pollTimeoutMs) || DEFAULT_POLL_TIMEOUT * 1000 : DEFAULT_POLL_TIMEOUT * 1000;
-    const readyStatus = ex ? Number(ex.claim.readyStatus) : 1;
-    let body: unknown = this.buildExportBody(startMs, endMs, f, teamIds);
-    if (ex) {
-      const rendered = this.sourceConfig.renderBody(
-        active!, ex.triggerBody ?? {},
-        {
-          startMs, endMs, timeField: f, teamIds,
-          period: '0-86400', pageSize: 50, current: 1,
-        },
-        50,
-      );
-      if (rendered != null) body = rendered;
-      if (ex.claim.idPath !== 'id' || ex.claim.statusPath !== 'status') {
-        this.logger.warn('orders 生产配置 claim 路径非默认，仍按原生 id/status 解析（生产路径暂不支持自定义路径）');
-      }
-    }
+    // 参数写死在代码常量中，不做运行时配置覆盖。
+    const triggerUrl = EXPORT_URL;
+    const taskListUrl = TASK_URL;
+    const taskUrlEndpoint = URL_URL;
+    const pollIntervalMs = POLL_INTERVAL * 1000;
+    const pollTimeoutMs = DEFAULT_POLL_TIMEOUT * 1000;
+    const readyStatus = 1;
+    const body: unknown = this.buildExportBody(startMs, endMs, f, teamIds);
     // 1) 记录当前最大 taskId，用于认领本次导出（历史任务 id<=max_id 自动排除）
     let maxId = 0;
-    try {
-      const tasks = await this.listTasks(cookie, taskListUrl);
-      for (const t of tasks) {
-        const id = Number((t as TaskRow).id);
-        if (id > maxId) maxId = id;
-      }
-    } catch {
-      maxId = 0;
+    const tasks = await this.listTasks(cookie, taskListUrl);
+    for (const t of tasks) {
+      const id = Number((t as TaskRow).id);
+      if (id > maxId) maxId = id;
     }
     // 2) 触发导出
     if (!(await this.triggerExport(body, cookie, triggerUrl))) {
@@ -154,10 +129,9 @@ export class DeliveryExportService {
     if (myId == null) {
       throw new Error(`运单导出任务超时未完成（${pollTimeoutMs}ms）`);
     }
-    // 4) 拿 URL → 下载 → 解析
+    // 4) 拿 URL → 下载（原始 xlsx 字节；解析交调用方）
     const url = await this.taskUrl(myId, cookie, taskUrlEndpoint);
-    const buf = await this.download(url);
-    return parseXlsxBytes(buf);
+    return await this.download(url);
   }
 
   private buildExportBody(startMs: number, endMs: number, f: string, teamIds: number[] = []) {
@@ -243,7 +217,7 @@ export class DeliveryExportService {
     return url;
   }
 
-  /** 下载文件（无 cookie，免鉴权，同 violation.download/1.0）。返回 Buffer。 */
+  /** 下载文件（无 cookie，免鉴权，同 violation.download/1.0）。返回原始字节 Buffer。 */
   private async download(url: string): Promise<Buffer> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 120000);
@@ -260,44 +234,4 @@ export class DeliveryExportService {
       clearTimeout(timer);
     }
   }
-}
-
-/** xlsx bytes → dict 列表（中文表头**双写**英文键）。导出给配置化试运行复用，避免两套解析口径。 */
-export function parseXlsxBytes(data: Buffer): Record<string, unknown>[] {
-  const wb = XLSX.read(data, { type: 'buffer', cellDates: true, raw: true });
-  const ws = wb.Sheets[wb.SheetNames[0]];
-  const rows = XLSX.utils.sheet_to_json(ws, {
-    header: 1,
-    defval: null,
-    raw: true,
-  }) as unknown[][];
-  if (!rows.length) return [];
-  const headers = (rows[0] || []).map((h) =>
-    h == null ? '' : String(h).trim(),
-  );
-  const out: Record<string, unknown>[] = [];
-  for (let ri = 1; ri < rows.length; ri++) {
-    const r = rows[ri];
-    const d: Record<string, unknown> = {};
-    let has = false;
-    for (let i = 0; i < headers.length; i++) {
-      if (i >= r.length) break;
-      const h = headers[i];
-      const v = r[i];
-      if (v == null || v === '') continue;
-      has = true;
-      const en = CN2EN[h];
-      // 中文布尔「是/否」统一转布尔（中英文键都转），否则「否」会被误判为真值。
-      if (typeof v === 'string' && (v.trim() === '是' || v.trim() === '否')) {
-        const b = v.trim() === '是';
-        d[h] = b;
-        if (en) d[en] = b;
-        continue;
-      }
-      d[h] = v; // 保留中文原名
-      if (en) d[en] = TIME_EN.has(en) ? toMs(v) : v; // 英文键（时间列转毫秒）
-    }
-    if (has) out.push(d);
-  }
-  return out;
 }

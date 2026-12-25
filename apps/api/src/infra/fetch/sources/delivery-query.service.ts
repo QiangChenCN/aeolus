@@ -1,24 +1,21 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { netError } from '../../../common/net-error';
-import { FetchPaceService, MAX_RETRIES, RELOGIN_MAX, RELOGIN_BACKOFF_BASE, BACKOFF_BASE } from '../runners/fetch-pace.service';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-// 字段映射统一来自 @aeolus/shared 公共字典（由 delivery-normalize 投影），本服务不自建映射表。
-import { normalizeOrderRow, DeliveryRow } from '../../../modules/delivery/delivery-normalize';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
- * 运单明细查询基座（实时点查，不落盘）。
+ * 运单明细实时查询连接器（按 日期/站点/骑手 打 queryTracking，返回**上游原始行**，不落盘）。
+ * cookie 探活 / 失效重登由 AeolusCookieService 负责；会话失效、限流等错误直接抛真实错误，
+ * 不做反爬节奏、对账、去重与统计。站点/骑手下推上游，全站且无骑手的大单量日按 4 时段切片。
  *
- * 两层职责：
- *   1) 底层单次请求 query()/requestOnce()：发一次 + 判别错误类型，不含重试循环。
- *      移植自 get_data/delivery.py 的 query。OrdersFetchService 导出后对账复用它打第 1 页。
- *      Python 版编排层固定传 retries=1，因为 query 内部遇「请求太频繁」立即 continue 连冲，
- *      实测制造 2.8s/页均值、最长 40.9s 长尾 —— 所以重试责任交给本服务的编排层。
- *   2) 编排层 queryOrders()：按 日期/站点/骑手 实时查明细，含下推、翻页、大单量切片、
- *      会话自愈、限流退避、去重、归一化。供其他程序 / AI 通过 GET /api/fetch/orders-query 调用。
- *
- * 与 OrdersFetchService（异步导出、整站全量、落盘、免限流）互补：本基座交互式点查即时返回，
- * 不落盘。站点/骑手下推上游，通常只命中少量页；全站且无骑手的大单量日才按 4 时段切片。
+ * **本服务只取数**：出口是上游 queryTracking 的原始行（不做展示列投影 / 时间格式化 /
+ * 枚举翻译）。需要「展示行」的调用方自行用 `modules/delivery/delivery-normalize` 的
+ * `normalizeOrderRow` 投影。
+ */
+
+/**
+ * 运单明细实时查询连接器（按 日期/站点/骑手 打 queryTracking，返回归一化明细行，不落盘）。
+ * cookie 探活 / 失效重登由 AeolusCookieService 负责；会话失效、限流等错误直接抛真实错误，
+ * 不做反爬节奏、对账、去重与统计。站点/骑手下推上游，全站且无骑手的大单量日按 4 时段切片。
  */
 
 export class AuthError extends Error {
@@ -61,10 +58,10 @@ export interface OrdersQueryResult {
   team_ids: number[];
   rider?: string;
   total: number;
-  rows: DeliveryRow[];
+  /** 上游原始行（未投影：调用方自行做展示列映射）。 */
+  rows: Record<string, unknown>[];
   elapsed_sec: number;
   truncated: boolean;
-  stats: ReturnType<FetchPaceService['statsSnapshot']>;
 }
 
 /** 北京时间（UTC+8）某天的 [00:00:00.000, 23:59:59.999] 毫秒区间。 */
@@ -136,19 +133,10 @@ export function buildBody(
 @Injectable()
 export class DeliveryQueryService {
   private readonly logger = new Logger(DeliveryQueryService.name);
-  private cookie = '';
-  private reloginCount = 0;
 
-  constructor(
-    private readonly pace: FetchPaceService,
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
-  /**
-   * 单次分页请求（底层原语）：返回 (rows, total)，不含重试循环。
-   * 会话失效抛 AuthError；限流抛含「频繁」/FREQUENT 的 Error，交由编排层退避。
-   */
+  /** 单次分页请求：发一次 + 判别错误类型，不含重试循环。 */
   async query(opts: {
     startMs: number;
     endMs: number;
@@ -165,7 +153,7 @@ export class DeliveryQueryService {
     });
   }
 
-  /** 发一次请求 + 错误分类（query 与编排层共用）。 */
+  /** 发一次请求 + 错误分类。 */
   private async requestOnce(opts: {
     startMs: number;
     endMs: number;
@@ -177,37 +165,20 @@ export class DeliveryQueryService {
     teamIds?: number[];
     rider?: string;
   }): Promise<QueryResult> {
-    let url = API;
-    let method = 'POST';
-    let body: unknown = buildBody(
+    // 参数写死在代码常量中，不做运行时配置覆盖。
+    const url = API;
+    const body: unknown = buildBody(
       opts.startMs, opts.endMs, opts.current, opts.pageSize,
       opts.period, opts.timeField, opts.teamIds || [], opts.rider,
     );
-    // 生产配置覆盖（仅 enabled + published）：失败一律保留上面的内建值。
-    const active = await this.sourceConfig.active('delivery-query');
-    if (active?.http) {
-      url = active.http.url || url;
-      method = active.http.method || method;
-      const rendered = this.sourceConfig.renderBody(
-        active,
-        active.http.body ?? {},
-        {
-          startMs: opts.startMs, endMs: opts.endMs, current: opts.current,
-          pageSize: opts.pageSize, period: opts.period, timeField: opts.timeField,
-          teamIds: opts.teamIds || [], rider: opts.rider,
-        },
-        opts.pageSize,
-      );
-      if (rendered != null) body = rendered;
-    }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQ_TIMEOUT_MS);
     let j: any;
     try {
       const res = await fetch(url, {
-        method,
+        method: 'POST',
         headers: { ...HEADERS_BASE, cookie: opts.cookie },
-        body: method === 'GET' ? undefined : JSON.stringify(body),
+        body: JSON.stringify(body),
         signal: ctrl.signal,
       });
       j = await res.json();
@@ -231,58 +202,6 @@ export class DeliveryQueryService {
     return { rows: d.data || [], total: Number(d.total || 0) };
   }
 
-  private async ensureCookie(): Promise<string> {
-    if (!this.cookie) this.cookie = await this.cookies.ensure();
-    return this.cookie;
-  }
-
-  /** 单次请求 + 会话失效重登、限流/网络失败指数退避。返回一页。 */
-  private async call(opts: {
-    startMs: number;
-    endMs: number;
-    current: number;
-    pageSize: number;
-    period: string;
-    timeField: string;
-    teamIds: number[];
-    rider?: string;
-  }): Promise<QueryResult> {
-    let attempt = 0;
-    for (;;) {
-      try {
-        this.pace.bump('requests');
-        const out = await this.requestOnce({ ...opts, cookie: this.cookie });
-        this.pace.reward();
-        this.pace.bump('ok');
-        return out;
-      } catch (e) {
-        if (e instanceof AuthError) {
-          if (this.reloginCount >= RELOGIN_MAX) {
-            throw new Error(`会话连续失效 ${RELOGIN_MAX} 次: ${e.message}`);
-          }
-          this.reloginCount += 1;
-          this.pace.bump('relogin');
-          this.logger.warn(`会话失效(${e.message})，重新登录 第${this.reloginCount}次`);
-          this.cookie = await this.cookies.relogin();
-          await this.pace.backoffSleep(RELOGIN_BACKOFF_BASE, this.reloginCount - 1);
-          attempt = 0;
-          continue;
-        }
-        if (this.pace.isThrottle(e)) {
-          this.pace.penalize();
-          this.pace.bump('throttle');
-        } else {
-          this.pace.penalizeNet();
-          this.pace.bump('failed');
-        }
-        if (attempt >= MAX_RETRIES) throw e;
-        this.pace.bump('retries');
-        await this.pace.backoffSleep(BACKOFF_BASE, attempt);
-        attempt += 1;
-      }
-    }
-  }
-
   /** 拉某一个时段（period）的全部分页。 */
   private async fetchSegment(base: {
     startMs: number;
@@ -290,14 +209,14 @@ export class DeliveryQueryService {
     timeField: string;
     teamIds: number[];
     rider?: string;
+    cookie: string;
   }, period: string): Promise<{ rows: Record<string, unknown>[]; total: number; truncated: boolean }> {
-    const p1 = await this.call({ ...base, current: 1, pageSize: PAGE_SIZE, period });
+    const p1 = await this.requestOnce({ ...base, current: 1, pageSize: PAGE_SIZE, period });
     const total = p1.total;
     const pages = Math.ceil(total / PAGE_SIZE);
     const rows: Record<string, unknown>[] = [...p1.rows];
     for (let cur = 2; cur <= Math.min(pages, PAGE_INDEX_CAP); cur++) {
-      await this.pace.pageSleep();
-      const page = await this.call({ ...base, current: cur, pageSize: PAGE_SIZE, period });
+      const page = await this.requestOnce({ ...base, current: cur, pageSize: PAGE_SIZE, period });
       rows.push(...page.rows);
       if (!page.rows.length) break;
     }
@@ -305,7 +224,7 @@ export class DeliveryQueryService {
   }
 
   /**
-   * 按 日期/站点/骑手 实时查询运单明细（编排层，基座主入口）。
+   * 按 日期/站点/骑手 实时查询运单明细。
    * 站点 → teamIds、骑手 → knightInfo 下推上游，通常只命中少量页；
    * 全站且无骑手且单日 >9000 单才按 4 时段切片。
    */
@@ -322,19 +241,16 @@ export class DeliveryQueryService {
 
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`日期格式非法：${date}（应为 YYYY-MM-DD）`);
     const [startMs, endMs] = dayRangeMs(date);
-
-    this.pace.statsReset();
-    this.reloginCount = 0;
     const t0 = Date.now();
-    await this.ensureCookie();
+    const cookie = await this.cookies.ensure();
 
     this.logger.log(
       `运单实时查询：date=${date} teamIds=[${teamIds.join(',') || '全站'}] rider=${rider || '—'} timeField=${timeField}`,
     );
 
     // 先打 1 行拿 total 决定是否切片
-    const probe = await this.call({
-      startMs, endMs, current: 1, pageSize: 1, period: FULL_DAY, timeField, teamIds, rider,
+    const probe = await this.requestOnce({
+      startMs, endMs, current: 1, pageSize: 1, period: FULL_DAY, timeField, teamIds, rider, cookie,
     });
     const total = probe.total;
 
@@ -342,29 +258,16 @@ export class DeliveryQueryService {
     let truncated = false;
     if (total > SEG_SPLIT_THRESHOLD && !teamIds.length && !rider) {
       for (const seg of SEGMENTS_4) {
-        const part = await this.fetchSegment({ startMs, endMs, timeField, teamIds, rider }, seg);
+        const part = await this.fetchSegment({ startMs, endMs, timeField, teamIds, rider, cookie }, seg);
         rows.push(...part.rows);
         truncated = truncated || part.truncated;
-        await this.pace.coarseSleep();
       }
     } else if (total > 0) {
-      const part = await this.fetchSegment({ startMs, endMs, timeField, teamIds, rider }, FULL_DAY);
+      const part = await this.fetchSegment({ startMs, endMs, timeField, teamIds, rider, cookie }, FULL_DAY);
       rows = part.rows;
       truncated = part.truncated;
     }
 
-    // 按 trackingId 去重（分页抖动会整行重复）
-    const seen = new Set<string>();
-    rows = rows.filter((r) => {
-      const tid = r['trackingId'];
-      if (tid == null) return true;
-      const k = String(tid);
-      if (seen.has(k)) return false;
-      seen.add(k);
-      return true;
-    });
-
-    this.pace.persistFloor();
     return {
       ok: true,
       date,
@@ -372,10 +275,9 @@ export class DeliveryQueryService {
       team_ids: teamIds,
       rider,
       total,
-      rows: rows.map(normalizeOrderRow),
+      rows,
       elapsed_sec: Math.round((Date.now() - t0) / 100) / 10,
       truncated,
-      stats: this.pace.statsSnapshot(),
     };
   }
 }

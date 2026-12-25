@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
+import { APPEAL_COLUMNS } from '@aeolus/shared';
 import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
 import { Pipeline } from '../pipeline';
 import { TaskHandlersService } from '../task-handlers.service';
@@ -12,19 +13,9 @@ import { DingtalkService } from '../../dingtalk/dingtalk.service';
 import { StationManagersService } from '../../notify/station-managers.service';
 import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
 import { APPEAL_GROUP_NAME, teamToStation } from '../../notify/notify-config';
-import { csvToRecords } from '../../../common/csv';
+import { csvToRecords, decodeCsvBytes } from '../../../common/csv';
 
-const APPEAL_COLS = [
-  '违规时间',
-  '运单号',
-  '骑手信息',
-  '所属团队',
-  '违规分类',
-  '违规类型',
-  '违规原因',
-  '申诉状态',
-  '申诉剩余时间',
-];
+const APPEAL_COLS = APPEAL_COLUMNS;
 
 /** 北京时间当天 [00:00:00.000, 23:59:59.999]。 */
 function dynamicTimeRange(): { startMs: number; endMs: number; dateStr: string } {
@@ -82,7 +73,9 @@ export class AppealReminderPipeline implements TaskHandler {
     for (let i = 1; i <= times; i++) {
       try {
         const { startMs, endMs, dateStr } = dynamicTimeRange();
-        const { text, fileUrl } = await this.violation.downloadCsv(startMs, endMs);
+        // 连接器只取数（CSV 原始字节）；GBK 解码由调用方做。
+        const { buf, fileUrl } = await this.violation.downloadCsv(startMs, endMs);
+        const text = decodeCsvBytes(buf);
         fs.mkdirSync(this.outDir, { recursive: true });
         fs.writeFileSync(path.join(this.outDir, 'violations.csv'), '\uFEFF' + text, 'utf-8');
         return { text, dateStr, fileUrl };

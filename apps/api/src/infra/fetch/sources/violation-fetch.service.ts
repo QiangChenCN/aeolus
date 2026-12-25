@@ -1,11 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 风控处罚 CSV 取数（供考核看板、申诉提醒任务等内部调用）。
  *
- * POST download 接口拿签名链接 → 下载 CSV → 按上游约定用 GBK 解码。
+ * POST download 接口拿签名链接 → 下载 CSV。
+ *
+ * **本服务只取数**：出口是上游 CSV 的**原始字节**（Buffer），不做字符集解码。
+ * 上游导出固定 GBK 字节，需要文本的调用方自行用 `common/csv-decode.ts` 的
+ * `decodeCsvBytes` 解码。
  */
 export const VIOLATION_API_URL =
   'https://httpizza.ele.me/xtop/xtop.lpd.quality.control.violation.violationOrderAeolusCenterApi.download/1.0';
@@ -44,20 +47,17 @@ export function isViolationAuthError(e: ViolationApiError): boolean {
 
 @Injectable()
 export class ViolationFetchService {
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   /**
-   * 拉取 [startMs, endMs] 区间的风控处罚 CSV，返回 { text, fileUrl }。
+   * 拉取 [startMs, endMs] 区间的风控处罚 CSV，返回 { buf, fileUrl }（buf 为原始字节）。
    * 会话失效（业务 401 / 未登录文案）强制重登后重试一次；显式传 cookie 时不重登。
    */
   async downloadCsv(
     startMs: number,
     endMs: number,
     cookie?: string,
-  ): Promise<{ text: string; fileUrl: string }> {
+  ): Promise<{ buf: Buffer; fileUrl: string }> {
     const ck = cookie || (await this.cookies.ensure());
     try {
       return await this.downloadOnce(ck, startMs, endMs);
@@ -74,13 +74,12 @@ export class ViolationFetchService {
     ck: string,
     startMs: number,
     endMs: number,
-  ): Promise<{ text: string; fileUrl: string }> {
+  ): Promise<{ buf: Buffer; fileUrl: string }> {
     const defaultBody = {
       params: { request: { violationStartTime: startMs, violationEndTime: endMs } },
     };
-    const { url, body } = await this.sourceConfig.overrideDownload(
-      'violation-csv', { startMs, endMs }, VIOLATION_API_URL, defaultBody,
-    );
+    const url = VIOLATION_API_URL;
+    const body = defaultBody;
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 30000);
     let j: any;
@@ -120,7 +119,7 @@ export class ViolationFetchService {
       clearTimeout(timer2);
     }
 
-    // 上游导出固定为 GBK 字节，按唯一口径解码
-    return { text: new TextDecoder('gbk').decode(buf), fileUrl };
+    // 上游导出固定为 GBK 字节；解码属于「处理数据」，由调用方按需做。
+    return { buf, fileUrl };
   }
 }

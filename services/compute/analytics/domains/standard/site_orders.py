@@ -44,6 +44,7 @@ import sys
 import glob
 import datetime
 from analytics.core import cache as CACHE
+from analytics.core import field_dicts as FD
 from analytics.core import order_rules as RULES
 from sources import TEAM_NAMES
 
@@ -54,7 +55,8 @@ _RAW_KIND = "orders"
 # 2026-09-23 修正：原为 PY_HOME/dashboard/data（python 代码目录内），读不到 Nest 刷新的数据。
 _DATA_DIR = dirs.runtime("raw")
 _FNAME_RE = re.compile(r"^orders_(?P<team>[^_]+)_(?P<date>\d{4}-\d{2}-\d{2})\.json$")
-NAME_KEYS = ("teamName", "团队/站点名称", "团队名称")
+# 取数键的事实源：packages/shared/src/dicts/field-keys.json（与 NestJS 侧共用同一份）。
+NAME_KEYS = FD.SITE_ORDERS_NAME_KEYS
 # 原用途：缓存按生成时间抓时，「接单日在 D」的单生成时间可能落在 D-1，需回读一天。
 # 现状（2026-09-18）：缓存已改为按终态时间抓，而 accept <= finish 恒成立，
 #   故 D-1 文件里的行按接单时间归属必然落在 D-1 或更早，回读对结果已无增益。

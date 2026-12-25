@@ -40,6 +40,7 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 import sys
 import datetime
 from analytics.core import cache as CACHE
+from analytics.core import field_dicts as FD
 from analytics.core import order_rules as OR
 from analytics.core.teams_config import TEAM_NAMES
 from analytics.domains.assessment import violations as RV
@@ -215,7 +216,8 @@ def count_gaobi_orders(orders, date, all_dates=False):
 # ---- 天气等级（考核看板新增列，2026-10-14）----
 # 订单天气严重度档位：0=正常，1=轻微恶劣天气，2=恶劣天气，3=极恶劣天气，4=罕见恶劣天气。
 # 取值字段 weatherGradeName（天气等级 中文别名同源）；数值档位或文本标签均可识别。
-WEATHER_LEVEL_KEYS = ("weatherGradeName", "天气等级", "weatherLevel")
+# 取数键的事实源：packages/shared/src/dicts/field-keys.json（与 NestJS 侧共用同一份）。
+WEATHER_LEVEL_KEYS = FD.BOARD_WEATHER_LEVEL_KEYS
 
 
 def _weather_grade(o):

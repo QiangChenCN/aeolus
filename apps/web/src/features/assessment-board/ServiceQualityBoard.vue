@@ -402,6 +402,7 @@ import { ElMessage } from 'element-plus';
 
 import { fetchTeams, fetchAssessmentStation, fetchAssessmentRefresh, fetchRefreshCooldown, markRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig, saveAssessmentAutoConfig } from '@shared/api/dashboards.js';
 import { useAuthStore } from '@shared/stores/auth.js';
+import { WEATHER_KEY_BY_NAME } from '@shared/dicts/weather.js';
 import { useRouter } from 'vue-router';
 import { num, pct, cardFmt, rateSort, fmtRate, fmtMin, scoreBelowFull, weatherSeverityRank, weatherTagType, weatherRank, weatherSort, fmtRatio, adverseRatioCls, measureTextWidth, targetCls, todayYmd } from './service-quality-helpers.js';
 
@@ -832,8 +833,8 @@ const teamNameMinWidth = computed(() => {
 const sqTargets = ref(null);      // targets[metric][date_type][weather] = {tierKey: 阈值}
 const sqDateOverrides = ref({});  // 特殊日期覆盖表 { 'YYYY-MM-DD': 'weekday'|'weekend' }
 const sqTierScores = ref({});     // 档位→得分映射（按考核项 {metric: {tierKey: score}}；__all__ 为旧共享形态回落）
-/* 旧缓存行无 weather_key 时的固定标签映射回落（默认四级） */
-const WEATHER_KEY_MAP = { 正常天: 'normal', 轻微恶天: 'light', 一般恶天: 'moderate', 严重恶天: 'severe' };
+/* 旧缓存行无 weather_key 时的固定标签映射回落（默认四级；字典见 @shared/dicts/weather.js） */
+const WEATHER_KEY_MAP = WEATHER_KEY_BY_NAME;
 /* 日型：周六/周日 → weekend，其余 weekday；再套特殊日期覆盖表（与后端 resolve_date_type 一致） */
 function resolveDateType(dateStr) {
   const ov = sqDateOverrides.value[dateStr];

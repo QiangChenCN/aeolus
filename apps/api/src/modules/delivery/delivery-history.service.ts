@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { OrdersFetchService } from '../../infra/fetch/sources/orders-fetch.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
+import { parseXlsxBytes } from '../../common/delivery-xlsx-parse';
 import { DeliveryHistoryStoreService } from './delivery-history-store.service';
 import { beijingNowStr } from './delivery-store.service';
 import { OperationLogService } from '../operation-log/operation-log.service';
@@ -47,7 +48,7 @@ export interface DeliveryRollupResult {
  * 申诉改判、迟到补录），单次抓取不是终态。每天把最近 7 天重刷一遍，历史表始终等于
  * 「窗口内日期的最新快照」，看板查历史不需要再做去重或补洞。
  *
- * 取数复用共享底座 `OrdersFetchService.fetchOrders`（一次拉全站，时间维度固定
+ * 取数复用共享底座 `DeliveryFetchService.fetchOrders`（一次拉全站，时间维度固定
  * trackingFinish），落库走 `DeliveryHistoryStoreService.replaceDay` 整日覆盖写。
  *
  * 保护：某天取数为 0 行或取数失败时**不动历史表**（标记 skipped / failed），
@@ -59,7 +60,7 @@ export class DeliveryHistoryService implements OnModuleInit {
   private running = false;
 
   constructor(
-    private readonly orders: OrdersFetchService,
+    private readonly orders: DeliveryFetchService,
     private readonly store: DeliveryHistoryStoreService,
     private readonly opLog: OperationLogService,
   ) {}
@@ -121,7 +122,10 @@ export class DeliveryHistoryService implements OnModuleInit {
       for (const d of list) {
         try {
           const [startMs, endMs] = dayRangeMs(d);
-          const rows = await this.orders.fetchOrders(startMs, endMs, 'trackingFinish');
+          // 连接器只取数（xlsx 原始字节），解析由调用方做。
+          const rows = parseXlsxBytes(
+            await this.orders.fetchOrders(startMs, endMs, 'trackingFinish'),
+          );
           const withTeam = rows.filter((r) => String(r['teamId'] ?? '').trim() !== '');
           if (!withTeam.length) {
             // 空结果不覆盖：可能是会话抖动而非真的没单，保住已有历史

@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 橙色风暴（QC 抽检判定）取数（移植自 get_data/orange_storm.py，单一来源）。
@@ -15,10 +14,7 @@ const UA =
 
 @Injectable()
 export class OrangeStormFetchService {
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   /** 单次 GET，失败重试（间隔 1.5*(i+1) 秒）。 */
   private async httpJson(
@@ -69,12 +65,13 @@ export class OrangeStormFetchService {
     let page = 1;
     let total: number | null = null;
     for (;;) {
-      const { url } = await this.sourceConfig.overrideQuery(
-        'orange-storm',
-        { startMs, endMs, current: page, pageSize },
-        ORANGE_STORM_API,
-        { hitTimeStart: startMs, hitTimeEnd: endMs, pageIndex: page, pageSize },
-      );
+      const query = new URLSearchParams({
+        hitTimeStart: String(startMs),
+        hitTimeEnd: String(endMs),
+        pageIndex: String(page),
+        pageSize: String(pageSize),
+      });
+      const url = `${ORANGE_STORM_API}?${query.toString()}`;
       const j = await this.httpJson(url, ck);
       if (Number(j.code) !== 200) {
         throw new Error(`接口返回异常: ${JSON.stringify(j).slice(0, 300)}`);

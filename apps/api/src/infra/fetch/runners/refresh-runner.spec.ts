@@ -6,7 +6,6 @@ import * as os from 'os';
 import { AuthService } from '../../../modules/auth/auth.service';
 import { DataPermService } from '../../../modules/auth/data-perm.service';
 import { ComputeService } from '../../../modules/compute/compute.service';
-import { FetchPaceService } from './fetch-pace.service';
 import { RefreshAllService } from './refresh-all.service';
 import { RefreshRunnerService } from './refresh-runner.service';
 import { TeamsFetchService } from '../sources/teams-fetch.service';
@@ -70,10 +69,6 @@ describe('RefreshRunnerService —— 作用域收敛 / 频控 / 单飞', () => 
               fetched_at: 0,
             }),
           },
-        },
-        {
-          provide: FetchPaceService,
-          useValue: { statsReset: jest.fn(), statsSnapshot: () => ({ requests: 0 }) },
         },
         { provide: ComputeService, useValue: compute },
         { provide: AuthService, useValue: { getSession: jest.fn(() => session) } },

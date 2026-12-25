@@ -12,7 +12,6 @@ import { dirs, ROOT } from '../../../config/paths';
 import { AuthService } from '../../../modules/auth/auth.service';
 import { DataPermService } from '../../../modules/auth/data-perm.service';
 import { ComputeService } from '../../../modules/compute/compute.service';
-import { FetchPaceService } from './fetch-pace.service';
 import { RefreshAllService } from './refresh-all.service';
 import { TeamsFetchService } from '../sources/teams-fetch.service';
 import { API as ORDERS_API } from '../sources/delivery-query.service';
@@ -66,7 +65,6 @@ export interface RefreshState {
   current_stage: string;
   teams: RefreshTeamState[];
   error: RefreshFailure[] | null;
-  stats: unknown;
   log_file: string | null;
   violation?: { ok: boolean; error: string | null; msg: string | null };
 }
@@ -156,7 +154,6 @@ export class RefreshRunnerService {
     private readonly config: ConfigService,
     private readonly ordersStage: RefreshAllService,
     private readonly teams: TeamsFetchService,
-    private readonly pace: FetchPaceService,
     private readonly compute: ComputeService,
     private readonly auth: AuthService,
     private readonly dataPerm: DataPermService,
@@ -181,7 +178,6 @@ export class RefreshRunnerService {
       current_stage: '',
       teams: [],
       error: null,
-      stats: null,
       log_file: null,
     };
   }
@@ -194,12 +190,6 @@ export class RefreshRunnerService {
     if (snap.running && snap.started_at) {
       const t0 = Date.parse(snap.started_at.replace(' ', 'T') + '+08:00');
       snap.elapsed_sec = Number.isFinite(t0) ? Math.floor((Date.now() - t0) / 1000) : null;
-      // 运行中：下发实时抓取统计（被限流几次可以边跑边看）。
-      try {
-        snap.stats = this.pace.statsSnapshot();
-      } catch {
-        /* 统计只是诊断信息，取不到不影响状态 */
-      }
     }
     return snap;
   }
@@ -268,7 +258,6 @@ export class RefreshRunnerService {
         rows: 0,
       })),
     };
-    this.pace.statsReset();
 
     const gen = ++this.gen;
     this.armWatchdog(gen);
@@ -409,7 +398,6 @@ export class RefreshRunnerService {
     try {
       this.logPath = this.openLogFile();
       this.state.log_file = this.logPath;
-      this.state.stats = null;
       this.log(`开始：站点 ${teams.join(',')}，日期 ${start}~${end}`);
 
       // ── 阶段 0：一次拉全量运单 → 按站点分组落盘（全在 Nest）
@@ -508,11 +496,6 @@ export class RefreshRunnerService {
       failed.push({ id: SHARED_TEAM_KEY, name: '编排', error: why });
     } finally {
       this.clearWatchdog();
-      try {
-        this.state.stats = this.pace.statsSnapshot();
-      } catch {
-        /* 统计取不到不影响结束 */
-      }
       if (stale()) {
         // 已被 watchdog 强制收尾，或用户已启动新一轮：状态以那一次为准，
         // 迟到的这一轮只补一条日志，绝不把自己「覆盖」上去（否则会把「已超时终止」
@@ -526,12 +509,7 @@ export class RefreshRunnerService {
       this.state.current_team = null;
       this.state.current_stage = failed.length ? '完成（有失败站点）' : '完成';
       this.state.error = failed.length ? failed : null;
-      const st = this.state.stats as Record<string, unknown> | null;
-      this.log(
-        `结束：${this.state.current_stage} | 请求 ${st?.requests} 次，成功 ${st?.ok}，` +
-          `被限流 ${st?.throttle} 次，其它失败 ${st?.failed} 次，重试 ${st?.retries} 次，` +
-          `重登 ${st?.relogin} 次`,
-      );
+      this.log(`结束：${this.state.current_stage}`);
       this.logPath = null;
     }
   }

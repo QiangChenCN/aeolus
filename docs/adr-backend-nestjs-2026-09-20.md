@@ -51,7 +51,7 @@
 
 ### 落地位置
 
-- `backend/src/modules/fetch/`：`FetchPaceService`（节奏/退避/统计）、`DeliveryQueryService`（单次请求）、`AeolusCookieService`（cookie + 重登）、`OrdersFetchService`（编排）、`RefreshAllService`（阶段 0 + 落盘）。
+- `backend/src/modules/fetch/`：`FetchPaceService`（节奏/退避/统计）、`DeliveryQueryService`（单次请求）、`AeolusCookieService`（cookie + 重登）、`DeliveryFetchService`（编排）、`RefreshAllService`（阶段 0 + 落盘）。
 - 常量与算法原先严格对齐 `python/dashboard/standard/orders_fetch.py`；该文件已于 2026-09-23 删除
   （本地运单拉取路径移除，运单只由阶段 0 取）。Nest 侧现为**唯一实现**，见
   `backend/src/modules/fetch/fetch-pace.service.ts`。

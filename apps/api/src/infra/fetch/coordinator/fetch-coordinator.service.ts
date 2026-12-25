@@ -67,7 +67,10 @@ export interface CoordinateOptions<T> {
   key: string;
   /** 本次请求的可见站点（审计 + 第二阶段并集合并使用）。 */
   scope?: string[];
-  /** 快照有效期；0 表示只做 singleflight、不做结果复用（写操作）。 */
+  /**
+   * 快照有效期；0 表示**不做结果复用**（写操作 / 强制重取）——
+   * 既不读进程内缓存也不写，只保留 singleflight。>0 才允许命中/写入缓存。
+   */
   ttlMs?: number;
   /** 优先级；数值越大越先拿到上游配额。 */
   priority?: number;
@@ -111,7 +114,10 @@ export class FetchCoordinatorService implements OnModuleInit {
     const ttl = Math.max(0, Number(opts.ttlMs) || 0);
     const now = Date.now();
 
-    const hit = this.cache.get(hash);
+    // ttl<=0 表示「不做结果复用」（写操作 / ?force=1 强制重取）：
+    // 既不读进程内缓存也不写，只保留 singleflight。
+    // 此前实现无论 ttl 都读缓存，导致 ttl=0 的调用方拿到的仍是旧快照 —— 与本字段的契约相悖。
+    const hit = ttl > 0 ? this.cache.get(hash) : undefined;
     if (hit && hit.expiresAt > now) return hit.value as T;
 
     const local = this.inflight.get(hash);
@@ -294,11 +300,34 @@ export class FetchCoordinatorService implements OnModuleInit {
   private writeResult(file: string, value: unknown): void {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(value), { encoding: 'utf-8', mode: 0o600 });
+    fs.writeFileSync(tmp, this.encodeResult(value), { encoding: 'utf-8', mode: 0o600 });
     fs.renameSync(tmp, file);
   }
 
   private readResult<T>(file: string): T {
-    return JSON.parse(fs.readFileSync(file, 'utf-8')) as T;
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    return this.decodeResult<T>(parsed);
+  }
+
+  /**
+   * 磁盘快照编码：Buffer（xlsx / csv 等二进制原文）走 base64 包装。
+   * 直接 JSON.stringify(Buffer) 会变成数字数组（体积膨胀 3~4 倍且无法还原成 Buffer）。
+   */
+  private encodeResult(value: unknown): string {
+    if (Buffer.isBuffer(value)) {
+      return JSON.stringify({ __b64__: value.toString('base64') });
+    }
+    return JSON.stringify(value);
+  }
+
+  private decodeResult<T>(parsed: unknown): T {
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      typeof (parsed as { __b64__?: unknown }).__b64__ === 'string'
+    ) {
+      return Buffer.from((parsed as { __b64__: string }).__b64__, 'base64') as unknown as T;
+    }
+    return parsed as T;
   }
 }

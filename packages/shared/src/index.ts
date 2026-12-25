@@ -28,6 +28,18 @@ export function greet(scope: string): string {
 /** 全项目唯一取数字段映射字典（运单 + 违规处罚），前后端共用。 */
 export * from './field-map.js';
 
+/**
+ * 全项目共享字典（多键兼容取值集合 / Quark 报表字段表 / 双键写入规则 / 排班表头）。
+ * 跨语言共用的部分以 JSON 为唯一事实源（src/dicts/*.json），TS 与 Python 各有一层只读派生，
+ * 杜绝两侧各抄一份导致漂移。
+ */
+export * from './dicts/field-keys.js';
+export * from './dicts/quark-im.js';
+export * from './dicts/dual-key.js';
+export * from './dicts/schedule.js';
+export * from './dicts/rider-import.js';
+export * from './dicts/appeal.js';
+
 /** 证件照透视矫正公共算法（前端 Worker 与 NestJS 后端共用同一份实现）。 */
 export * from './photo-rectify/index.js';
 

@@ -1,0 +1,33 @@
+{
+  "$comment": "Quark/FBI 报表 473269（电联 & IM 回复报表）字段表：唯一事实源。TS 侧派生 guid 顺序 / 类型映射 / 中文名映射（packages/shared/src/dicts/quark-im.ts），Python 计算侧派生落库行字段中文名常量（services/compute/analytics/core/field_dicts.py）。顺序即报表字段配置顺序（12 行维度 + 1 透视列头 + 7 指标），与看板导出的中文表头顺序一致。py 字段给出 Python 侧常量名，保证两端中文名逐字一致。",
+  "version": 1,
+  "fields": [
+    { "guid": "mmrc33xf7_lxtdmy", "type": "rowHeader", "label": "送达日期", "py": "F_DATE" },
+    { "guid": "mmrc33yik_9qeerd", "type": "rowHeader", "label": "战区", "py": "F_WAR_ZONE" },
+    { "guid": "mmrc33zop_qev3rw", "type": "rowHeader", "label": "城市", "py": "F_CITY" },
+    { "guid": "mmrc341k8_rivyz2", "type": "rowHeader", "label": "站点id", "py": "F_TEAM_ID" },
+    { "guid": "mmrc342wd_4os9k7", "type": "rowHeader", "label": "站点名称", "py": "F_TEAM_NAME" },
+    { "guid": "mmrc346js_29045u", "type": "rowHeader", "label": "商圈id", "py": "F_ZONE_ID" },
+    { "guid": "mmrc3484f_z5r0ah", "type": "rowHeader", "label": "商圈名称", "py": "F_ZONE_NAME" },
+    { "guid": "mmrc3497p_t9bdsu", "type": "rowHeader", "label": "运力线", "py": "F_CAPACITY_LINE" },
+    { "guid": "mmrc3991d_p2k03c", "type": "rowHeader", "label": "代理商id", "py": "F_AGENT_ID" },
+    { "guid": "mmrc39ast_ksm2pu", "type": "rowHeader", "label": "代理商名称", "py": "F_AGENT_NAME" },
+    { "guid": "mmrc395rr_snl2gy", "type": "rowHeader", "label": "骑手id", "py": "F_RIDER_ID" },
+    { "guid": "mmrc397a1_57k8kl", "type": "rowHeader", "label": "骑手姓名", "py": "F_RIDER_NAME" },
+    { "guid": "__pivotsigma__", "type": "columnHeader", "label": "指标", "py": "" },
+    { "guid": "mmrc4qnhy_95364h", "type": "indicator", "label": "送达电联率", "py": "F_CALL_RATE" },
+    { "guid": "mmrc4qp10_whgdbq", "type": "indicator", "label": "IM及时回复率", "py": "F_IM_REPLY_RATE" },
+    { "guid": "mmrc34ep7_o7pn97", "type": "indicator", "label": "IM及时回复单量", "py": "F_IM_REPLY_CNT" },
+    { "guid": "mmrc34h1f_qbyt0t", "type": "indicator", "label": "IM咨询单量", "py": "F_IM_CONSULT_CNT" },
+    { "guid": "mmrc34izr_rz8jhr", "type": "indicator", "label": "电联剔除单量", "py": "F_CALL_EXCLUDED" },
+    { "guid": "mmrc34l1c_w4xohp", "type": "indicator", "label": "剔除后接单量", "py": "F_AFTER_EXCLUDE_ORDERS" },
+    { "guid": "mmrc34n13_ypu89r", "type": "indicator", "label": "剔除后有效电联单量", "py": "F_VALID_CALL_ORDERS" }
+  ],
+  "countFieldPyNames": [
+    "F_IM_REPLY_CNT",
+    "F_IM_CONSULT_CNT",
+    "F_CALL_EXCLUDED",
+    "F_AFTER_EXCLUDE_ORDERS",
+    "F_VALID_CALL_ORDERS"
+  ]
+}

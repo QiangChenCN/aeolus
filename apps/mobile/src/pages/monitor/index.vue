@@ -170,6 +170,7 @@ import { useToast } from 'wot-design-uni';
 import { getBearerToken } from '@shared/api/request.js';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { setManualView, targetPath } from '@shared/utils/view-mode.js';
+import { WEATHER_KEY_BY_NAME, WEATHER_RANK_BY_KEY } from '@shared/dicts/weather.js';
 import AuthGate from '../../components/AuthGate.vue';
 import {
   fetchTeams, fetchAssessmentTeams, fetchAssessmentStation, fetchAssessmentRefresh,
@@ -351,8 +352,9 @@ function targetCls(value, tiers, direction, scores) {
   if (s >= anchors[anchors.length - 2].score - 1e-9) return 'warn';
   return s > lo.score + 1e-9 ? 'bad' : 'deep';
 }
-const WEATHER_RANK = { normal: 0, light: 1, moderate: 2, severe: 3 };
-const WEATHER_KEY_MAP = { 正常天: 'normal', 轻微恶天: 'light', 一般恶天: 'moderate', 严重恶天: 'severe' };
+/* 天气等级字典统一取自 @shared/dicts/weather.js（web / mobile 共用同一份） */
+const WEATHER_RANK = WEATHER_RANK_BY_KEY;
+const WEATHER_KEY_MAP = WEATHER_KEY_BY_NAME;
 function weatherKey(row) {
   return row.weather_key || WEATHER_KEY_MAP[String(row.weather_level || '')] || 'normal';
 }

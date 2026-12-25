@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ViolationFetchService } from '../../infra/fetch/sources/violation-fetch.service';
+import { decodeCsvBytes } from '../../common/csv';
 import { AssessmentDetailStoreService } from './assessment-detail-store.service';
 
 /**
@@ -9,8 +10,8 @@ import { AssessmentDetailStoreService } from './assessment-detail-store.service'
  *   · `violation_realtime`  实时违规处罚明细（当天覆盖写，source='assessment'）；
  *   · `violation`           历史违规处罚明细（same source，供历史区间聚合）。
  *
- * 取数（打风神接口 / 解码）复用底层 primitive `ViolationFetchService`（属取数基础设施，
- * 等同 cache 数据层；URL / 请求头 / 解码口径集中在那一处）；解析 / 入库是本服务独立实现。
+ * 取数（打风神接口）复用底层 primitive `ViolationFetchService`（属取数基础设施，
+ * 等同 cache 数据层；URL / 请求头集中在那一处）；解码 / 解析 / 入库是本服务独立实现。
  *
  * 触发：前端「考核看板」刷新按钮 → `POST /api/assessment-fetch/violation`。
  * 读侧：Python `analytics/domains/assessment/violations.py::load_team_raw` 经内部端点读表。
@@ -126,7 +127,8 @@ export class AssessmentViolationFetchService {
     let text: string;
     try {
       const r = await this.violation.downloadCsv(startMs, endMs);
-      text = r.text;
+      // 连接器只取数（CSV 原始字节）；GBK 解码由调用方做。
+      text = decodeCsvBytes(r.buf);
     } catch (e) {
       const err = `违规取数失败：${(e as Error).message}`;
       this.logger.warn(err);

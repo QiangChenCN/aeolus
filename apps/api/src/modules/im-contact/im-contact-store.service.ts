@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { CONTACT_IM_PY_LABELS } from '@aeolus/shared';
 import { PgService } from '../pg/pg.service';
 
 /**
@@ -22,9 +23,10 @@ CREATE TABLE IF NOT EXISTS im_contact_meta (
 );
 `;
 
-/** 扁平行里的日期 / 骑手主键字段（中文键，与 Quark 报表 / Nest 落盘一致）。 */
-const F_DATE = '送达日期';
-const F_RIDER_ID = '骑手id';
+/** 扁平行里的日期 / 骑手主键字段（中文键，与 Quark 报表 / Nest 落盘一致）。
+ * 来自共享字段表（packages/shared/src/dicts/quark-im-fields.json），与 Python 计算侧同源。 */
+const F_DATE = CONTACT_IM_PY_LABELS.F_DATE;
+const F_RIDER_ID = CONTACT_IM_PY_LABELS.F_RIDER_ID;
 
 @Injectable()
 export class ImContactStoreService {

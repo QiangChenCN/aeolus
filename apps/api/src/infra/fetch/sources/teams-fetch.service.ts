@@ -3,7 +3,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
 import { netError } from '../../../common/net-error';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 站点目录取数（原 Python `get_data/teams.py::fetch_teams` + `server.py::_fetch_all_teams`）。
@@ -14,6 +13,10 @@ import { SourceConfigRuntimeService } from '../source-config/source-config-runti
  *
  * 站点目录不再内置任何硬编码清单：主来源是风神接口，兜底来源是落盘文件（Nest 整体不可达时
  * 由计算层直接读同一份文件）。所有需要站点名 / 站点列表的读取都走这份落盘文件。
+ *
+ * 与其它连接器的「纯取数」口径的一处**有意例外**：本服务出口是站点目录的领域模型
+ * `TeamRef{id,name}`（停运/下线站点按 teamStatus 过滤掉）。目录语义本身就是「哪些站点
+ * 有效」，把它下放到每个调用方会各处复制一遍过滤规则；因此保留在连接器内。
  */
 export const TEAMS_API =
   'https://httpizza.ele.me/xtop/xtop.lpd.intelligentConfig.getTeamsAll/1.0';
@@ -79,10 +82,7 @@ export class TeamsFetchService {
   private readonly logger = new Logger(TeamsFetchService.name);
   private cache: { data: TeamsPayload | null; ts: number } = { data: null, ts: 0 };
 
-  constructor(
-    private readonly aeolus: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly aeolus: AeolusCookieService) {}
 
   /**
    * 全部站点（5 分钟内存缓存）。
@@ -133,7 +133,8 @@ export class TeamsFetchService {
   private async fetchFromXtop(): Promise<TeamRef[]> {
     // 复用共享 cookie —— 与其它取数同一份登录态。
     const cookie = await this.aeolus.ensure();
-    const { url, body } = await this.sourceConfig.override('teams', {}, TEAMS_API, {});
+    const url = TEAMS_API;
+    const body = {};
 
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQ_TIMEOUT_MS);

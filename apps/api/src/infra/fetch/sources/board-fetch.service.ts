@@ -1,6 +1,5 @@
 import { Injectable } from '@nestjs/common';
 import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
 
 /**
  * 站点任务提醒取数（移植自 get_data/board.py，单一来源）。
@@ -21,10 +20,7 @@ const HEADERS_BASE: Record<string, string> = {
 
 @Injectable()
 export class BoardFetchService {
-  constructor(
-    private readonly cookies: AeolusCookieService,
-    private readonly sourceConfig: SourceConfigRuntimeService,
-  ) {}
+  constructor(private readonly cookies: AeolusCookieService) {}
 
   /**
    * 分页拉取站长任务（默认按 status='started' 服务端过滤，拿到「已开始」任务）。
@@ -46,9 +42,8 @@ export class BoardFetchService {
     let relogged = false; // 仅允许重登自愈一次，避免 401 死循环
     for (;;) {
       const defaultBody = { params: { queryVO: { pageSize, pageIndex: page, status } } };
-      const { url, body } = await this.sourceConfig.override(
-        'board', { status, page, pageSize, current: page }, BOARD_API, defaultBody, pageSize,
-      );
+      const url = BOARD_API;
+      const body = defaultBody;
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 30000);
       let res: Response;

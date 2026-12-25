@@ -47,15 +47,18 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 """
 import datetime
 
+from analytics.core import field_dicts as FD
+
 BJ = datetime.timezone(datetime.timedelta(hours=8))
 
 # ---- 取数键兼容：live 用风神原始英文键，样本/旧接口用中文键 ----
-RIDER_ID_KEYS = ("knightId", "骑手ID", "riderId", "riderID")
-RIDER_NAME_KEYS = ("knightName", "骑手姓名", "riderName")
-TEAM_KEYS = ("teamId", "团队ID")
-CREATE_KEYS = ("trackingCreatedAt", "运单创建时间", "createTime", "orderCreateTime")
+# 事实源：packages/shared/src/dicts/field-keys.json（与 NestJS 侧共用，Python 只读派生）。
+RIDER_ID_KEYS = FD.ORDER_RIDER_ID_KEYS
+RIDER_NAME_KEYS = FD.ORDER_RIDER_NAME_KEYS
+TEAM_KEYS = FD.ORDER_TEAM_KEYS
+CREATE_KEYS = FD.ORDER_CREATE_KEYS
 # 骑手「接单时间」：订单日期归属以此为准（2026-09-09 用户要求）
-ACCEPT_KEYS = ("assignAtLast", "骑手接单时间")
+ACCEPT_KEYS = FD.ORDER_ACCEPT_KEYS
 
 # ---- 平台期望 / 超时口径（实时数据看板 T8 超时单，2026-09-19）----
 # 「超平台期望送达时长」由平台算好，导出为 'HH:MM:SS' 字符串，恒等于
@@ -63,18 +66,15 @@ ACCEPT_KEYS = ("assignAtLast", "骑手接单时间")
 # 注意 logisticsPredictDeliveryAt 有约 1 成运单导出为「区间字符串」（如 '11:25:00~11:45:00'），
 # 这类单平台不给「是否超时」结论（时长为 00:00:00），一律按「未超时」处理。
 # 平台自带 isOverPlatfromExpecteTime 是「>0 即超」（注意风神拼写 Platfrom）；T8 把阈值提到 8 分钟（见下）。
-PLATFORM_EXPECT_KEYS = ("logisticsPredictDeliveryAt", "平台期望时间")
-DELIVER_KEYS = ("completeAt", "骑手送达时间")
-OVER_EXPECT_KEYS = ("overPlatfromExpecteTime", "超平台期望送达时长")
+PLATFORM_EXPECT_KEYS = FD.ORDER_PLATFORM_EXPECT_KEYS
+DELIVER_KEYS = FD.ORDER_DELIVER_KEYS
+OVER_EXPECT_KEYS = FD.ORDER_OVER_EXPECT_KEYS
 
 # T8 超时阈值：超出平台期望时间超过 8 分钟即记「T8 超时单」。
 T8_TIMEOUT_MIN = 8
 
 # 剔除类型键（live 用 isReverse/isReassign 布尔；样本用中文键）
-EXCLUDE_TYPE_KEYS = {
-    "reverse": ("isReverse", "是否逆向单"),
-    "reassign": ("isReassign", "是否改派"),
-}
+EXCLUDE_TYPE_KEYS = FD.ORDER_EXCLUDE_TYPE_KEYS
 
 # 假值集合：这些一律视为「否 / 未标记」
 _FALSY = ("0", "0.0", "", "false", "none", "null")

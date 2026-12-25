@@ -11,7 +11,14 @@
  * 本模块只做纯函数计算，不发起任何 HTTP、不写文件、不依赖 Nest。
  */
 
-import { ATTENDANCE_WORK_STATUS_DICT } from '@aeolus/shared';
+import {
+  ATTENDANCE_WORK_STATUS_DICT,
+  BROADCAST_ACCEPT_KEYS,
+  BROADCAST_CREATE_KEYS,
+  BROADCAST_RIDER_ID_KEYS,
+  BROADCAST_RIDER_NAME_KEYS,
+  BROADCAST_TEAM_KEYS,
+} from '@aeolus/shared';
 
 const BJ = 8 * 3600 * 1000;
 
@@ -108,7 +115,7 @@ function floorPct(base: number | null, p: number | null): number | null {
 }
 
 /** 多键兼容取值。 */
-function val(obj: Record<string, any>, keys: string[]): unknown {
+function val(obj: Record<string, any>, keys: readonly string[]): unknown {
   for (const k of keys) {
     if (obj[k] != null && obj[k] !== '') return obj[k];
   }
@@ -119,11 +126,11 @@ function dayOf(ms: number): string {
   return bjYmd(new Date(ms));
 }
 
-const RIDER_ID_KEYS = ['knightId', '骑手ID', 'riderId', 'riderID'];
-const RIDER_NAME_KEYS = ['knightName', '骑手姓名', 'riderName'];
-const TEAM_KEYS = ['teamId', '团队ID', '站点id'];
-const ACCEPT_KEYS = ['assignAtLast', '骑手接单时间'];
-const CREATE_KEYS = ['trackingCreatedAt', '运单创建时间', 'createTime', 'orderCreateTime'];
+const RIDER_ID_KEYS = BROADCAST_RIDER_ID_KEYS;
+const RIDER_NAME_KEYS = BROADCAST_RIDER_NAME_KEYS;
+const TEAM_KEYS = BROADCAST_TEAM_KEYS;
+const ACCEPT_KEYS = BROADCAST_ACCEPT_KEYS;
+const CREATE_KEYS = BROADCAST_CREATE_KEYS;
 
 function truthy(v: unknown): boolean {
   if (v == null || v === '') return false;

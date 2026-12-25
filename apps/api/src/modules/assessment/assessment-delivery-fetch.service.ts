@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { OrdersFetchService, OrderRow } from '../../infra/fetch/sources/orders-fetch.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
+import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse';
 import { AssessmentDetailStoreService } from './assessment-detail-store.service';
 
 /**
@@ -23,7 +24,7 @@ export class AssessmentDeliveryFetchService {
   private readonly logger = new Logger(AssessmentDeliveryFetchService.name);
 
   constructor(
-    private readonly orders: OrdersFetchService,
+    private readonly orders: DeliveryFetchService,
     private readonly detail: AssessmentDetailStoreService,
   ) {}
 
@@ -44,7 +45,8 @@ export class AssessmentDeliveryFetchService {
 
     let rows: OrderRow[];
     try {
-      rows = await this.orders.fetchOrders(startMs, endMs);
+      // 连接器只取数（xlsx 原始字节），解析由调用方做。
+      rows = parseXlsxBytes(await this.orders.fetchOrders(startMs, endMs));
     } catch (e) {
       const err = `运单取数失败：${(e as Error).message}`;
       this.logger.warn(err);

@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { DELIVERY_STORE_ORDER_NO_KEYS, DELIVERY_STORE_TEAM_KEYS } from '@aeolus/shared';
 import { PgService } from '../pg/pg.service';
 import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
 import { beijingNowStr } from '../../common/date.util';
@@ -20,13 +21,14 @@ export { beijingNowStr } from '../../common/date.util';
 const PG_DDL = DDL_DELIVERY_REALTIME;
 
 /** 运单号取值键（与 Python order_rules 同口径），用于行去重键 `UNIQUE(stat_date, order_no)`。
- * 风神真名 platformTrackingId / trackingId；旧数据可能带 orderNo / merchantOrderSerial。 */
-export const ORDER_NO_KEYS = ['trackingId', '运单id', 'platformTrackingId', '订单号', 'platformMerchantSeq', 'orderNo', 'merchantOrderSerial'];
+ * 风神真名 platformTrackingId / trackingId；旧数据可能带 orderNo / merchantOrderSerial。
+ * 唯一事实源 = @aeolus/shared（packages/shared/src/dicts/field-keys.json）。 */
+export const ORDER_NO_KEYS = DELIVERY_STORE_ORDER_NO_KEYS;
 /** 站点 id 取值键。 */
-export const TEAM_KEYS = ['teamId', '站点id', '团队ID'];
+export const TEAM_KEYS = DELIVERY_STORE_TEAM_KEYS;
 
 /** 按给定键序取第一个非空值（trim 后）；全空返回 ''。 */
-export function pickCell(r: Record<string, unknown>, keys: string[]): string {
+export function pickCell(r: Record<string, unknown>, keys: readonly string[]): string {
   for (const k of keys) {
     const v = r?.[k];
     if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();

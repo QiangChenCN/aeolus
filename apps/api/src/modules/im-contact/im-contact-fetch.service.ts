@@ -2,7 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
+import {
+  CONTACT_IM_COUNT_LABELS,
+  CONTACT_IM_INDICATOR_LABELS,
+  CONTACT_IM_RATE_LABELS,
+  CONTACT_IM_REQUIRED_DIMS,
+} from '@aeolus/shared';
 import { ContactImFetchService } from '../../infra/fetch/sources/contact-im-fetch.service';
+import { parseContactImReport } from '../../common/quark-report-parse';
 import { ImContactStoreService } from './im-contact-store.service';
 
 /**
@@ -10,7 +17,8 @@ import { ImContactStoreService } from './im-contact-store.service';
  *
  * 数据源：Quark/Aeolus FBI 报表 473269「电联 & IM 回复」（透视表，行维度到骑手），
  * 取数复用底层 primitive `ContactImFetchService`（QuarkCredsService 兑换凭证 +
- * WidgetAction POST + 透视表解析，属取数基础设施，等同数据层 cache 的角色）。
+ * WidgetAction POST，属取数基础设施，等同数据层 cache 的角色）；透视表解析在调用方侧
+ * （`common/quark-report-parse.ts`）。
  *
  * 本服务独立实现的部分：
  *   · 透视表 → 扁平行（按字段中文名建键，指标 coercion 成数字）；
@@ -23,33 +31,19 @@ import { ImContactStoreService } from './im-contact-store.service';
  */
 
 /** 指标字段（7 个）： coercion 成数字；两个比率为报表原值，一并转数字供参考。 */
-const INDICATOR_FIELDS = [
-  '送达电联率',
-  'IM及时回复率',
-  'IM及时回复单量',
-  'IM咨询单量',
-  '电联剔除单量',
-  '剔除后接单量',
-  '剔除后有效电联单量',
-] as const;
+const INDICATOR_FIELDS = CONTACT_IM_INDICATOR_LABELS as readonly string[];
 
 /** 计数类指标（落盘为整数）；两个比率为浮点。 */
-const COUNT_FIELDS = new Set([
-  'IM及时回复单量',
-  'IM咨询单量',
-  '电联剔除单量',
-  '剔除后接单量',
-  '剔除后有效电联单量',
-]);
+const COUNT_FIELDS = new Set(CONTACT_IM_COUNT_LABELS);
 
 /**
  * 比率类指标：Quark 返回的是 0~1 小数（实测 2026-10-17：0.8163… = 81.63%），
  * 落盘统一换算成百分数与计数字段同库；原始串带 '%' 时按原值（不再乘）。
  */
-const RATE_FIELDS = new Set(['送达电联率', 'IM及时回复率']);
+const RATE_FIELDS = new Set(CONTACT_IM_RATE_LABELS);
 
 /** 扁平行必须出现的维度键（缺失说明透视表解析形态与预期不符，直接失败而非落脏数据）。 */
-const REQUIRED_DIMS = ['站点id', '骑手id'] as const;
+const REQUIRED_DIMS = CONTACT_IM_REQUIRED_DIMS;
 
 /** 北京时间 `YYYY-MM-DD HH:MM:SS`（与 Python 同口径）。 */
 function nowStamp(): string {
@@ -169,11 +163,13 @@ export class ImContactFetchService {
     const baseline = shiftDay(startDate, -1);
     let view;
     try {
-      view = await this.contactIm.fetchReportView({
+      // 连接器只取数（原始响应体）；透视表展开由调用方做。
+      const raw = await this.contactIm.fetchRaw({
         startDate: baseline,
         endDate,
         region: [],
       });
+      view = parseContactImReport(raw);
     } catch (e) {
       const err = `IM 电联取数失败：${(e as Error).message}`;
       this.logger.warn(err);

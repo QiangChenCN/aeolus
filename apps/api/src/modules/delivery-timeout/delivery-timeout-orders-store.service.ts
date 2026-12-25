@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { DELIVERY_TIMEOUT_ORDER_NO_KEYS, DELIVERY_TIMEOUT_TEAM_KEYS } from '@aeolus/shared';
 import { PgService } from '../pg/pg.service';
 import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
 
@@ -25,11 +26,12 @@ import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
 const PG_DDL = DDL_DELIVERY_REALTIME;
 
 /** 运单号取值键：用于行去重键 `UNIQUE(stat_date, order_no)`。
- * 风神真名为 platformTrackingId（导出「订单号」）/ trackingId（运单id）；
- * 旧数据可能仍带 orderNo / merchantOrderSerial，一并兜底。 */
-const ORDER_NO_KEYS = ['platformTrackingId', 'trackingId', 'platformMerchantSeq', 'orderNo', '订单号', 'merchantOrderSerial', '运单id'];
+  * 风神真名为 platformTrackingId（导出「订单号」）/ trackingId（运单id）；
+  * 旧数据可能仍带 orderNo / merchantOrderSerial，一并兜底。
+  * 唯一事实源 = @aeolus/shared（packages/shared/src/dicts/field-keys.json）。 */
+const ORDER_NO_KEYS = DELIVERY_TIMEOUT_ORDER_NO_KEYS;
 /** 站点 id 取值键（与 Python order_rules.TEAM_KEYS 同口径）。 */
-const TEAM_KEYS = ['teamId', '团队ID'];
+const TEAM_KEYS = DELIVERY_TIMEOUT_TEAM_KEYS;
 
 @Injectable()
 export class DeliveryTimeoutOrdersStoreService implements OnModuleInit {
@@ -59,7 +61,7 @@ export class DeliveryTimeoutOrdersStoreService implements OnModuleInit {
     );
   }
 
-  private cell(r: Record<string, unknown>, keys: string[]): string {
+  private cell(r: Record<string, unknown>, keys: readonly string[]): string {
     for (const k of keys) {
       const v = r?.[k];
       if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();

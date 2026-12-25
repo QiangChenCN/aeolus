@@ -3,7 +3,6 @@ import { AuthModule } from '../../modules/auth/auth.module';
 import { ComputeModule } from '../../modules/compute/compute.module';
 import { FetchInfraModule } from './fetch-infra.module';
 import { RefreshRunnerService } from './runners/refresh-runner.service';
-import { FetchPaceService } from './runners/fetch-pace.service';
 import { DeliveryQueryService } from './sources/delivery-query.service';
 import { DeliveryExportService } from './sources/delivery-export.service';
 import { AeolusCookieService } from './creds/aeolus-cookie.service';
@@ -11,7 +10,7 @@ import { AeolusLoginService } from './creds/aeolus-login.service';
 import { AeolusCredentialsService } from './creds/aeolus-credentials.service';
 import { CredentialVaultService } from './creds/credential-vault.service';
 import { UserCredentialStoreService } from './creds/user-credential-store.service';
-import { OrdersFetchService } from './sources/orders-fetch.service';
+import { DeliveryFetchService } from './sources/delivery-fetch.service';
 import { RefreshAllService } from './runners/refresh-all.service';
 import { FetchController } from './fetch.controller';
 import { SourceRegistryController } from './source-registry.controller';
@@ -35,18 +34,13 @@ import { RawCacheService } from './storage/raw-cache.service';
 import { StandardRawStoreService } from './storage/standard-raw-store.service';
 import { AttendanceRealtimeStoreService } from './storage/attendance-realtime-store.service';
 import { CacheGenerationService } from './storage/cache-generation.service';
-import { SourceConfigController } from './source-config/source-config.controller';
-import { SourceConfigStoreService } from './source-config/source-config-store.service';
-import { SourceConfigService } from './source-config/source-config.service';
-import { ConfiguredSourceRunnerService } from './source-config/configured-source-runner.service';
-import { SourceConfigRuntimeService } from './source-config/source-config-runtime.service';
 import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service';
 
 /**
  * 取数模块（原属 Python：get_data.* + dashboard/standard/orders_fetch）。
  *
  * 分工（按本次迁移决定）：
- *   · 取数（分页请求 / 反爬节奏 / 限流退避 / 会话重登 / 时段切片去重 / 站点目录 / 登录态探针）
+ *   · 取数（分页请求 / 会话重登 / 时段切片 / 站点目录 / 登录态探针）
  *     → 本模块（Node）
  *   · 风神 SSO 登录 / 重登 → 本模块（AeolusLoginService + AeolusCookieService）——
  *     2026-09-23 已从 Python `aeolus_sdk` 迁来，取数不再依赖 Python 运行时
@@ -61,21 +55,20 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
  *     迁到 `src/modules/delivery-timeout`、`src/modules/standard`，但落盘服务仍由本模块提供。
  *     注（2026-10-21）：配送超时看板的**刷新服务** `DeliveryTimeoutRefreshService` 也已迁到看板
  *     自有目录 `src/modules/delivery-timeout/`，本模块只保留它依赖的底层服务
- *     （OrdersFetchService / RawCacheService）—— 取数与落盘仍是共享基础设施。
+ *     （DeliveryFetchService / RawCacheService）—— 取数与落盘仍是共享基础设施。
  *   · `TeamsModule` / `StatusModule` 复用本模块的 TeamsFetchService / CookieStatusService
  *     提供前端用的 `GET /api/teams` / `GET /api/cookies/status`
  */
 @Module({
   imports: [AuthModule, ComputeModule, FetchInfraModule],
-  controllers: [FetchController, SourceRegistryController, SourceConfigController],
+  controllers: [FetchController, SourceRegistryController],
   providers: [
     FetchCoordinatorService,
-    FetchPaceService,
     DeliveryQueryService,
     DeliveryExportService,
-    // 凭证/站点目录/源配置基座已下沉到 FetchInfraModule（经 imports 提供），此处不再重复声明，
-    // 避免两个 cookie 缓存 / 两个源配置运行时缓存。exports 仍保留这些 token 供外部模块导入。
-    OrdersFetchService,
+    // 凭证/站点目录基座已下沉到 FetchInfraModule（经 imports 提供），此处不再重复声明，
+    // 避免两个 cookie 缓存。exports 仍保留这些 token 供外部模块导入。
+    DeliveryFetchService,
     RefreshAllService,
     OrangeStormFetchService,
     RuledocFetchService,
@@ -95,20 +88,17 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ViolationStoreService,
     RealtimeStoreService,
     ViolationSchedulerService,
-    SourceConfigService,
-    ConfiguredSourceRunnerService,
     StandardRawStoreService,
     AttendanceRealtimeStoreService,
   ],
   exports: [
-    // 下沉到 FetchInfraModule 的 8 个 provider 通过「重导出模块」一次性透传：
+    // 下沉到 FetchInfraModule 的 6 个 provider 通过「重导出模块」一次性透传：
     // Nest 不允许本模块直接 export 不属于自己的 provider，只能重导出其来源模块。
     FetchInfraModule,
     FetchCoordinatorService,
-    FetchPaceService,
     DeliveryQueryService,
     DeliveryExportService,
-    OrdersFetchService,
+    DeliveryFetchService,
     RefreshAllService,
     OrangeStormFetchService,
     RuledocFetchService,
@@ -128,8 +118,6 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ViolationStoreService,
     RealtimeStoreService,
     ViolationSchedulerService,
-    SourceConfigService,
-    ConfiguredSourceRunnerService,
     StandardRawStoreService,
     AttendanceRealtimeStoreService,
   ],

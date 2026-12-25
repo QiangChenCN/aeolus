@@ -42,6 +42,7 @@ from analytics.core import cache as CACHE
 from analytics.core import order_rules as OR
 from analytics.domains.delivery_timeout import data_source as DTS
 from analytics.domains.assessment import compound as COMP
+from analytics.core import field_dicts as FD
 from analytics.domains.assessment import violations as VIOL
 
 BJ = datetime.timezone(datetime.timedelta(hours=8))
@@ -52,25 +53,25 @@ BUCKET_LIGHT = "8-15"     # 8 分 < 超时长 ≤ 15 分
 BUCKET_MID = "15-30"      # 15 分 < 超时长 ≤ 30 分
 BUCKET_HEAVY = ">=30"     # 超时长 > 30 分
 
-STATE_DESC_KEYS = ("状态描述", "stateDesc", "statusDesc", "statusName")
-RIDER_ID_KEYS = ("knightId", "骑手ID", "riderId", "riderID")
-RIDER_NAME_KEYS = ("knightName", "骑手姓名", "riderName")
+# 取数键的事实源：packages/shared/src/dicts/field-keys.json（与 NestJS 侧共用同一份）。
+STATE_DESC_KEYS = FD.TIMEOUT_STATE_DESC_KEYS
+RIDER_ID_KEYS = FD.TIMEOUT_RIDER_ID_KEYS
+RIDER_NAME_KEYS = FD.TIMEOUT_RIDER_NAME_KEYS
 
 # T8 加权准时率取数键（运单维度）
-FALSE_MARK_REASON_KEYS = ("虚假标记项", "isBogusMarkReasons")                # 虚假标记项原因
-MERCHANT_NAME_KEYS = ("平台商家名称", "platformMerchantName")                # 商户名（星巴克识别）
-STATE_KEYS = ("状态", "state", "status", "statusCode", "orderStatus")
+FALSE_MARK_REASON_KEYS = FD.TIMEOUT_FALSE_MARK_REASON_KEYS   # 虚假标记项原因
+MERCHANT_NAME_KEYS = FD.TIMEOUT_MERCHANT_NAME_KEYS           # 商户名（星巴克识别）
+STATE_KEYS = FD.TIMEOUT_STATE_KEYS
 
 # 运单明细取数键（中文键样本 / 英文键 live 兼容）
-ORDER_ID_KEYS = ("运单ID", "trackingId", "orderId")                       # 运单ID
-FLOW_NO_KEYS = ("商家订单流水号", "platformMerchantSeq", "订单号", "orderNo",  # 流水号 = 风神导出「商家订单流水号」（每日商家序号），兜底订单号 / 平台运单ID
-                 "platformTrackingId", "平台运单ID", "platformOrderId")
-MERCHANT_ID_KEYS = ("平台商家ID", "platformMerchantId", "shopId", "merchantId")  # 商家ID
-TEAM_NAME_KEYS = ("团队/站点名称", "teamName", "站点名称")                  # 站点姓名（订单自带，兜底用）
-ARRIVE_KEYS = ("最近到店时间", "arriveAtLast", "骑手到店时间")             # 到店时间
-PICKUP_KEYS = ("最近取货时间", "fetchAtLast", "骑手取餐时间")              # 取餐时间
-DELIVER_AT_KEYS = ("完成时间", "运单完成时间", "completeAt", "骑手送达时间")  # 送达时间（完成）
-EXPECT_KEYS = ("平台期望时间", "logisticsPredictDeliveryAt")                # 平台期望时间
+ORDER_ID_KEYS = FD.TIMEOUT_ORDER_ID_KEYS                     # 运单ID
+FLOW_NO_KEYS = FD.TIMEOUT_FLOW_NO_KEYS                       # 流水号 = 风神导出「商家订单流水号」（每日商家序号），兜底订单号 / 平台运单ID
+MERCHANT_ID_KEYS = FD.TIMEOUT_MERCHANT_ID_KEYS               # 商家ID
+TEAM_NAME_KEYS = FD.TIMEOUT_TEAM_NAME_KEYS                   # 站点姓名（订单自带，兜底用）
+ARRIVE_KEYS = FD.TIMEOUT_ARRIVE_KEYS                         # 到店时间
+PICKUP_KEYS = FD.TIMEOUT_PICKUP_KEYS                         # 取餐时间
+DELIVER_AT_KEYS = FD.TIMEOUT_DELIVER_AT_KEYS                 # 送达时间（完成）
+EXPECT_KEYS = FD.TIMEOUT_EXPECT_KEYS                         # 平台期望时间
 
 
 def _severity_bucket(over_min):

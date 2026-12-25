@@ -1,4 +1,4 @@
-import { SourceConfigRuntimeService } from '../source-config/source-config-runtime.service';
+import { normalizeViolationRow } from '@aeolus/shared';
 import { ViolationFetchService } from './violation-fetch.service';
 import { ViolationListFetchService } from './violation-list-fetch.service';
 
@@ -11,24 +11,6 @@ const makeCookies = () => ({
   relogin: jest.fn().mockResolvedValue('fresh-cookie'),
 });
 
-const makePace = () => ({
-  bump: jest.fn(),
-  reward: jest.fn(),
-  penalize: jest.fn(),
-  penalizeNet: jest.fn(),
-  isThrottle: jest.fn((e: unknown) => /FREQUENT|频繁/.test(String((e as Error)?.message ?? e))),
-  backoffSleep: jest.fn().mockResolvedValue(undefined),
-  pageSleep: jest.fn().mockResolvedValue(undefined),
-  coarseSleep: jest.fn().mockResolvedValue(undefined),
-});
-
-/** 用真实 runtime 服务的「未启用配置」回滚语义，避免测试自己重写 URL/body 拼装逻辑。 */
-const makeSourceConfig = () => {
-  const svc = new SourceConfigRuntimeService({ get: jest.fn().mockResolvedValue(null) } as any);
-  jest.spyOn(svc, 'active').mockResolvedValue(null);
-  return svc;
-};
-
 const originalFetch = global.fetch;
 afterEach(() => {
   (global as any).fetch = originalFetch;
@@ -38,7 +20,7 @@ afterEach(() => {
 describe('ViolationFetchService', () => {
   it('会话失效时强制重登并重试一次', async () => {
     const cookies = makeCookies();
-    const svc = new ViolationFetchService(cookies as any, makeSourceConfig() as any);
+    const svc = new ViolationFetchService(cookies as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce(
@@ -54,13 +36,15 @@ describe('ViolationFetchService', () => {
 
     expect(cookies.relogin).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(out.text).toBe('a,b\n1,2');
+    // 连接器只取数：返回上游 CSV 原始字节（GBK），解码是调用方的事。
+    expect(Buffer.isBuffer(out.buf)).toBe(true);
+    expect(out.buf.toString('utf-8')).toBe('a,b\n1,2');
     expect(out.fileUrl).toBe('https://oss.example/x.csv');
   });
 
   it('显式传入 cookie 时会话失效不重登', async () => {
     const cookies = makeCookies();
-    const svc = new ViolationFetchService(cookies as any, makeSourceConfig() as any);
+    const svc = new ViolationFetchService(cookies as any);
     (global as any).fetch = jest
       .fn()
       .mockResolvedValueOnce(
@@ -75,10 +59,9 @@ describe('ViolationFetchService', () => {
 describe('ViolationListFetchService', () => {
   const result = (data: any) => jsonResponse({ result: { code: '200', data } });
 
-  it('下推站点/骑手，并按公共字典归一后按违规编号去重', async () => {
+  it('下推站点/骑手，只取数返回上游原始行', async () => {
     const cookies = makeCookies();
-    const pace = makePace();
-    const svc = new ViolationListFetchService(cookies as any, pace as any, makeSourceConfig() as any);
+    const svc = new ViolationListFetchService(cookies as any);
     const fetchMock = jest
       .fn()
       .mockResolvedValueOnce(result({ total: 2, data: [] }))
@@ -87,7 +70,7 @@ describe('ViolationListFetchService', () => {
           total: 2,
           data: [
             { violationOrderId: 'V1', 团队ID: '9' },
-            { 违规编号: 'V1', 团队ID: '9' },
+            { 违规编号: 'V2', 团队ID: '9' },
           ],
         }),
       );
@@ -95,27 +78,24 @@ describe('ViolationListFetchService', () => {
 
     const out = await svc.queryRange(1, 2, 200, undefined, { teamIds: '9', rider: '张三' });
 
-    expect(out.total).toBe(1);
-    expect(out.rows[0]['违规编号']).toBe('V1');
+    expect(out.total).toBe(2);
+    // 连接器只取数：出口是上游原始行，未做字典归一。
+    expect(out.rows[0]['violationOrderId']).toBe('V1');
+    expect(out.rows[0]['违规编号']).toBeUndefined();
+    // 字典归一是调用方的事：归一后两行键同名同构。
+    expect(out.rows.map((r) => normalizeViolationRow(r)['违规编号'])).toEqual(['V1', 'V2']);
     const body = JSON.parse(fetchMock.mock.calls[1][1].body);
     expect(body.params.request.teamIds).toEqual([9]);
     expect(body.params.request.knightInfo).toBe('张三');
   });
 
-  it('命中限流时退避重试而非直接失败', async () => {
+  it('命中限流时直接报出真实错误，不退避重试', async () => {
     const cookies = makeCookies();
-    const pace = makePace();
-    const svc = new ViolationListFetchService(cookies as any, pace as any, makeSourceConfig() as any);
-    const fetchMock = jest
-      .fn()
-      .mockRejectedValueOnce(new Error('FREQUENT'))
-      .mockResolvedValueOnce(result({ total: 0, data: [] }));
+    const svc = new ViolationListFetchService(cookies as any);
+    const fetchMock = jest.fn().mockRejectedValueOnce(new Error('FREQUENT'));
     (global as any).fetch = fetchMock;
 
-    await expect(svc.queryList(1, 2, 1, 10)).resolves.toBeDefined();
-
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(pace.penalize).toHaveBeenCalledTimes(1);
-    expect(pace.backoffSleep).toHaveBeenCalled();
+    await expect(svc.queryList(1, 2, 1, 10)).rejects.toThrow(/FREQUENT/);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

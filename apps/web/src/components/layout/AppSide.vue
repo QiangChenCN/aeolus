@@ -130,7 +130,7 @@ const navItems = computed(() => {
     { type: 'leaf', key: 'sys:profile', kind: 'profile', id: '', name: '个人中心', icon: 'User' },
     { type: 'leaf', key: 'sys:integrations', kind: 'sys-integrations', id: '', name: '三方集成', icon: 'ChatDotRound', perms: ['admin:bot', 'admin:sso'] },
     { type: 'leaf', key: 'sys:credentials', kind: 'sys-credentials', id: '', name: '外部凭证', icon: 'Key', perms: ['admin:aeolus', 'admin:minio', 'admin:qweather'] },
-    { type: 'leaf', key: 'sys:sources', kind: 'sys-sources', id: '', name: '取数基座', icon: 'Connection', perm: 'view' },
+    { type: 'leaf', key: 'sys:sources', kind: 'sys-sources', id: '', name: '数据连接器', icon: 'Connection', perm: 'view' },
     { type: 'leaf', key: 'sys:rbac', kind: 'rbac', id: '', name: '权限管理', icon: 'Tools', perms: ['admin:users', 'admin:roles', 'admin:data-perm'] },
     { type: 'leaf', key: 'sys:security', kind: 'security', id: '', name: '安全设置', icon: 'Lock', perm: 'admin:policy' },
     { type: 'leaf', key: 'sys:operationLog', kind: 'operationLog', id: '', name: '操作日志', icon: 'Document', perm: 'admin:roles' },

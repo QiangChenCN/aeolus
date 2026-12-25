@@ -1,11 +1,7 @@
-import { BOOL_EN, CN2EN, TIME_EN, VIOLATION_EN2CN } from '@aeolus/shared';
+import { BOOL_EN, EN2CN, TIME_EN, VIOLATION_EN2CN } from '@aeolus/shared';
 import type { BiDataSourceType, BiFieldKind } from '@aeolus/shared';
 
 /** 字段名 → 中文标签：优先全项目公共字典，避免 BI 自己再造一份映射。 */
-const EN2CN: Record<string, string> = Object.fromEntries(
-  Object.entries(CN2EN).map(([cn, en]) => [en, cn]),
-);
-
 export function fieldLabel(name: string): string {
   return EN2CN[name] || VIOLATION_EN2CN[name] || name;
 }
