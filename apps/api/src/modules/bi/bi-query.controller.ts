@@ -2,17 +2,17 @@ import {
   Body, Controller, Delete, Get, Param, Post, Put, Query, Req, Res, UseInterceptors,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../common/perm-request.util';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { buildBiQueryContext } from './bi-query-context';
-import { BiRlsService } from './bi-rls';
-import { BiAuditService } from './governance/bi-audit.service';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
-import { BiExportService } from './query/bi-export.service';
-import { BiQueryService } from './query/bi-query.service';
-import { BiTableCalcService } from './query/bi-table-calc.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { buildBiQueryContext } from './bi-query-context.js';
+import { BiRlsService } from './bi-rls.js';
+import { BiAuditService } from './governance/bi-audit.service.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
+import { BiExportService } from './query/bi-export.service.js';
+import { BiQueryService } from './query/bi-query.service.js';
+import { BiTableCalcService } from './query/bi-table-calc.service.js';
 
 /** BI 查询引擎 C1–C8 + 行级安全 + 表格重计算。 */
 @Controller('api/bi')

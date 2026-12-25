@@ -8,7 +8,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveRepoRoot } from './repo-root';
+import { resolveRepoRoot } from './repo-root.js';
 
 // 动态解析：dirs.* 每次调用都重算，以支持测试运行期注入临时根。
 const resolveRoot = (): string => resolveRepoRoot();

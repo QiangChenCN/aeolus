@@ -1,16 +1,16 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotManifestService } from './bot-manifest.service';
-import { BotMessageContext, DispatchMiddleware } from './bot-pipeline';
-import { BotCommandMiddleware, BotSessionService } from './bot-policy';
-import { BotPluginController } from './bot-plugin.controller';
-import { BotPluginService } from './bot-plugin.service';
-import { SessionScopeMiddleware } from './bot-session-scope';
-import { BotToolCallService } from './bot-tool-call.service';
-import { Bot, IncomingMessage } from './bot.interface';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotManifestService } from './bot-manifest.service.js';
+import { BotMessageContext, DispatchMiddleware } from './bot-pipeline.js';
+import { BotCommandMiddleware, BotSessionService } from './bot-policy.js';
+import { BotPluginController } from './bot-plugin.controller.js';
+import { BotPluginService } from './bot-plugin.service.js';
+import { SessionScopeMiddleware } from './bot-session-scope.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { Bot, IncomingMessage } from './bot.interface.js';
 
 /**
  * P7 插件市场：端到端接线证据。

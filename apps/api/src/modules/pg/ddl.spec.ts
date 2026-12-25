@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import * as path from 'path';
 
 /**
@@ -19,6 +20,7 @@ function walk(dir: string): string[] {
 }
 
 describe('共享表 DDL 单一来源', () => {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
   const srcRoot = path.resolve(__dirname, '../..');
   const canonical = path.resolve(__dirname, 'ddl.ts');
 

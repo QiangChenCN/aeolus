@@ -1,6 +1,6 @@
-import { type EventBinding } from './bot-console.types';
-import { normalizePipelineConfig, type PipelineConfig } from './bot-pipeline-config';
-import { type BotPipelineService } from './bot-pipeline.service';
+import { type EventBinding } from './bot-console.types.js';
+import { normalizePipelineConfig, type PipelineConfig } from './bot-pipeline-config.js';
+import { type BotPipelineService } from './bot-pipeline.service.js';
 
 /**
  * 解析一条命中路由的「生效流水线配置」（对齐 LangBot：路由指向流水线即用其配置）。

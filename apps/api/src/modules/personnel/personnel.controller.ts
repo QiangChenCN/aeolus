@@ -1,6 +1,6 @@
 import { Controller, Get, Query } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { PersonnelChangesService } from './personnel-changes.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { PersonnelChangesService } from './personnel-changes.service.js';
 
 /**
  * 人事异动记录查询（人员/骑手通用，时间线展示数据源）。

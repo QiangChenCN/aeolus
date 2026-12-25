@@ -1,13 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BiQuery } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { COMPUTE_PORT, type ComputePort } from '../../compute/compute.port';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiDatasetService } from '../dataset/bi-dataset.service';
-import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
-import { nextCronTime, parseCron } from './cron.util';
+import { BizError } from '../../../common/biz.error.js';
+import { COMPUTE_PORT, type ComputePort } from '../../compute/compute.port.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiDatasetService } from '../dataset/bi-dataset.service.js';
+import { BiQueryService, type BiQueryContext } from '../query/bi-query.service.js';
+import { nextCronTime, parseCron } from './cron.util.js';
 
 interface RuleRow {
   id: string;

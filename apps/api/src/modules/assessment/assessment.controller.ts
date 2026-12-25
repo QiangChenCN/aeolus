@@ -1,19 +1,19 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Logger, Post, Sse } from '@nestjs/common';
 import { MessageEvent } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
-import { VisitFetchService } from './visit-fetch.service';
-import { AssessmentCooldownService } from './assessment-cooldown.service';
-import { AssessmentCacheService } from './assessment-cache.service';
-import { backfillDates, beijingDate } from './assessment-date.util';
-import { AssessmentEventBus } from './assessment-events.service';
-import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service';
-import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
-import { DeliveryHistoryService } from '../delivery/delivery-history.service';
-import { AssessmentDetailStoreService } from './assessment-detail-store.service';
+import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
+import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service.js';
+import { VisitFetchService } from './visit-fetch.service.js';
+import { AssessmentCooldownService } from './assessment-cooldown.service.js';
+import { AssessmentCacheService } from './assessment-cache.service.js';
+import { backfillDates, beijingDate } from './assessment-date.util.js';
+import { AssessmentEventBus } from './assessment-events.service.js';
+import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service.js';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service.js';
+import { DeliveryHistoryService } from '../delivery/delivery-history.service.js';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
 
 /**
  * 考核看板自有取数端点。

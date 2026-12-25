@@ -1,6 +1,6 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Controller, Get } from '@nestjs/common';
-import { CookieStatusService } from '../../infra/fetch/runners/cookie-status.service';
+import { CookieStatusService } from '../../infra/fetch/runners/cookie-status.service.js';
 
 /**
  * `GET /api/cookies/status` —— 登录态探针（顶部胶囊）。

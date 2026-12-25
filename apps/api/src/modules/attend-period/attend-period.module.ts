@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { AttendPeriodFeedbackController } from './attend-period-feedback.controller';
-import { AttendPeriodFeedbackStoreService } from './attend-period-feedback-store.service';
+import { AuthModule } from '../auth/auth.module.js';
+import { AttendPeriodFeedbackController } from './attend-period-feedback.controller.js';
+import { AttendPeriodFeedbackStoreService } from './attend-period-feedback-store.service.js';
 
 /**
  * 排班出勤后端模块。

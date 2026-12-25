@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
-import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse';
-import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
-import { todayYmd } from '../../common/date.util';
-import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service.js';
+import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse.js';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service.js';
+import { todayYmd } from '../../common/date.util.js';
+import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service.js';
 
 /**
  * 配送超时看板的**独立**刷新入口（不依赖标准达成的 `RefreshRunnerService` 编排）。

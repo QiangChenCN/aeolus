@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
-import { AuthService } from './auth.service';
-import { DataPermService } from './data-perm.service';
-import { AuthController } from './auth.controller';
-import { AccountController } from './account.controller';
-import { AdminController } from './admin.controller';
-import { DingtalkSsoService } from './dingtalk-sso.service';
-import { AuthStoreService } from './auth-store.service';
-import { CaptchaService } from './captcha.service';
-import { FetchInfraModule } from '../../infra/fetch/fetch-infra.module';
+import { AuthService } from './auth.service.js';
+import { DataPermService } from './data-perm.service.js';
+import { AuthController } from './auth.controller.js';
+import { AccountController } from './account.controller.js';
+import { AdminController } from './admin.controller.js';
+import { DingtalkSsoService } from './dingtalk-sso.service.js';
+import { AuthStoreService } from './auth-store.service.js';
+import { CaptchaService } from './captcha.service.js';
+import { FetchInfraModule } from '../../infra/fetch/fetch-infra.module.js';
 
 @Module({
   // /api/data-perms 需要站点「名称」：复用 TeamsFetchService（全量、未过滤）。

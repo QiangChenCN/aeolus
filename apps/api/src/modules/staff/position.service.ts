@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
-import { PersonnelChangesService } from '../personnel/personnel-changes.service';
-import { BizError } from '../../common/biz.error';
-import { str, beijingNowStr } from '../../common/format.util';
+import { PgService } from '../pg/pg.service.js';
+import { PersonnelChangesService } from '../personnel/personnel-changes.service.js';
+import { BizError } from '../../common/biz.error.js';
+import { str, beijingNowStr } from '../../common/format.util.js';
 
 /**
  * 岗位字典（人事管理子模块）：统一人员花名册「岗位」字段的取值口径。

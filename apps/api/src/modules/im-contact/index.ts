@@ -8,6 +8,6 @@
  * 当前消费者：`ProxyController`（`im-contact/{*path}` 通配在命中配置端点时改派配置服务）。
  * 新增导出前先问一句：是不是真的需要跨看板？—— 跨看板即共享，共享即耦合。
  */
-export { ImContactConfigService } from './im-contact-config.service';
-export { ImContactFetchService } from './im-contact-fetch.service';
-export { ImContactModule } from './im-contact.module';
+export { ImContactConfigService } from './im-contact-config.service.js';
+export { ImContactFetchService } from './im-contact-fetch.service.js';
+export { ImContactModule } from './im-contact.module.js';

@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { netError } from '../../../common/net-error';
-import { SchedAuthError } from './schedule-fetch.service';
-import { asDateStr } from '../../../common/schedule-xlsx-parse';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
+import { netError } from '../../../common/net-error.js';
+import { SchedAuthError } from './schedule-fetch.service.js';
+import { asDateStr } from '../../../common/schedule-xlsx-parse.js';
 
 /**
  * 排班统计导出取数 —— 风神排班页「导出」按钮对应的三段式接口：

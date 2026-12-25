@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { PgModule } from '../pg/pg.module';
-import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
-import { RidersController } from './riders.controller';
-import { RidersService } from './riders.service';
-import { RiderImportService } from './rider-import.service';
-import { RiderEmploymentHistoryService } from './rider-employment-history.service';
+import { AuthModule } from '../auth/auth.module.js';
+import { PgModule } from '../pg/pg.module.js';
+import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service.js';
+import { RidersController } from './riders.controller.js';
+import { RidersService } from './riders.service.js';
+import { RiderImportService } from './rider-import.service.js';
+import { RiderEmploymentHistoryService } from './rider-employment-history.service.js';
 
 /**
  * 骑手管理页。

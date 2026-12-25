@@ -1,26 +1,25 @@
 import { RequestMethod } from '@nestjs/common';
+import EXPECTED from './bi-route-surface.json' with { type: 'json' };
 import {
   INTERCEPTORS_METADATA,
   METHOD_METADATA,
   PATH_METADATA,
-} from '@nestjs/common/constants';
-import { MetadataScanner } from '@nestjs/core/metadata-scanner';
-import { REQUIRE_PERM_KEY } from '../../common/decorators/require-perm.decorator';
-import { BiAlertController } from './bi-alert.controller';
-import { BiCoreController } from './bi-core.controller';
-import { BiGovernanceController } from './bi-governance.controller';
-import { BiOpenApiAdminController } from './bi-openapi-admin.controller';
-import { BiQueryController } from './bi-query.controller';
-import { BiVisualController } from './bi-visual.controller';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
+} from '@nestjs/common/constants.js';
+import { MetadataScanner } from '@nestjs/core/metadata-scanner.js';
+import { REQUIRE_PERM_KEY } from '../../common/decorators/require-perm.decorator.js';
+import { BiAlertController } from './bi-alert.controller.js';
+import { BiCoreController } from './bi-core.controller.js';
+import { BiGovernanceController } from './bi-governance.controller.js';
+import { BiOpenApiAdminController } from './bi-openapi-admin.controller.js';
+import { BiQueryController } from './bi-query.controller.js';
+import { BiVisualController } from './bi-visual.controller.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
 
 /**
  * H1 行为锁定：原 BiController 的 100 条路由拆分到六个控制器后，
  * 完整路由面、每条权限、类级前缀与审计读拦截器必须逐字不变。
  * 夹具 bi-route-surface.json 由拆分前的装饰器元数据生成。
  */
-const EXPECTED: string[] = require('./bi-route-surface.json');
-
 const CONTROLLERS = [
   BiCoreController,
   BiQueryController,

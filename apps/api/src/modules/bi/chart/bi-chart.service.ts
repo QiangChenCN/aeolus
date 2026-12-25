@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { BI_CHART_TYPE_META, type BiChartConfig, type BiChartType } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiQueryService } from '../query/bi-query.service';
-import { BiPluginService } from '../openapi/bi-plugin.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiQueryService } from '../query/bi-query.service.js';
+import { BiPluginService } from '../openapi/bi-plugin.service.js';
 
 const AGGS = new Set(['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median']);
 const FORMATS = new Set(['number', 'int', 'percent', 'currency', 'thousands', 'date']);

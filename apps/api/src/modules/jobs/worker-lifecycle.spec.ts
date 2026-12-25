@@ -1,7 +1,7 @@
 import * as os from 'os';
-import { WorkerHeartbeatService } from './worker-heartbeat.service';
-import { WorkerService } from './worker.service';
-import { WorkerSpawnerService } from './worker-spawner.service';
+import { WorkerHeartbeatService } from './worker-heartbeat.service.js';
+import { WorkerService } from './worker.service.js';
+import { WorkerSpawnerService } from './worker-spawner.service.js';
 
 /**
  * 重启后 worker 异常的根因回归：

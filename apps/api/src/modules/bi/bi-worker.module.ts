@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { RootConfigModule } from '../../config/root-config.module';
-import { PgModule } from '../pg/pg.module';
-import { BiModule } from './bi.module';
-import { BiSchedulerService } from './scheduler/bi-scheduler.service';
+import { RootConfigModule } from '../../config/root-config.module.js';
+import { PgModule } from '../pg/pg.module.js';
+import { BiModule } from './bi.module.js';
+import { BiSchedulerService } from './scheduler/bi-scheduler.service.js';
 
 /**
  * BI 调度 worker 的装配体：复用 BI 业务服务，但不监听 HTTP。

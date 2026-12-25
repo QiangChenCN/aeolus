@@ -8,7 +8,7 @@ export function str(v: unknown): string {
 }
 
 /** 北京时间格式化工具统一在 date.util.ts，此处重导出以兼容既有 import 路径。 */
-export { beijingNowStr } from './date.util';
+export { beijingNowStr } from './date.util.js';
 
 /** 转义 LIKE/ILIKE 通配符（% _ \），防止用户输入 % 变成全表匹配。 */
 export function escapeLike(kw: string): string {

@@ -1,6 +1,6 @@
-import { SessionScopeMiddleware } from './bot-session-scope';
-import { BotMessageContext } from './bot-pipeline';
-import { IncomingMessage } from './bot.interface';
+import { SessionScopeMiddleware } from './bot-session-scope.js';
+import { BotMessageContext } from './bot-pipeline.js';
+import { IncomingMessage } from './bot.interface.js';
 
 /**
  * 会话作用域（对齐 LangBot 的 conversation_scope / build_monitoring_session_id）。

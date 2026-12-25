@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { netError } from '../../../common/net-error';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
+import { netError } from '../../../common/net-error.js';
 
 /**
  * 排班目标（排班统计）取数 —— 原 Python `get_data/schedule_statistics.py`。

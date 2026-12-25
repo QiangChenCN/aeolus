@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '../config/config.module';
-import { ComputeModule } from '../compute/compute.module';
-import { AuthModule } from '../auth/auth.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { DeliveryTimeoutConfigService } from './delivery-timeout-config.service';
-import { DeliveryTimeoutRefreshService } from './delivery-timeout-refresh.service';
-import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service';
-import { DeliveryTimeoutInternalController } from './delivery-timeout-internal.controller';
-import { DeliveryTimeoutController } from './delivery-timeout.controller';
-import { DeliveryTimeoutProxyController } from './delivery-timeout-proxy.controller';
+import { ConfigModule } from '../config/config.module.js';
+import { ComputeModule } from '../compute/compute.module.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { DeliveryTimeoutConfigService } from './delivery-timeout-config.service.js';
+import { DeliveryTimeoutRefreshService } from './delivery-timeout-refresh.service.js';
+import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service.js';
+import { DeliveryTimeoutInternalController } from './delivery-timeout-internal.controller.js';
+import { DeliveryTimeoutController } from './delivery-timeout.controller.js';
+import { DeliveryTimeoutProxyController } from './delivery-timeout-proxy.controller.js';
 
 /**
  * 配送超时看板独立模块。

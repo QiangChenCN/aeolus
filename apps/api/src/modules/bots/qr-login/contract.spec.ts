@@ -1,7 +1,7 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { CHANNEL_MANIFESTS, isDisplayField } from '../channel-manifest';
-import { QR_LOGIN_PROVIDERS, QR_LOGIN_UNSUPPORTED } from './index';
-import { QR_LOGIN_PLATFORMS, QrLoginPlatform } from './types';
+import { CHANNEL_MANIFESTS, isDisplayField } from '../channel-manifest.js';
+import { QR_LOGIN_PROVIDERS, QR_LOGIN_UNSUPPORTED } from './index.js';
+import { QR_LOGIN_PLATFORMS, QrLoginPlatform } from './types.js';
 
 /**
  * 扫码登录的「凭据键 ↔ 清单字段」契约。

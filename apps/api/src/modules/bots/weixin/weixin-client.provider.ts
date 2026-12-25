@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { BotConfigService, CredentialGroup, normalizeChannelType } from '../bot-config.service';
-import { WEIXIN_CHANNEL_TYPE } from '../channel-manifest';
-import { WeixinClient } from './weixin-client';
+import { BotConfigService, CredentialGroup, normalizeChannelType } from '../bot-config.service.js';
+import { WEIXIN_CHANNEL_TYPE } from '../channel-manifest.js';
+import { WeixinClient } from './weixin-client.js';
 
 /** 微信上游默认地址（与渠道清单的默认值一致）。 */
 export const DEFAULT_WEIXIN_BASE_URL = 'https://ilinkai.weixin.qq.com';

@@ -1,15 +1,15 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Query, Req, Res } from '@nestjs/common';
-import { Request, Response } from 'express';
-import { AuthService } from '../auth/auth.service';
-import { requestActor } from '../../common/perm-request.util';
+import type { Request, Response } from 'express';
+import { AuthService } from '../auth/auth.service.js';
+import { requestActor } from '../../common/perm-request.util.js';
 import * as path from 'path';
 import { IsArray, IsBoolean, IsObject, IsOptional, IsString, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { JobQueueService, HistoryEntry } from '../jobs/job-queue.service';
-import { StreamingService } from '../streaming/streaming.service';
-import { TaskRunnerService } from './task-runner.service';
-import { TaskRegistryService } from './task-registry.service';
+import { JobQueueService, HistoryEntry } from '../jobs/job-queue.service.js';
+import { StreamingService } from '../streaming/streaming.service.js';
+import { TaskRunnerService } from './task-runner.service.js';
+import { TaskRegistryService } from './task-registry.service.js';
 
 class RunItemDto {
   @IsString()

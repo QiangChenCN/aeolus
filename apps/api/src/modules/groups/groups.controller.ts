@@ -1,6 +1,6 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { GroupsService } from './groups.service';
+import { GroupsService } from './groups.service.js';
 
 /**
  * 群选择器（目标群 Combobox）HTTP 端点。完全在 NestJS 实现，不再 spawn Python。

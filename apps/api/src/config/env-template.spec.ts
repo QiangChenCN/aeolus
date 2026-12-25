@@ -1,6 +1,8 @@
 import * as fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import * as path from 'path';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const TEMPLATE = path.join(REPO_ROOT, '.env.example');
 

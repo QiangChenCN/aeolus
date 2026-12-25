@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import AiBot from '@wecom/aibot-node-sdk';
 import type { WSClientOptions } from '@wecom/aibot-node-sdk';
-import { BotConfigService, CredentialGroup } from '../bot-config.service';
+import { BotConfigService, CredentialGroup } from '../bot-config.service.js';
 
 type WsClient = InstanceType<typeof AiBot.WSClient>;
 

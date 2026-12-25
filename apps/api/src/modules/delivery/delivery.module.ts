@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { DeliveryStoreService } from './delivery-store.service';
-import { DeliveryHistoryStoreService } from './delivery-history-store.service';
-import { DeliveryRefreshService } from './delivery-refresh.service';
-import { DeliveryHistoryService } from './delivery-history.service';
-import { DeliveryController } from './delivery.controller';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { DeliveryStoreService } from './delivery-store.service.js';
+import { DeliveryHistoryStoreService } from './delivery-history-store.service.js';
+import { DeliveryRefreshService } from './delivery-refresh.service.js';
+import { DeliveryHistoryService } from './delivery-history.service.js';
+import { DeliveryController } from './delivery.controller.js';
 
 /**
  * 运单明细看板独立模块（2026-10-24 新建）。

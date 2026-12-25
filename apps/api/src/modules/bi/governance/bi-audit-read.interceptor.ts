@@ -1,7 +1,7 @@
 import { CallHandler, ExecutionContext, Injectable, NestInterceptor } from '@nestjs/common';
 import type { Request } from 'express';
 import { Observable, tap } from 'rxjs';
-import { BiAuditService } from './bi-audit.service';
+import { BiAuditService } from './bi-audit.service.js';
 
 /**
  * 补齐「所有 BI 元数据读取都写 bi_audit」：只拦截 GET，

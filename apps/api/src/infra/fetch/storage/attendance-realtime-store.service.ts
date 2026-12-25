@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../../../modules/pg/pg.service';
-import { DDL_ATTENDANCE_REALTIME } from '../../../modules/pg/ddl';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { DDL_ATTENDANCE_REALTIME } from '../../../modules/pg/ddl.js';
 
 /**
  * 实时考勤专用表：每站点/日期只保留**最新一份快照**（`biz.attendance_realtime`）。

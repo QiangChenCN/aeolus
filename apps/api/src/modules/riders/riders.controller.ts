@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Post, Put, Query, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util';
-import { RidersService } from './riders.service';
+import type { Request } from 'express';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util.js';
+import { RidersService } from './riders.service.js';
 
 /**
  * 骑手管理页的数据落库与读库出口（rider_roster 已按骑手明细重设计）。

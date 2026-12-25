@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import { Client as MinioClient } from 'minio';
-import { MinioConfigService, MinioCfg } from './minio-config.service';
+import { MinioConfigService, MinioCfg } from './minio-config.service.js';
 
 /**
  * MinIO 图床（移植自 common/minio_common.py）。

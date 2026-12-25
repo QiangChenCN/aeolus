@@ -1,6 +1,6 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import { MinioConfigService } from './minio-config.service';
+import { MinioConfigService } from './minio-config.service.js';
 
 /**
  * MinIO 图床配置（系统设置 → MinIO 设置）。

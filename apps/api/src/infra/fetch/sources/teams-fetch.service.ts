@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { netError } from '../../../common/net-error';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
+import { netError } from '../../../common/net-error.js';
 
 /**
  * 站点目录取数（原 Python `get_data/teams.py::fetch_teams` + `server.py::_fetch_all_teams`）。

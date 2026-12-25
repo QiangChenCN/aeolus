@@ -1,8 +1,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { CacheGenerationService } from './cache-generation.service';
-import { RawCacheService, todayYmd, nowStamp } from './raw-cache.service';
+import { CacheGenerationService } from './cache-generation.service.js';
+import { RawCacheService, todayYmd, nowStamp } from './raw-cache.service.js';
 
 /**
  * 原始层落盘的跨语言契约测试。

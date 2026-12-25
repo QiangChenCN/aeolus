@@ -1,6 +1,6 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { BotFeedbackService } from './bot-feedback.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { BotFeedbackService } from './bot-feedback.service.js';
 
 /**
  * 会话反馈端点（对齐 LangBot 的 monitoring.feedback.list / .stats）。

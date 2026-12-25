@@ -7,7 +7,7 @@ import {
   otpauthUri,
   totpCode,
   verifyTotp,
-} from './totp';
+} from './totp.js';
 
 /**
  * TOTP 实现校验。

@@ -1,14 +1,14 @@
-import { BotConfigService, SECRET_MASK } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotConsoleService } from './bot-console.service';
-import { BotLlmService } from './bot-llm.service';
-import { LlmFallbackMiddleware } from './bot-llm.middleware';
-import { BotMessageContext } from './bot-pipeline';
-import { BotSessionService } from './bot-policy';
-import { BotToolCallService } from './bot-tool-call.service';
-import { BotMonitoringStoreService } from './bot-monitoring-store.service';
-import { BotConsoleData, DEFAULT_LLM_SETTINGS } from './bot-console.types';
-import { USAGE_HINT } from './impls/std-achievement/std-achievement.bot';
+import { BotConfigService, SECRET_MASK } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotConsoleService } from './bot-console.service.js';
+import { BotLlmService } from './bot-llm.service.js';
+import { LlmFallbackMiddleware } from './bot-llm.middleware.js';
+import { BotMessageContext } from './bot-pipeline.js';
+import { BotSessionService } from './bot-policy.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service.js';
+import { BotConsoleData, DEFAULT_LLM_SETTINGS } from './bot-console.types.js';
+import { USAGE_HINT } from './impls/std-achievement/std-achievement.bot.js';
 
 const originalFetch = global.fetch;
 

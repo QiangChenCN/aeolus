@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
 
 /**
  * 站点任务提醒取数（移植自 get_data/board.py，单一来源）。

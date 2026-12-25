@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ReportRenderService } from './report-render.service';
+import { ReportRenderService } from './report-render.service.js';
 
 /** 报表渲染模块（PNG 出图，移植自 common/report_render.py）。 */
 @Module({

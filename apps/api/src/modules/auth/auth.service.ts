@@ -7,11 +7,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes, scryptSync, timingSafeEqual, createHash } from 'crypto';
-import { ALL_PERMS } from './permissions';
-import { ALL_MENU_KEYS, MENU_LEAVES } from './menu-catalog';
-import { AuthStoreService } from './auth-store.service';
-import type { DingtalkNonceRec } from './auth-store.service';
-import { CaptchaService } from './captcha.service';
+import { ALL_PERMS } from './permissions.js';
+import { ALL_MENU_KEYS, MENU_LEAVES } from './menu-catalog.js';
+import { AuthStoreService } from './auth-store.service.js';
+import type { DingtalkNonceRec } from './auth-store.service.js';
+import { CaptchaService } from './captcha.service.js';
 import {
   generateRecoveryCodes,
   generateTotpSecret,
@@ -19,7 +19,7 @@ import {
   matchRecoveryCode,
   otpauthUri,
   verifyTotp,
-} from './totp';
+} from './totp.js';
 
 /**
  * RBAC 核心服务（端口自 core/auth.py，纯标准库实现，零第三方依赖）；

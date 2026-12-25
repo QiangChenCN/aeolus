@@ -4,8 +4,8 @@ import {
   ASSESSMENT_DETAIL_TEAM_KEYS,
   violationId,
 } from '@aeolus/shared';
-import { PgService } from '../pg/pg.service';
-import { DDL_DELIVERY_REALTIME, DDL_VIOLATION_REALTIME, DDL_VIOLATION } from '../pg/ddl';
+import { PgService } from '../pg/pg.service.js';
+import { DDL_DELIVERY_REALTIME, DDL_VIOLATION_REALTIME, DDL_VIOLATION } from '../pg/ddl.js';
 
 /**
  * 考核看板 —— 明细数据读写（PostgreSQL only，取代原先的落盘 JSON）。

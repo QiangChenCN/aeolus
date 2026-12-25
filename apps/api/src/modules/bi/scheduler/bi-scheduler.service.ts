@@ -1,11 +1,11 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import * as os from 'node:os';
-import { PgService } from '../../pg/pg.service';
-import { BiAlertService } from '../alert/bi-alert.service';
-import { BiJobQueueService, type BiJob } from './bi-job-queue.service';
-import { BiReportService } from './bi-report.service';
-import { BiPreaggService } from './bi-preagg.service';
-import { nextCronTime, parseCron } from './cron.util';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAlertService } from '../alert/bi-alert.service.js';
+import { BiJobQueueService, type BiJob } from './bi-job-queue.service.js';
+import { BiReportService } from './bi-report.service.js';
+import { BiPreaggService } from './bi-preagg.service.js';
+import { nextCronTime, parseCron } from './cron.util.js';
 
 const HEARTBEAT_ID = 'bi-worker';
 

@@ -2,7 +2,7 @@ import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 type Row = Record<string, unknown>;
 

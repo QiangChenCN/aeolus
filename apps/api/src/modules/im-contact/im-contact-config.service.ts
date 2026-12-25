@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TeamsFetchService, readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service';
-import { ConfigService } from '../config/config.service';
+import { TeamsFetchService, readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { ConfigService } from '../config/config.service.js';
 
 /** 可见站点集合：`null` 表示不受限（x-scope=*），否则为 id 集合。 */
 type Allowed = Set<string> | null;

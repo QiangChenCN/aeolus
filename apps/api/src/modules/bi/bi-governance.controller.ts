@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, Param, Post, Query, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../common/perm-request.util';
-import { AuthService } from '../auth/auth.service';
-import { BiChartService } from './chart/bi-chart.service';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
-import { BiGovernanceService } from './governance/bi-governance.service';
-import { BiPermissionService } from './perm/bi-permission.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { BiChartService } from './chart/bi-chart.service.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
+import { BiGovernanceService } from './governance/bi-governance.service.js';
+import { BiPermissionService } from './perm/bi-permission.service.js';
 
 /** BI 权限、SSO 与治理 G5–G11 / H1–H8。chartVersions 保留原路由顺序置于首位。 */
 @Controller('api/bi')

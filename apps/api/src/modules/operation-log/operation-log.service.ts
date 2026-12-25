@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
-import { beijingNowStr } from '../../common/date.util';
+import { PgService } from '../pg/pg.service.js';
+import { beijingNowStr } from '../../common/date.util.js';
 
 /**
  * 通用操作日志（全项目级溯源）：记录「谁 + 时间 + 用什么代码 + 操作了什么」。

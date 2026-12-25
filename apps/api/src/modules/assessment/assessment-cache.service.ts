@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CacheGenerationService } from '../../infra/fetch/storage/cache-generation.service';
+import { CacheGenerationService } from '../../infra/fetch/storage/cache-generation.service.js';
 
 /**
  * 考核看板取数后的 Python 结果缓存失效（controller / 自动刷新共用唯一实现）。

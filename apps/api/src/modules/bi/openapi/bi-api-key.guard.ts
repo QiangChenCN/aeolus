@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
 import type { Request } from 'express';
-import { BiApiKeyService } from './bi-api-key.service';
+import { BiApiKeyService } from './bi-api-key.service.js';
 
 /** 开放 API 专用闸门：验证 BI API Key 并挂到请求上，供 scope/审计使用。 */
 @Injectable()

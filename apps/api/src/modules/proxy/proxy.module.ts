@@ -1,12 +1,12 @@
 import { Module } from '@nestjs/common';
-import { ComputeModule } from '../compute/compute.module';
-import { AuthModule } from '../auth/auth.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { ConfigModule } from '../config/config.module';
-import { DeliveryTimeoutModule } from '../delivery-timeout/delivery-timeout.module';
-import { ImContactModule } from '../im-contact/im-contact.module';
-import { StandardModule } from '../standard/standard.module';
-import { ProxyController } from './proxy.controller';
+import { ComputeModule } from '../compute/compute.module.js';
+import { AuthModule } from '../auth/auth.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { ConfigModule } from '../config/config.module.js';
+import { DeliveryTimeoutModule } from '../delivery-timeout/delivery-timeout.module.js';
+import { ImContactModule } from '../im-contact/im-contact.module.js';
+import { StandardModule } from '../standard/standard.module.js';
+import { ProxyController } from './proxy.controller.js';
 
 /**
  * 委托边界：把仍在 Python 的端点转发给计算服务。

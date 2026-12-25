@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { BiWorkerModule } from './modules/bi/bi-worker.module';
+import { BiWorkerModule } from './modules/bi/bi-worker.module.js';
 
 /**
  * BI 调度 worker 进程入口（告警求值 + 定时报表 + 通知）。

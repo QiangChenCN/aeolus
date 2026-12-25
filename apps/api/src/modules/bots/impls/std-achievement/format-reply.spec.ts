@@ -1,5 +1,5 @@
-import { computeStandard, fmtHMS, formatReply } from './format-reply';
-import { RiderQueryResult } from './rider-query.service';
+import { computeStandard, fmtHMS, formatReply } from './format-reply.js';
+import { RiderQueryResult } from './rider-query.service.js';
 
 const LEVELS = [
   { level: 1, orders: 18, hours: 6 },

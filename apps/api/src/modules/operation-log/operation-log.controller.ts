@@ -1,6 +1,6 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Controller, Get, Query } from '@nestjs/common';
-import { OperationLogService, OperationLogQuery } from './operation-log.service';
+import { OperationLogService, OperationLogQuery } from './operation-log.service.js';
 
 /**
  * 操作日志查询端点（受全局 AccessGuard 保护，需有效会话/机器令牌）。

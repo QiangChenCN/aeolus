@@ -8,9 +8,9 @@ import {
   CONTACT_IM_RATE_LABELS,
   CONTACT_IM_REQUIRED_DIMS,
 } from '@aeolus/shared';
-import { ContactImFetchService } from '../../infra/fetch/sources/contact-im-fetch.service';
-import { parseContactImReport } from '../../common/quark-report-parse';
-import { ImContactStoreService } from './im-contact-store.service';
+import { ContactImFetchService } from '../../infra/fetch/sources/contact-im-fetch.service.js';
+import { parseContactImReport } from '../../common/quark-report-parse.js';
+import { ImContactStoreService } from './im-contact-store.service.js';
 
 /**
  * IM 电联看板 —— 自有取数落盘（2026-10-17 新建，独立看板）。

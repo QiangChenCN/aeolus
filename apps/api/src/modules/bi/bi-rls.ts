@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BiFilterOp } from '@aeolus/shared';
-import { BizError } from '../../common/biz.error';
-import { PgService } from '../pg/pg.service';
-import { BiAuditService } from './governance/bi-audit.service';
-import { BiQueryCacheService } from './query/bi-query-cache.service';
+import { BizError } from '../../common/biz.error.js';
+import { PgService } from '../pg/pg.service.js';
+import { BiAuditService } from './governance/bi-audit.service.js';
+import { BiQueryCacheService } from './query/bi-query-cache.service.js';
 
 export interface BiRlsRule {
   id: string;

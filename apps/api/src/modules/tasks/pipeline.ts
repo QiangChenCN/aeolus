@@ -4,7 +4,7 @@
  * 每个任务声明若干节点，节点函数共享一份 state（对应旧代码的 ctx 字典），
  * 通过 `--begin/--end` 可只跑区间内的节点（保持旧 CLI 语义）。
  */
-import { TaskRunContext, TaskStop } from './task-handler';
+import { TaskRunContext, TaskStop } from './task-handler.js';
 
 export interface PipelineStage<S> {
   id: string;

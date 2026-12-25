@@ -1,4 +1,4 @@
-import { buildDeliverBody, resolveRobotCode, type AiCardContext } from './dingtalk-card.service';
+import { buildDeliverBody, resolveRobotCode, type AiCardContext } from './dingtalk-card.service.js';
 
 /**
  * 机器人代码解析优先级（对齐 LangBot 的 `robot_code or client_id`）。

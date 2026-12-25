@@ -1,4 +1,4 @@
-import { MessageElement } from '../bot.interface';
+import { MessageElement } from '../bot.interface.js';
 
 /**
  * 企微智能机器人（WS 长连接）入站消息 → 消息组件链。

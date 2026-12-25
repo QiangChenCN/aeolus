@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { spawn, ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dirs, ROOT } from '../../config/paths';
+import { dirs, ROOT } from '../../config/paths.js';
 
 /**
  * 官方 DSH WebUI 的同域反向代理宿主。

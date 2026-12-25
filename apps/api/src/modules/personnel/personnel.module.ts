@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { PgModule } from '../pg/pg.module';
-import { PersonnelChangesService } from './personnel-changes.service';
-import { PersonnelController } from './personnel.controller';
+import { PgModule } from '../pg/pg.module.js';
+import { PersonnelChangesService } from './personnel-changes.service.js';
+import { PersonnelController } from './personnel.controller.js';
 
 /**
  * 人事异动记录（人员/骑手通用事件流）。

@@ -1,5 +1,5 @@
 import * as dns from 'dns';
-import { probeRuntime } from './net-error';
+import { probeRuntime } from './net-error.js';
 
 /**
  * 现场取证的「不得挂住调用方」回归。

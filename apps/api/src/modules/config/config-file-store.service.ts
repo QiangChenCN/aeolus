@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dirs, ROOT } from '../../config/paths';
+import { dirs, ROOT } from '../../config/paths.js';
 
 /**
  * 配置落盘的唯一底层入口：所有领域服务都通过它读写 JSON。

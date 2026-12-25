@@ -1,11 +1,11 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res, UnauthorizedException } from '@nestjs/common';
-import { Request, Response } from 'express';
-import { AuthService } from './auth.service';
-import { CaptchaService } from './captcha.service';
-import { PERM_CATALOG } from './permissions';
-import { DingtalkSsoService } from './dingtalk-sso.service';
-import { extractToken, getCookie } from '../../common/token.util';
+import type { Request, Response } from 'express';
+import { AuthService } from './auth.service.js';
+import { CaptchaService } from './captcha.service.js';
+import { PERM_CATALOG } from './permissions.js';
+import { DingtalkSsoService } from './dingtalk-sso.service.js';
+import { extractToken, getCookie } from '../../common/token.util.js';
 import { randomBytes } from 'crypto';
 
 // 注意：此前把 auth/* 路由挂在 @Controller('api') 下作为 /api 路由表的嵌套子路径时，

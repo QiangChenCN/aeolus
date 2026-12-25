@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dirs } from '../../config/paths';
-import { lookupLocation } from './geocode';
+import { dirs } from '../../config/paths.js';
+import { lookupLocation } from './geocode.js';
 
 export interface QweatherCfg {
   key?: string;

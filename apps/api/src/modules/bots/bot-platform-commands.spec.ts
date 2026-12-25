@@ -4,8 +4,8 @@ import {
   buildCommandPlan,
   commandNameMatches,
   platformCommandCapability,
-} from './bot-platform-commands';
-import { DEFAULT_COMMAND_SETTINGS, type BotCommandSettings } from './bot-console.types';
+} from './bot-platform-commands.js';
+import { DEFAULT_COMMAND_SETTINGS, type BotCommandSettings } from './bot-console.types.js';
 
 /**
  * 平台命令注册（对齐 LangBot 的 pkg/platform/command_registration.py）。

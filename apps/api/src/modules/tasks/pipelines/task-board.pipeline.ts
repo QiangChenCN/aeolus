@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { BoardFetchService } from '../../../infra/fetch/sources/board-fetch.service';
-import { ReportRenderService } from '../../render/report-render.service';
-import { MinioService } from '../../media/minio.service';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
-import { PRODUCTION_GROUP_NAME } from '../../notify/notify-config';
-import { StationManagersService } from '../../notify/station-managers.service';
-import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
+import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { BoardFetchService } from '../../../infra/fetch/sources/board-fetch.service.js';
+import { ReportRenderService } from '../../render/report-render.service.js';
+import { MinioService } from '../../media/minio.service.js';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
+import { PRODUCTION_GROUP_NAME } from '../../notify/notify-config.js';
+import { StationManagersService } from '../../notify/station-managers.service.js';
+import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
 
 /** 测试目标群名（运行时按群名解析，不写死 cid）。 */
 const TEST_GROUP_QUERY = '机器人测试';

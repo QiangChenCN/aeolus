@@ -4,8 +4,8 @@ import {
   compactEventData,
   EVENT_DATA_MAX_STRING_BYTES,
   MAX_LOG_TEXT_CHARS,
-} from './bot-diagnostics.service';
-import { BotMonitoringStoreService } from './bot-monitoring-store.service';
+} from './bot-diagnostics.service.js';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service.js';
 
 /**
  * 平台事件调试的数据面（对齐 LangBot 的 _record_adapter_event / logger.get_logs）。

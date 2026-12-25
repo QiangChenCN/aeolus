@@ -1,11 +1,11 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { TaskRegistryService } from '../tasks/task-registry.service';
-import { StreamingService } from '../streaming/streaming.service';
+import { TaskRegistryService } from '../tasks/task-registry.service.js';
+import { StreamingService } from '../streaming/streaming.service.js';
 import {
   CronStoreService, CATCHUP_GRACE_SEC, MAX_ATTEMPTS,
-} from './cron-store.service';
-import { CronSchedulerService } from './cron-scheduler.service';
+} from './cron-store.service.js';
+import { CronSchedulerService } from './cron-scheduler.service.js';
 
 type Row = Record<string, unknown>;
 

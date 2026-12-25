@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { violationId } from '@aeolus/shared';
-import { PgService } from '../../../modules/pg/pg.service';
-import { DDL_VIOLATION_REALTIME } from '../../../modules/pg/ddl';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { DDL_VIOLATION_REALTIME } from '../../../modules/pg/ddl.js';
 
 /**
  * 实时看板（违规处罚明细）持久层 —— PostgreSQL only，不再保留 SQLite。

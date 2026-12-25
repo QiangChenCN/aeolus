@@ -8,17 +8,17 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { isYmd, str } from '../../common/format.util';
-import { extractToken } from '../../common/token.util';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
+import type { Request } from 'express';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { isYmd, str } from '../../common/format.util.js';
+import { extractToken } from '../../common/token.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
 import {
   AttendPeriodFeedbackRow,
   FEEDBACK_FAIL_TYPES,
   AttendPeriodFeedbackStoreService,
-} from './attend-period-feedback-store.service';
+} from './attend-period-feedback-store.service.js';
 
 /**
  * 时段看板「未达标原因反馈」读写入口。

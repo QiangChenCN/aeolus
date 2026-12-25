@@ -1,6 +1,6 @@
 import { Injectable, NestMiddleware } from '@nestjs/common';
 import { NextFunction, Request, Response } from 'express';
-import { OperationLogService } from './operation-log.service';
+import { OperationLogService } from './operation-log.service.js';
 
 /**
  * 敏感字段名（大小写不敏感、子串匹配）：命中即把值替换为 '***'。

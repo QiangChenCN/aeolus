@@ -1,7 +1,7 @@
 import {
   MAX_TOP_BUTTONS, byteLength, menuFromSelfmenu, menuPublishable, normalizeCustomMenu,
   toWechatMenuBody, validateButton, validateCustomMenu,
-} from './bot-wxoa-menu';
+} from './bot-wxoa-menu.js';
 
 /**
  * 公众号自定义菜单（对齐 LangBot 的 platform/adapters/officialaccount/menu.py）。

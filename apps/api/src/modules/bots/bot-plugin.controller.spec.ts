@@ -1,9 +1,9 @@
 import { Test } from '@nestjs/testing';
 import { MetadataScanner, Reflector } from '@nestjs/core';
-import { BotConfigService } from './bot-config.service';
-import { BotPluginService } from './bot-plugin.service';
-import { BotPluginController } from './bot-plugin.controller';
-import { REQUIRE_PERM_KEY } from '../../common/decorators/require-perm.decorator';
+import { BotConfigService } from './bot-config.service.js';
+import { BotPluginService } from './bot-plugin.service.js';
+import { BotPluginController } from './bot-plugin.controller.js';
+import { REQUIRE_PERM_KEY } from '../../common/decorators/require-perm.decorator.js';
 
 /**
  * 插件市场端点：装配、权限声明与参数校验。

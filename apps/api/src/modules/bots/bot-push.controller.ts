@@ -1,12 +1,12 @@
 import { Body, Controller, Param, Post } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotPushDeliveryService } from './bot-push-delivery.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotPushDeliveryService } from './bot-push-delivery.service.js';
 import {
   PUSH_ERROR_CODES, PushAdmission, PushError, TOKEN_PATTERN, checkSignature,
   convertPushMessage,
-} from './bot-push-webhook';
+} from './bot-push-webhook.js';
 
 /**
  * 会话推送 webhook 的公开入站端点（对齐 LangBot 的 PushIngress）。

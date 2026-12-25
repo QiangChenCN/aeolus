@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { TeamsController } from './teams.controller';
+import { AuthModule } from '../auth/auth.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { TeamsController } from './teams.controller.js';
 
 /**
  * 站点目录（原生 `GET /api/teams`）。

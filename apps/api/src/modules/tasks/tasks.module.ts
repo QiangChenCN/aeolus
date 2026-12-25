@@ -1,25 +1,25 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { StreamingModule } from '../streaming/streaming.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { DingtalkModule } from '../dingtalk/dingtalk.module';
-import { MediaModule } from '../media/media.module';
-import { NotifyModule } from '../notify/notify.module';
-import { RenderModule } from '../render/render.module';
-import { JobsModule } from '../jobs/jobs.module';
-import { TaskRunnerService } from './task-runner.service';
-import { TaskRegistryService } from './task-registry.service';
-import { TaskHandlersService } from './task-handlers.service';
-import { TasksController } from './tasks.controller';
-import { OrangeStormPipeline } from './pipelines/orange-storm.pipeline';
-import { RuleDocPipeline } from './pipelines/rule-doc.pipeline';
-import { TaskBoardPipeline } from './pipelines/task-board.pipeline';
-import { AppealReminderPipeline } from './pipelines/appeal-reminder.pipeline';
-import { AttendancePipeline } from './pipelines/attendance.pipeline';
-import { PeriodShortfallPipeline } from './pipelines/period-shortfall.pipeline';
-import { TaskEquipmentPipeline } from './pipelines/task-equipment.pipeline';
-import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipeline';
-import { StandardBroadcastPipeline } from './pipelines/standard-broadcast.pipeline';
+import { AuthModule } from '../auth/auth.module.js';
+import { StreamingModule } from '../streaming/streaming.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { DingtalkModule } from '../dingtalk/dingtalk.module.js';
+import { MediaModule } from '../media/media.module.js';
+import { NotifyModule } from '../notify/notify.module.js';
+import { RenderModule } from '../render/render.module.js';
+import { JobsModule } from '../jobs/jobs.module.js';
+import { TaskRunnerService } from './task-runner.service.js';
+import { TaskRegistryService } from './task-registry.service.js';
+import { TaskHandlersService } from './task-handlers.service.js';
+import { TasksController } from './tasks.controller.js';
+import { OrangeStormPipeline } from './pipelines/orange-storm.pipeline.js';
+import { RuleDocPipeline } from './pipelines/rule-doc.pipeline.js';
+import { TaskBoardPipeline } from './pipelines/task-board.pipeline.js';
+import { AppealReminderPipeline } from './pipelines/appeal-reminder.pipeline.js';
+import { AttendancePipeline } from './pipelines/attendance.pipeline.js';
+import { PeriodShortfallPipeline } from './pipelines/period-shortfall.pipeline.js';
+import { TaskEquipmentPipeline } from './pipelines/task-equipment.pipeline.js';
+import { OrangeStormAppealPipeline } from './pipelines/orange-storm-appeal.pipeline.js';
+import { StandardBroadcastPipeline } from './pipelines/standard-broadcast.pipeline.js';
 
 @Module({
   imports: [

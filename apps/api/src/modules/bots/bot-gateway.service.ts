@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { ChannelGateway, ChannelConnection, GATEWAYS, GatewayReloadResult } from './channel.interface';
+import { ChannelGateway, ChannelConnection, GATEWAYS, GatewayReloadResult } from './channel.interface.js';
 
 /** 带渠道标记的连接快照（聚合后供前端区分展示）。 */
 export interface AggregatedConnection extends ChannelConnection {

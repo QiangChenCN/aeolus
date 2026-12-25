@@ -1,4 +1,4 @@
-import { encodeURIComponentLoose, rsaEncryptJs } from './aeolus-login.service';
+import { encodeURIComponentLoose, rsaEncryptJs } from './aeolus-login.service.js';
 
 /**
  * 风神 SSO 登录的**协议等价性**回归 —— 移植自 Python `aeolus_sdk/login.py`。

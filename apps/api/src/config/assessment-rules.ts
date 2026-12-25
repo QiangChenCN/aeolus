@@ -7,7 +7,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { ROOT } from './paths';
+import { ROOT } from './paths.js';
 
 export interface MetricDef {
   key: string;

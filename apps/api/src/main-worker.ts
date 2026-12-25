@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { WorkerModule } from './modules/worker/worker.module';
+import { WorkerModule } from './modules/worker/worker.module.js';
 
 /**
  * worker 进程入口（任务执行，与 API 进程解耦）。

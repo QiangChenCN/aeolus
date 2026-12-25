@@ -1,9 +1,9 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DELIVERY_STORE_ORDER_NO_KEYS, DELIVERY_STORE_TEAM_KEYS } from '@aeolus/shared';
-import { PgService } from '../pg/pg.service';
-import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
-import { beijingNowStr } from '../../common/date.util';
-export { beijingNowStr } from '../../common/date.util';
+import { PgService } from '../pg/pg.service.js';
+import { DDL_DELIVERY_REALTIME } from '../pg/ddl.js';
+import { beijingNowStr } from '../../common/date.util.js';
+export { beijingNowStr } from '../../common/date.util.js';
 
 /**
  * 运单明细看板 —— 明细持久层（PostgreSQL only）。

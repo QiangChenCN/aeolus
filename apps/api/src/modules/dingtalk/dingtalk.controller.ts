@@ -1,6 +1,6 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { DingtalkService } from './dingtalk.service';
+import { DingtalkService } from './dingtalk.service.js';
 
 /**
  * 钉钉能力端点（基于官方 dws CLI）。

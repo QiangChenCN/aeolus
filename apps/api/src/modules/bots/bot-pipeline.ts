@@ -1,14 +1,14 @@
 import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
-import { BOTS, Bot, BotReply, IncomingMessage } from './bot.interface';
-import { BotConfigService, normalizeChannelType } from './bot-config.service';
-import { BotManifestService } from './bot-manifest.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { chatContextOf, matchBinding } from './bot-route-match';
-import { type RouteTraceInput } from './bot-route-status';
-import { BotToolCallService } from './bot-tool-call.service';
-import { type PipelineConfig } from './bot-pipeline-config';
-import { resolvePipelineConfig, processorIdsOf } from './bot-pipeline-resolve';
-import { type BotPipelineService } from './bot-pipeline.service';
+import { BOTS, Bot, BotReply, IncomingMessage } from './bot.interface.js';
+import { BotConfigService, normalizeChannelType } from './bot-config.service.js';
+import { BotManifestService } from './bot-manifest.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { chatContextOf, matchBinding } from './bot-route-match.js';
+import { type RouteTraceInput } from './bot-route-status.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { type PipelineConfig } from './bot-pipeline-config.js';
+import { resolvePipelineConfig, processorIdsOf } from './bot-pipeline-resolve.js';
+import { type BotPipelineService } from './bot-pipeline.service.js';
 
 /** 消息在管线中流转的上下文；中间件只通过它交换结果。 */
 export interface BotMessageContext {

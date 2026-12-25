@@ -7,7 +7,7 @@
  * type 保留 LangBot 原始语义；key 为本项目配置键（原始名见 langbotKey）。
  * 产品决策（是否支持 / 是否可选 / 能力标签）不在本文件，见 langbot-adapters.ts。
  */
-import type { CredentialFieldDef } from './channel-manifest';
+import type { CredentialFieldDef } from './channel-manifest.js';
 
 export interface LangBotPlatformDef {
   label: string;

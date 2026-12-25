@@ -1,5 +1,5 @@
-import { BizError } from '../../../../common/biz.error';
-import { PgService } from '../../../pg/pg.service';
+import { BizError } from '../../../../common/biz.error.js';
+import { PgService } from '../../../pg/pg.service.js';
 import {
   BiColumnMeta,
   BiDatasourceAdapter,
@@ -9,7 +9,7 @@ import {
   fieldLabel,
   isSafeIdentifier,
   suggestFieldKind,
-} from '../bi-datasource-adapter';
+} from '../bi-datasource-adapter.js';
 
 /**
  * BI 数据源可见的业务表白名单。

@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
 
 /**
  * 实时考勤取数（移植自 get_data/attendance.py，单一来源）。

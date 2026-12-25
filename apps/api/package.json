@@ -2,6 +2,7 @@
   "name": "aeolus-workbench-backend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "NestJS backend for Aeolus Workbench (modular monolith, pluggable compute).",
   "scripts": {
     "build": "nest build",
@@ -13,7 +14,7 @@
     "start:bi-worker": "node dist/src/main-bi-worker",
     "start:bi-worker:dev": "nest start --entry-file main-bi-worker",
     "lint": "eslint \"src/**/*.ts\" --fix",
-    "test": "jest",
+    "test": "NODE_OPTIONS=--experimental-vm-modules jest",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "arch:check": "node scripts/check-arch.mjs",
     "db:migrate": "node scripts/migrate-sqlite-to-pg.mjs",

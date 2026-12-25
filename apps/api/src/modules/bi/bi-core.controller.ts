@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../common/perm-request.util';
-import { AuthService } from '../auth/auth.service';
-import { BiDatasourceService } from './datasource/bi-datasource.service';
-import { BiDatasetService } from './dataset/bi-dataset.service';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { BiDatasourceService } from './datasource/bi-datasource.service.js';
+import { BiDatasetService } from './dataset/bi-dataset.service.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
 
 /** BI 基础入口：状态、数据源 A1–A8、数据集与语义层 B1–B9。 */
 @Controller('api/bi')

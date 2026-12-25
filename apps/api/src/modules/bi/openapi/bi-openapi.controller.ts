@@ -1,18 +1,18 @@
 import { Body, Controller, Get, Param, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import type { BiQuery } from '@aeolus/shared';
-import { RequirePerm } from '../../../common/decorators/require-perm.decorator';
-import { BizError } from '../../../common/biz.error';
-import { DataPermService } from '../../auth/data-perm.service';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiDatasetService } from '../dataset/bi-dataset.service';
-import { BiDashboardService } from '../dashboard/bi-dashboard.service';
-import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
-import { BiPluginService } from './bi-plugin.service';
-import { BiNlService } from '../semantic/bi-nl.service';
-import { BiAiService } from '../ai/bi-ai.service';
-import { BiApiKeyGuard } from './bi-api-key.guard';
+import { RequirePerm } from '../../../common/decorators/require-perm.decorator.js';
+import { BizError } from '../../../common/biz.error.js';
+import { DataPermService } from '../../auth/data-perm.service.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiDatasetService } from '../dataset/bi-dataset.service.js';
+import { BiDashboardService } from '../dashboard/bi-dashboard.service.js';
+import { BiQueryService, type BiQueryContext } from '../query/bi-query.service.js';
+import { BiPluginService } from './bi-plugin.service.js';
+import { BiNlService } from '../semantic/bi-nl.service.js';
+import { BiAiService } from '../ai/bi-ai.service.js';
+import { BiApiKeyGuard } from './bi-api-key.guard.js';
 
 interface KeyedRequest extends Request {
   biApiKey?: { id: string; owner: string; scopes: string[]; role: string };

@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DELIVERY_TIMEOUT_ORDER_NO_KEYS, DELIVERY_TIMEOUT_TEAM_KEYS } from '@aeolus/shared';
-import { PgService } from '../pg/pg.service';
-import { DDL_DELIVERY_REALTIME } from '../pg/ddl';
+import { PgService } from '../pg/pg.service.js';
+import { DDL_DELIVERY_REALTIME } from '../pg/ddl.js';
 
 /**
  * 配送超时看板 —— 实时运单明细持久层（PostgreSQL only）。

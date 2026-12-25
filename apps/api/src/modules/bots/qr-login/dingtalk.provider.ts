@@ -16,8 +16,8 @@
  *
  * 凭据映射：client_id → clientId（AppKey）、client_secret → secret（AppSecret）。
  */
-import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types';
-import { fetchUpstreamJson, str } from './upstream';
+import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types.js';
+import { fetchUpstreamJson, str } from './upstream.js';
 
 const DINGTALK_BASE_URL = 'https://oapi.dingtalk.com';
 /** 钉钉官方 OpenClaw 连接器的接入方标识（钉钉侧白名单校验）。 */

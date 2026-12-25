@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
 import {
   BotMonitoringStoreService, type BotErrorRecord, type BotLlmCallRecord,
-} from './bot-monitoring-store.service';
-import { BotToolCallService } from './bot-tool-call.service';
+} from './bot-monitoring-store.service.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
 
 /**
  * 一条流水线运行日志（按消息聚合）。

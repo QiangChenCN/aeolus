@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { BiApiKey, BiApiKeyScope } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { AuthService } from '../../auth/auth.service';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
+import { BizError } from '../../../common/biz.error.js';
+import { AuthService } from '../../auth/auth.service.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
 
 const SCOPES = new Set(['view', 'edit', 'admin']);
 const ROLE_OF: Record<BiApiKeyScope, string> = { view: 'viewer', edit: 'operator', admin: 'admin' };

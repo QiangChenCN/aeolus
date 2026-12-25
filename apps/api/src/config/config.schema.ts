@@ -13,7 +13,7 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import * as Joi from 'joi';
+import Joi from 'joi';
 
 const kv = Joi.object({ key: Joi.string().required(), name: Joi.string().required() })
   .unknown(true);

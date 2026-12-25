@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { currentMonth, nowStamp } from '../../common/date.util';
-import { ConfigFileStoreService } from './config-file-store.service';
+import { currentMonth, nowStamp } from '../../common/date.util.js';
+import { ConfigFileStoreService } from './config-file-store.service.js';
 
 /**
  * 天气分层设置（考核设置 → 天气分层设置）。

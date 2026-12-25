@@ -1,10 +1,10 @@
 import { Request } from 'express';
-import { AuthService } from '../modules/auth/auth.service';
-import { DataPermService } from '../modules/auth/data-perm.service';
-import { ComputeService } from '../modules/compute/compute.service';
-import { ComputeResult } from '../modules/compute/compute.port';
-import { UpstreamHttpException } from './exceptions/upstream-http.exception';
-import { extractToken } from './token.util';
+import { AuthService } from '../modules/auth/auth.service.js';
+import { DataPermService } from '../modules/auth/data-perm.service.js';
+import { ComputeService } from '../modules/compute/compute.service.js';
+import { ComputeResult } from '../modules/compute/compute.port.js';
+import { UpstreamHttpException } from './exceptions/upstream-http.exception.js';
+import { extractToken } from './token.util.js';
 
 /**
  * 「Python 生态端点转发」的无状态工具 —— 语义与 `ProxyController` 的私有方法逐字一致。

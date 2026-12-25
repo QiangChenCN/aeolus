@@ -1,7 +1,7 @@
 /** 渠道抽象层：把「机器人控制面」与具体 IM 渠道解耦。 */
 
-export { CHANNEL_TYPES, isChannelType } from './channel-manifest';
-export type { ChannelManifest, CredentialFieldDef } from './channel-manifest';
+export { CHANNEL_TYPES, isChannelType } from './channel-manifest.js';
+export type { ChannelManifest, CredentialFieldDef } from './channel-manifest.js';
 /** 兼容旧代码中的渠道类型标注；清单驱动后取值仍为 string。 */
 export type ChannelType = string;
 

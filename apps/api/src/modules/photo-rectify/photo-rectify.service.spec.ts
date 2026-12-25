@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import { PhotoRectifyService } from './photo-rectify.service';
+import { PhotoRectifyService } from './photo-rectify.service.js';
 
 const CRC: Uint32Array = (() => {
   const t = new Uint32Array(256);

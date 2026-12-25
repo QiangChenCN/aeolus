@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { DingtalkService } from './dingtalk.service';
-import { DingtalkController } from './dingtalk.controller';
+import { DingtalkService } from './dingtalk.service.js';
+import { DingtalkController } from './dingtalk.controller.js';
 
 @Module({
   controllers: [DingtalkController],

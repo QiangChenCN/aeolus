@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService as NestConfigService } from '@nestjs/config';
-import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service';
-import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
-import { Allowed, AssessmentTeamsService } from './assessment-teams.service';
-import { ConfigFileStoreService } from './config-file-store.service';
-import { PeriodConfigService } from './period-config.service';
-import { ServiceQualityService } from './service-quality.service';
-import { StandardGradeService } from './standard-grade.service';
-import { WeatherLayeringService } from './weather-layering.service';
+import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service.js';
+import { Allowed, AssessmentTeamsService } from './assessment-teams.service.js';
+import { ConfigFileStoreService } from './config-file-store.service.js';
+import { PeriodConfigService } from './period-config.service.js';
+import { ServiceQualityService } from './service-quality.service.js';
+import { StandardGradeService } from './standard-grade.service.js';
+import { WeatherLayeringService } from './weather-layering.service.js';
 
 /**
  * 配置层门面（H1）：对外方法签名、错误文案、落盘路径与缓存失效时机全部保持原样。

@@ -5,10 +5,10 @@
  * 但只保留本项目 Nest 单进程内可落地的配置层，不引入 Python 插件运行时或向量库。
  */
 
-import { type MessagePolicy } from './bot-message-policy';
-import { type CustomMenu } from './bot-wxoa-menu';
-import { type SessionPushWebhook } from './bot-push-webhook';
-import { type PipelineConfig } from './bot-pipeline-config';
+import { type MessagePolicy } from './bot-message-policy.js';
+import { type CustomMenu } from './bot-wxoa-menu.js';
+import { type SessionPushWebhook } from './bot-push-webhook.js';
+import { type PipelineConfig } from './bot-pipeline-config.js';
 
 export type { MessagePolicy, PipelineConfig };
 
@@ -269,7 +269,7 @@ export interface EventBinding {
    * undefined / null = 继承机器人默认策略；
    * 对象 = 只含「显式改过的键」的部分覆盖，运行期在机器人默认策略之上逐键合并。
    */
-  policy?: Partial<import('./bot-message-policy').MessagePolicy> | null;
+  policy?: Partial<import('./bot-message-policy.js').MessagePolicy> | null;
 }
 
 /** LangBot 默认两条路由规则：私聊直答 + 群聊@（对齐 bot.py:659-687）。 */

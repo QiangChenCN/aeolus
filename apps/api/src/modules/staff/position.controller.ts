@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, Post, Put, Query, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { BizError } from '../../common/biz.error';
-import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util';
-import { PositionService } from './position.service';
+import type { Request } from 'express';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { BizError } from '../../common/biz.error.js';
+import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util.js';
+import { PositionService } from './position.service.js';
 
 /**
  * 岗位字典（人事管理子模块）：人员花名册「岗位」字段的口径收敛入口。

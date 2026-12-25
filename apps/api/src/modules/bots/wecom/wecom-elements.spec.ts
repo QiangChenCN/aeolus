@@ -1,4 +1,4 @@
-import { buildWecomElements, stripBotMention } from './wecom-elements';
+import { buildWecomElements, stripBotMention } from './wecom-elements.js';
 
 /**
  * 企微智能机器人入站消息 → 消息组件链（对齐 LangBot 的

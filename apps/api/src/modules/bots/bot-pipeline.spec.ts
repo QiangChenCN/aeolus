@@ -1,6 +1,6 @@
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotMessageContext, BotMessagePipeline, DedupeMiddleware, ErrorBoundaryMiddleware, channelMatches } from './bot-pipeline';
-import { IncomingMessage } from './bot.interface';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotMessageContext, BotMessagePipeline, DedupeMiddleware, ErrorBoundaryMiddleware, channelMatches } from './bot-pipeline.js';
+import { IncomingMessage } from './bot.interface.js';
 
 const msg: IncomingMessage = {
   rawText: '运力达成', conversationId: 'c', msgId: 'm1', senderNick: 'n',

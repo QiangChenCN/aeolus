@@ -2,7 +2,10 @@ import { Logger } from '@nestjs/common';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { fileURLToPath } from 'node:url';
 import { GlobalFonts } from '@napi-rs/canvas';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * 中文渲染字体解析（移植自 common/ding_common.py 的 resolve_font_path）。

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { DingtalkModule } from '../dingtalk/dingtalk.module';
-import { GroupsController } from './groups.controller';
-import { GroupsService } from './groups.service';
+import { DingtalkModule } from '../dingtalk/dingtalk.module.js';
+import { GroupsController } from './groups.controller.js';
+import { GroupsService } from './groups.service.js';
 
 @Module({
   imports: [DingtalkModule],

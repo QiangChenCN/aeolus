@@ -1,4 +1,4 @@
-import { CaptchaService } from './captcha.service';
+import { CaptchaService } from './captcha.service.js';
 
 describe('CaptchaService', () => {
   it('发放的验证码带 id 与 SVG，答案为 4 位数字', () => {

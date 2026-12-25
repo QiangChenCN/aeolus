@@ -1,4 +1,4 @@
-import { CHANNEL_VERSION, ITEM_TYPE, WeixinClient, chunkText } from './weixin-client';
+import { CHANNEL_VERSION, ITEM_TYPE, WeixinClient, chunkText } from './weixin-client.js';
 
 /**
  * 微信协议客户端（对齐 LangBot libs/openclaw_weixin_api/client.py）。

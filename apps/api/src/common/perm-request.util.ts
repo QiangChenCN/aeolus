@@ -1,7 +1,7 @@
 import type { Request } from 'express';
-import type { AuthService } from '../modules/auth/auth.service';
-import type { DataPermService } from '../modules/auth/data-perm.service';
-import { extractToken } from './token.util';
+import type { AuthService } from '../modules/auth/auth.service.js';
+import type { DataPermService } from '../modules/auth/data-perm.service.js';
+import { extractToken } from './token.util.js';
 
 /**
  * 请求级鉴权小工具：staff / riders 两个花名册控制器此前各复制一份

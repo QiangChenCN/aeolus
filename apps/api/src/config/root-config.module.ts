@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import * as path from 'path';
-import { envValidationSchema } from './configuration';
+import { envValidationSchema } from './configuration.js';
 
 /**
  * 全局配置模块：API 进程（AppModule）与 worker 进程（WorkerModule）共用同一份

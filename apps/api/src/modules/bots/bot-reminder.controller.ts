@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { BotReminderService, BotReminderScheduleType } from './bot-reminder.service';
-import { BotReminderScheduler } from './bot-reminder.scheduler';
-import { BotConfigService } from './bot-config.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { BotReminderService, BotReminderScheduleType } from './bot-reminder.service.js';
+import { BotReminderScheduler } from './bot-reminder.scheduler.js';
+import { BotConfigService } from './bot-config.service.js';
 
 /**
  * 会话提醒端点（对齐 LangBot 的 conversation 调度任务 + ChatReminders 入口）。

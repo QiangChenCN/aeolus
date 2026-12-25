@@ -6,11 +6,11 @@ import {
   KNIGHT_LOCAL_FIELDS,
   knightDbColumn,
 } from '@aeolus/shared';
-import { BizError } from '../../common/biz.error';
-import { beijingNowStr, escapeLike, str } from '../../common/format.util';
-import { PgService } from '../pg/pg.service';
-import { readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service';
-import { RiderEmploymentHistoryService } from './rider-employment-history.service';
+import { BizError } from '../../common/biz.error.js';
+import { beijingNowStr, escapeLike, str } from '../../common/format.util.js';
+import { PgService } from '../pg/pg.service.js';
+import { readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { RiderEmploymentHistoryService } from './rider-employment-history.service.js';
 
 /**
  * rider_roster：本地维护的骑手名册表（不接入上游取数）。

@@ -1,16 +1,16 @@
-import { BotDiagnosticsService } from './bot-diagnostics.service';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
 import {
   BotMessageContext, DispatchMiddleware, DedupeMiddleware, stageEnabled,
-} from './bot-pipeline';
-import { BotCommandMiddleware, BotPolicyMiddleware } from './bot-policy';
-import { LlmFallbackMiddleware } from './bot-llm.middleware';
-import { SessionAdmissionMiddleware } from './bot-session-admission';
-import { BotRunService } from './bot-run.service';
-import { BotToolCallService } from './bot-tool-call.service';
-import { IncomingMessage } from './bot.interface';
+} from './bot-pipeline.js';
+import { BotCommandMiddleware, BotPolicyMiddleware } from './bot-policy.js';
+import { LlmFallbackMiddleware } from './bot-llm.middleware.js';
+import { SessionAdmissionMiddleware } from './bot-session-admission.js';
+import { BotRunService } from './bot-run.service.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { IncomingMessage } from './bot.interface.js';
 import {
   PIPELINE_STAGE_DEFS, normalizePipelineConfig, stageFlagsOf,
-} from './bot-pipeline-config';
+} from './bot-pipeline-config.js';
 
 /**
  * 流水线阶段开关（编排段 stages）。

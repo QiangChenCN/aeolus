@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BizError } from '../../../common/biz.error';
-import { COMPUTE_PORT, type ComputePort } from '../../compute/compute.port';
+import { BizError } from '../../../common/biz.error.js';
+import { COMPUTE_PORT, type ComputePort } from '../../compute/compute.port.js';
 
 export type BiTableCalcHeaders = Record<string, string>;
 

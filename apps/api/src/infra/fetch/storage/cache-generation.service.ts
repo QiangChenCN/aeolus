@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
-import { dirs } from '../../../config/paths';
+import { dirs } from '../../../config/paths.js';
 
 /**
  * Python 结果缓存的共享失效代号（cross-language cache generation）。

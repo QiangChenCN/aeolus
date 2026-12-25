@@ -1,5 +1,5 @@
-import { MessageElement } from '../bot.interface';
-import { ITEM_TYPE, WeixinRawItem, WeixinRawMessage } from './weixin-client';
+import { MessageElement } from '../bot.interface.js';
+import { ITEM_TYPE, WeixinRawItem, WeixinRawMessage } from './weixin-client.js';
 
 /**
  * 微信入站消息 → 本项目统一消息模型。

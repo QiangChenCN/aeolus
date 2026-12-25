@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ConfigService } from '@nestjs/config';
-import { TaskRegistryService, TaskDef } from './task-registry.service';
-import { JobQueueService } from '../jobs/job-queue.service';
+import { TaskRegistryService, TaskDef } from './task-registry.service.js';
+import { JobQueueService } from '../jobs/job-queue.service.js';
 
 /**
  * 任务产物服务（从旧 TaskRunnerService 精简而来）。

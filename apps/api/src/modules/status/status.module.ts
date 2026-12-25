@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { JobsModule } from '../jobs/jobs.module';
-import { CookieStatusController } from './cookie-status.controller';
-import { HealthController } from './health.controller';
-import { HealthService } from './health.service';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { JobsModule } from '../jobs/jobs.module.js';
+import { CookieStatusController } from './cookie-status.controller.js';
+import { HealthController } from './health.controller.js';
+import { HealthService } from './health.service.js';
 
 /**
  * 状态类端点：

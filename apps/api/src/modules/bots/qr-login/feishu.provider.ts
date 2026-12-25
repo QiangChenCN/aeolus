@@ -14,8 +14,8 @@
  *
  * 凭据映射：client_id → clientId（App ID）、client_secret → secret（App Secret）。
  */
-import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types';
-import { fetchUpstreamJson, obj, str } from './upstream';
+import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types.js';
+import { fetchUpstreamJson, obj, str } from './upstream.js';
 
 const FEISHU_BASE_URL = 'https://accounts.feishu.cn';
 const LARK_BASE_URL = 'https://accounts.larksuite.com';

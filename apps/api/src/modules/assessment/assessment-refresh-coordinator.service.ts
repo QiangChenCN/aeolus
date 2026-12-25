@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
-import { AssessmentCacheService } from './assessment-cache.service';
-import { AssessmentEventBus } from './assessment-events.service';
+import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
+import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service.js';
+import { AssessmentCacheService } from './assessment-cache.service.js';
+import { AssessmentEventBus } from './assessment-events.service.js';
 
 export interface AssessmentRefreshOutcome {
   ok: boolean;

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { COMPUTE_PORT } from './compute.port';
-import { ComputeService } from './compute.service';
-import { PythonComputeAdapter } from './adapters/python-compute.adapter';
+import { COMPUTE_PORT } from './compute.port.js';
+import { ComputeService } from './compute.service.js';
+import { PythonComputeAdapter } from './adapters/python-compute.adapter.js';
 
 /**
  * 计算端口唯一实现 = PythonComputeAdapter（HTTP 转发 8900 计算服务）。

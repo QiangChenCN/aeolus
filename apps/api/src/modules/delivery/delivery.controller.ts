@@ -1,11 +1,11 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Logger, Post, Query, Res } from '@nestjs/common';
-import { Response } from 'express';
-import { todayYmd } from '../../common/date.util';
-import { DeliveryStoreService } from './delivery-store.service';
-import { DeliveryRefreshService } from './delivery-refresh.service';
-import { DeliveryHistoryService } from './delivery-history.service';
-import { DeliveryHistoryStoreService } from './delivery-history-store.service';
+import type { Response } from 'express';
+import { todayYmd } from '../../common/date.util.js';
+import { DeliveryStoreService } from './delivery-store.service.js';
+import { DeliveryRefreshService } from './delivery-refresh.service.js';
+import { DeliveryHistoryService } from './delivery-history.service.js';
+import { DeliveryHistoryStoreService } from './delivery-history-store.service.js';
 import {
   DELIVERY_COLUMNS,
   DELIVERY_NUMERIC_KEYS,
@@ -13,7 +13,7 @@ import {
   normalizeOrderRow,
   DeliveryRow,
   DeliveryColKind,
-} from './delivery-normalize';
+} from './delivery-normalize.js';
 
 /** 单页最大行数（防止前端把 pageSize 调到极大拖垮传输）。 */
 const MAX_PAGE_SIZE = 200;

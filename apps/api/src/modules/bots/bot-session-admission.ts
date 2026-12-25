@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { BotMessageContext, BotMiddleware, stageEnabled } from './bot-pipeline';
-import { BotRunService } from './bot-run.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { sessionIdOf } from './bot-policy';
+import { BotMessageContext, BotMiddleware, stageEnabled } from './bot-pipeline.js';
+import { BotRunService } from './bot-run.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { sessionIdOf } from './bot-policy.js';
 
 /**
  * 会话忙提示文案（逐字对齐 LangBot 的 zh_Hans.json：

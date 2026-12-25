@@ -2,19 +2,19 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ValidationPipe, type ArgumentMetadata } from '@nestjs/common';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotManifestService } from './bot-manifest.service';
-import { BotMessageContext, DispatchMiddleware, DedupeMiddleware, ErrorBoundaryMiddleware } from './bot-pipeline';
-import { SessionScopeMiddleware } from './bot-session-scope';
-import { SessionAdmissionMiddleware } from './bot-session-admission';
-import { BotCommandMiddleware, BotPolicyMiddleware, BotSessionService } from './bot-policy';
-import { BotPluginService } from './bot-plugin.service';
-import { BotRunService } from './bot-run.service';
-import { BotToolCallService } from './bot-tool-call.service';
-import { UpdateBotDefinitionDto } from './bot.dto';
-import { Bot, IncomingMessage } from './bot.interface';
-import { PIPELINE_STAGE_DEFS, processorFlagsOf, processorOrderOf, stageFlagsOf } from './bot-pipeline-config';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotManifestService } from './bot-manifest.service.js';
+import { BotMessageContext, DispatchMiddleware, DedupeMiddleware, ErrorBoundaryMiddleware } from './bot-pipeline.js';
+import { SessionScopeMiddleware } from './bot-session-scope.js';
+import { SessionAdmissionMiddleware } from './bot-session-admission.js';
+import { BotCommandMiddleware, BotPolicyMiddleware, BotSessionService } from './bot-policy.js';
+import { BotPluginService } from './bot-plugin.service.js';
+import { BotRunService } from './bot-run.service.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { UpdateBotDefinitionDto } from './bot.dto.js';
+import { Bot, IncomingMessage } from './bot.interface.js';
+import { PIPELINE_STAGE_DEFS, processorFlagsOf, processorOrderOf, stageFlagsOf } from './bot-pipeline-config.js';
 
 /**
  * P6 流水线配置：端到端接线证据。

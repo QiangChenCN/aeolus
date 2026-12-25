@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { CONTACT_IM_PY_LABELS } from '@aeolus/shared';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 /**
  * IM 电联看板持久层 —— PostgreSQL only，不再保留 SQLite。

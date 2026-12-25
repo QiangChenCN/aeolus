@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
 
 /**
  * 风控处罚 CSV 取数（供考核看板、申诉提醒任务等内部调用）。

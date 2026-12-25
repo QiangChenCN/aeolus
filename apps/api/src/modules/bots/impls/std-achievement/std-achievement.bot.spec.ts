@@ -1,6 +1,6 @@
-import { StdAchievementBot } from './std-achievement.bot';
-import { IncomingMessage } from '../../bot.interface';
-import { RiderQueryResult } from './rider-query.service';
+import { StdAchievementBot } from './std-achievement.bot.js';
+import { IncomingMessage } from '../../bot.interface.js';
+import { RiderQueryResult } from './rider-query.service.js';
 
 const LEVELS = [
   { level: 1, orders: 18, hours: 6 },

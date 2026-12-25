@@ -1,14 +1,14 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../common/perm-request.util';
-import { AuthService } from '../auth/auth.service';
-import { BiAuditService } from './governance/bi-audit.service';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
-import { BiApiKeyService } from './openapi/bi-api-key.service';
-import { BiNlService } from './semantic/bi-nl.service';
-import { BiPluginService } from './openapi/bi-plugin.service';
-import { BiWebhookService } from './openapi/bi-webhook.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { BiAuditService } from './governance/bi-audit.service.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
+import { BiApiKeyService } from './openapi/bi-api-key.service.js';
+import { BiNlService } from './semantic/bi-nl.service.js';
+import { BiPluginService } from './openapi/bi-plugin.service.js';
+import { BiWebhookService } from './openapi/bi-webhook.service.js';
 
 /** BI 开放 API 与生态 I1–I7 + 末尾治理审计入口（原路由顺序）。 */
 @Controller('api/bi')

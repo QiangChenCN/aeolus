@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PgService } from '../../pg/pg.service';
+import { PgService } from '../../pg/pg.service.js';
 
 export interface BiAuditInput {
   username: string;

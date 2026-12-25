@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
-import { TaskHandlersService } from '../tasks/task-handlers.service';
-import { TaskRegistryService, TaskDef } from '../tasks/task-registry.service';
-import { TaskHandler, TaskStop } from '../tasks/task-handler';
-import { parseRange, pickRange } from '../tasks/pipeline';
-import { JobQueueService, JobStatus } from './job-queue.service';
-import { diagnose } from '../tasks/diagnostics.util';
+import { TaskHandlersService } from '../tasks/task-handlers.service.js';
+import { TaskRegistryService, TaskDef } from '../tasks/task-registry.service.js';
+import { TaskHandler, TaskStop } from '../tasks/task-handler.js';
+import { parseRange, pickRange } from '../tasks/pipeline.js';
+import { JobQueueService, JobStatus } from './job-queue.service.js';
+import { diagnose } from '../tasks/diagnostics.util.js';
 
 type Row = Record<string, unknown>;
 

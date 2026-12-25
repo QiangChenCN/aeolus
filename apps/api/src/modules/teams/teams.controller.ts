@@ -1,10 +1,10 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Controller, Get, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { TeamRef, TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service';
-import { extractToken } from '../../common/token.util';
+import type { Request } from 'express';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { TeamRef, TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { extractToken } from '../../common/token.util.js';
 
 /**
  * `GET /api/teams` —— 全部站点目录（前端站点选择器用）。

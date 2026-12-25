@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import * as path from 'path';
 
 /**
@@ -15,6 +16,7 @@ import * as path from 'path';
  *  2. apps/api 各模块不再把候选键组硬编码回去（防止有人抄回来造成漂移）。
  */
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 const DICTS_DIR = path.join(REPO_ROOT, 'packages', 'shared', 'src', 'dicts');
 

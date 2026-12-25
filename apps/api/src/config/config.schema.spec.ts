@@ -1,8 +1,10 @@
 import * as fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import * as os from 'os';
 import * as path from 'path';
-import { validateRootConfigs, configSchemas } from './config.schema';
+import { validateRootConfigs, configSchemas } from './config.schema.js';
 
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../..');
 
 describe('仓库根 config schema 启动校验', () => {

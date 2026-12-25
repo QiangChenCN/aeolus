@@ -23,8 +23,8 @@ import {
   type MessagePolicy,
   neutralPolicy,
   normalizeMessagePolicy,
-} from './bot-message-policy';
-import { type BotPolicy, DEFAULT_BOT_POLICY } from './bot-console.types';
+} from './bot-message-policy.js';
+import { type BotPolicy, DEFAULT_BOT_POLICY } from './bot-console.types.js';
 
 function boolOf(v: unknown, fallback: boolean): boolean {
   return typeof v === 'boolean' ? v : fallback;

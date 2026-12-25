@@ -5,9 +5,9 @@
  * 后端统一给出 label / 分类 / 帮助链接 / 动态凭据字段 / 是否实现，前端据此渲染
  * 新建表单与凭据表单，避免「声明了 feishu 但没有网关实现」这类静默失败。
  */
-import { LANGBOT_CATALOG } from './langbot-adapters';
-import { LANGBOT_PLATFORMS } from './langbot-adapters.generated';
-import { QR_LOGIN_PLATFORMS } from './qr-login/types';
+import { LANGBOT_CATALOG } from './langbot-adapters.js';
+import { LANGBOT_PLATFORMS } from './langbot-adapters.generated.js';
+import { QR_LOGIN_PLATFORMS } from './qr-login/types.js';
 
 /**
  * 字段类型：对齐 LangBot 的动态表单类型枚举（web/src/app/infra/entities/form/dynamic.ts）。
@@ -123,7 +123,7 @@ export interface ChannelManifest {
 
 /** 已接入扫码登录的平台（与 manifest 里 loginPlatform 的取值一致）。 */
 export { QR_LOGIN_PLATFORMS };
-export type { QrLoginPlatform } from './qr-login/types';
+export type { QrLoginPlatform } from './qr-login/types.js';
 
 /**
  * 个人微信渠道的 type（本项目的原生渠道标识）。

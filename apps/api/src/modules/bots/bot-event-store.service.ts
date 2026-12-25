@@ -1,8 +1,8 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 import {
   RouteCountCategory, BotRouteCounts, emptyRouteCounts,
-} from './bot-route-status';
+} from './bot-route-status.js';
 
 const TABLE = 'bot_event_log';
 /** 24h 窗口（对齐 LangBot route_counts_24h 的 created_at >= now - 1 day）。 */

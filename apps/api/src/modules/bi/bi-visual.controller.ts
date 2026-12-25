@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../common/perm-request.util';
-import { AuthService } from '../auth/auth.service';
-import { BiChartService } from './chart/bi-chart.service';
-import { BiDashboardService } from './dashboard/bi-dashboard.service';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { BiChartService } from './chart/bi-chart.service.js';
+import { BiDashboardService } from './dashboard/bi-dashboard.service.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
 
 /** BI 可视化：图表 D1–D10 与仪表盘 E1–E11。 */
 @Controller('api/bi')

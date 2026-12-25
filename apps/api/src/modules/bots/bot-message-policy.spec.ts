@@ -2,7 +2,7 @@ import {
   NEUTRAL_POLICY, POLICY_SCHEMA, POLICY_SECTIONS,
   mergePolicy, neutralPolicy, normalizeMessagePolicy, policyAdmitsAll,
   validateMessagePolicy, validateRanges,
-} from './bot-message-policy';
+} from './bot-message-policy.js';
 
 /**
  * LangBot 原生消息策略结构（对齐 pkg/message_policy/schema.py）。

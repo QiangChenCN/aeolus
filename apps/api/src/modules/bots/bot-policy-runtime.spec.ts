@@ -3,8 +3,8 @@ import {
   forceDelayRange, hasBlockingRule, matchGroupRules, matchIgnoreRules,
   outputDecorations, rateLimitEnabled, rateLimitation, rateStrategy, rateWindowSeconds,
   sessionKeyOf, type SessionRef,
-} from './bot-policy-runtime';
-import { normalizeMessagePolicy, type MessagePolicy } from './bot-message-policy';
+} from './bot-policy-runtime.js';
+import { normalizeMessagePolicy, type MessagePolicy } from './bot-message-policy.js';
 
 /**
  * 消息策略运行期判定（对齐 LangBot 的 pkg/message_policy/runtime.py）。

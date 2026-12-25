@@ -15,8 +15,8 @@
  * 凭据映射：bot_appid → clientId（应用 ID）、解密结果 → secret（密钥）。
  */
 import { createDecipheriv, randomBytes } from 'node:crypto';
-import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types';
-import { fetchUpstreamJson, obj, str } from './upstream';
+import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types.js';
+import { fetchUpstreamJson, obj, str } from './upstream.js';
 
 const QQ_BASE_URL = 'https://q.qq.com';
 /** 二维码有效期 5 分钟（对齐 LangBot 的 _QQOFFICIAL_SESSION_TTL）。 */

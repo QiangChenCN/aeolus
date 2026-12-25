@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AeolusLoginService } from './aeolus-login.service';
+import { AeolusLoginService } from './aeolus-login.service.js';
 
 /**
  * 风神登录态（cookie）的**状态与策略层**：文件读写 + 进程内复用 + 重登串行化。

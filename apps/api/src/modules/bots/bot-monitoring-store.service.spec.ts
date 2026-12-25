@@ -1,6 +1,6 @@
-import { BotMonitoringStoreService } from './bot-monitoring-store.service';
-import { BotSessionService } from './bot-policy';
-import { extractUsage } from './bot-llm.service';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service.js';
+import { BotSessionService } from './bot-policy.js';
+import { extractUsage } from './bot-llm.service.js';
 
 /**
  * 会话监控持久化（对齐 LangBot 的 monitoring_sessions / messages / llm_calls / errors）。

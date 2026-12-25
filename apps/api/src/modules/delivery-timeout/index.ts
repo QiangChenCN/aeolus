@@ -7,7 +7,7 @@
  * 目的：把「改内部实现会不会波及别人」这件事变成编译期就能看出来的东西 ——
  * 本看板的取数、落库、路由都可以随意重构，只要公开面不变，外部就不受影响。
  */
-export { DeliveryTimeoutConfigService } from './delivery-timeout-config.service';
-export { DeliveryTimeoutRefreshService } from './delivery-timeout-refresh.service';
-export { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service';
-export type { DeliveryTimeoutRefreshResult } from './delivery-timeout-refresh.service';
+export { DeliveryTimeoutConfigService } from './delivery-timeout-config.service.js';
+export { DeliveryTimeoutRefreshService } from './delivery-timeout-refresh.service.js';
+export { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-store.service.js';
+export type { DeliveryTimeoutRefreshResult } from './delivery-timeout-refresh.service.js';

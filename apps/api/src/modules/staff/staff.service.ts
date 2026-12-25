@@ -1,10 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
-import { PersonnelChangesService } from '../personnel/personnel-changes.service';
-import { PositionService } from './position.service';
-import { StationManagersService } from '../notify/station-managers.service';
-import { BizError } from '../../common/biz.error';
-import { str, beijingNowStr, escapeLike, maskMobile, isYmd } from '../../common/format.util';
+import { PgService } from '../pg/pg.service.js';
+import { PersonnelChangesService } from '../personnel/personnel-changes.service.js';
+import { PositionService } from './position.service.js';
+import { StationManagersService } from '../notify/station-managers.service.js';
+import { BizError } from '../../common/biz.error.js';
+import { str, beijingNowStr, escapeLike, maskMobile, isYmd } from '../../common/format.util.js';
 
 /**
  * 人员花名册（除骑手外的其他人员）持久层（PostgreSQL only）。

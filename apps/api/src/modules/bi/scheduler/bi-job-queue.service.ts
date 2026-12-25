@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { PgService } from '../../pg/pg.service';
+import { PgService } from '../../pg/pg.service.js';
 
 export interface BiJob {
   id: number;

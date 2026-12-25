@@ -1,4 +1,4 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import {
   Body,
   Controller,
@@ -11,37 +11,37 @@ import {
   Res,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { requestAllowedTeamIds } from '../../common/perm-request.util';
-import { AuthService } from '../../modules/auth/auth.service';
-import { DataPermService } from '../../modules/auth/data-perm.service';
-import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service';
-import { DeliveryFetchService } from './sources/delivery-fetch.service';
-import { RefreshAllService } from './runners/refresh-all.service';
-import { TIME_FIELD, DeliveryQueryService } from './sources/delivery-query.service';
-import { QuarkCredsService } from './creds/quark-creds.service';
-import { TeamsFetchService } from './sources/teams-fetch.service';
-import { ContactImFetchService } from './sources/contact-im-fetch.service';
-import { AttendanceFetchService } from './sources/attendance-fetch.service';
-import { AeolusCookieService } from './creds/aeolus-cookie.service';
-import { AeolusCredentialsService } from './creds/aeolus-credentials.service';
-import { ScheduleFetchService } from './sources/schedule-fetch.service';
-import { ScheduleExportFetchService } from './sources/schedule-export.service';
-import { ViolationFetchService } from './sources/violation-fetch.service';
-import { ViolationListFetchService } from './sources/violation-list-fetch.service';
-import { ViolationStoreService } from './storage/violation-store.service';
-import { RealtimeStoreService } from './storage/realtime-store.service';
-import { ViolationSchedulerService } from './runners/violation-scheduler.service';
-import { DELIVERY_COLUMNS, normalizeOrderRow } from '../../modules/delivery/delivery-normalize';
-import { todayYmd } from '../../common/date.util';
+import { requestAllowedTeamIds } from '../../common/perm-request.util.js';
+import { AuthService } from '../../modules/auth/auth.service.js';
+import { DataPermService } from '../../modules/auth/data-perm.service.js';
+import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service.js';
+import { DeliveryFetchService } from './sources/delivery-fetch.service.js';
+import { RefreshAllService } from './runners/refresh-all.service.js';
+import { TIME_FIELD, DeliveryQueryService } from './sources/delivery-query.service.js';
+import { QuarkCredsService } from './creds/quark-creds.service.js';
+import { TeamsFetchService } from './sources/teams-fetch.service.js';
+import { ContactImFetchService } from './sources/contact-im-fetch.service.js';
+import { AttendanceFetchService } from './sources/attendance-fetch.service.js';
+import { AeolusCookieService } from './creds/aeolus-cookie.service.js';
+import { AeolusCredentialsService } from './creds/aeolus-credentials.service.js';
+import { ScheduleFetchService } from './sources/schedule-fetch.service.js';
+import { ScheduleExportFetchService } from './sources/schedule-export.service.js';
+import { ViolationFetchService } from './sources/violation-fetch.service.js';
+import { ViolationListFetchService } from './sources/violation-list-fetch.service.js';
+import { ViolationStoreService } from './storage/violation-store.service.js';
+import { RealtimeStoreService } from './storage/realtime-store.service.js';
+import { ViolationSchedulerService } from './runners/violation-scheduler.service.js';
+import { DELIVERY_COLUMNS, normalizeOrderRow } from '../../modules/delivery/delivery-normalize.js';
+import { todayYmd } from '../../common/date.util.js';
 import {
   AttendanceRealtimeStoreService,
   buildAttendancePayload,
-} from './storage/attendance-realtime-store.service';
-import { RawCacheService } from './storage/raw-cache.service';
+} from './storage/attendance-realtime-store.service.js';
+import { RawCacheService } from './storage/raw-cache.service.js';
 import { normalizeViolationRow } from '@aeolus/shared';
-import { decodeCsvBytes } from '../../common/csv';
-import { parseScheduleXlsx } from '../../common/schedule-xlsx-parse';
-import { parseContactImReport } from '../../common/quark-report-parse';
+import { decodeCsvBytes } from '../../common/csv.js';
+import { parseScheduleXlsx } from '../../common/schedule-xlsx-parse.js';
+import { parseContactImReport } from '../../common/quark-report-parse.js';
 
 /** 北京时间（UTC+8）某天的 [00:00:00.000, 23:59:59.999] 毫秒区间。 */
 function dayRangeMs(date: string): [number, number] {

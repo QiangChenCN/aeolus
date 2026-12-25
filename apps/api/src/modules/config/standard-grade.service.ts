@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { currentMonth, nowIso } from '../../common/date.util';
+import { currentMonth, nowIso } from '../../common/date.util.js';
 import {
   SG_DEFAULT_CAP,
   SG_DEFAULT_CARRY_HOURS,
   SG_DEFAULT_LEVELS,
   SG_DEFAULT_THRESHOLD,
-} from '../../config/assessment-rules';
-import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
-import { ConfigFileStoreService } from './config-file-store.service';
+} from '../../config/assessment-rules.js';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service.js';
+import { ConfigFileStoreService } from './config-file-store.service.js';
 
 /**
  * 标准达成设置（按月份 × 站点）。逻辑从原 ConfigService 原样迁出，

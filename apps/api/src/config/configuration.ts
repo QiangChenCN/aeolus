@@ -1,9 +1,9 @@
-import * as Joi from 'joi';
+import Joi from 'joi';
 import * as path from 'path';
-import { resolveRepoRoot } from './repo-root';
-import { schemaEntries } from './config.registry';
-import { validateConfigFiles } from './config.schema';
-import { validateRootConfigs } from './config.schema';
+import { resolveRepoRoot } from './repo-root.js';
+import { schemaEntries } from './config.registry.js';
+import { validateConfigFiles } from './config.schema.js';
+import { validateRootConfigs } from './config.schema.js';
 
 // 在 ConfigModule.forRoot 读取前，给 PROJECT_ROOT / WORKBENCH_DIR 可靠默认值。
 // 否则各模块会把路径解析成 cwd-relative，导致运行时目录错位（如 apps/apps/...）。

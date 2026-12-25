@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BiQuery } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { AuthService } from '../../auth/auth.service';
-import { DataPermService } from '../../auth/data-perm.service';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
-import { BiNotifyService, type BiNotifyChannels } from './bi-notify.service';
-import { BiWebhookService } from '../openapi/bi-webhook.service';
+import { BizError } from '../../../common/biz.error.js';
+import { AuthService } from '../../auth/auth.service.js';
+import { DataPermService } from '../../auth/data-perm.service.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiQueryService, type BiQueryContext } from '../query/bi-query.service.js';
+import { BiNotifyService, type BiNotifyChannels } from './bi-notify.service.js';
+import { BiWebhookService } from '../openapi/bi-webhook.service.js';
 
 const RULE_COLUMNS = `id, name, query_id, condition, channels, enabled, owner,
   last_evaluated_at, last_fired_at, silence_until, state, last_value`;

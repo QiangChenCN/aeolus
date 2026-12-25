@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService as NestConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CredentialVaultService } from './credential-vault.service';
+import { CredentialVaultService } from './credential-vault.service.js';
 
 /**
  * 风神（Aeolus）登录凭据的**可读写**存储。

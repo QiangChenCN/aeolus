@@ -1,9 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
-import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse';
-import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
-import { todayYmd } from '../../common/date.util';
-import { DeliveryStoreService } from './delivery-store.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service.js';
+import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse.js';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service.js';
+import { todayYmd } from '../../common/date.util.js';
+import { DeliveryStoreService } from './delivery-store.service.js';
 
 /**
  * 运单明细看板的刷新入口（`POST /api/delivery/refresh`）。

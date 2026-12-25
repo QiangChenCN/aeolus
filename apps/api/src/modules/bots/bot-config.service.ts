@@ -3,32 +3,32 @@ import { ConfigService as NestConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { isChannelType } from './channel.interface';
-import { channelManifest, isDisplayField } from './channel-manifest';
-import { BOT_MANIFEST } from './bots.manifest';
+import { isChannelType } from './channel.interface.js';
+import { channelManifest, isDisplayField } from './channel-manifest.js';
+import { BOT_MANIFEST } from './bots.manifest.js';
 import {
   normalizeCommandSettings, normalizeEventBindings,
-} from './bot-config.normalize';
+} from './bot-config.normalize.js';
 import {
   type MessagePolicy, mergePolicy, neutralPolicy, normalizeMessagePolicy, normalizePolicyPatch,
   policyAdmitsAll,
-} from './bot-message-policy';
+} from './bot-message-policy.js';
 import {
   flatToMessagePolicy, isFlatPolicyShape, messagePolicyToFlat,
-} from './bot-policy-legacy';
-import { evaluateBinding, matchBinding, type RouteEventContext } from './bot-route-match';
-import { normalizeCustomMenu } from './bot-wxoa-menu';
-import { normalizePipelineConfig, defaultPipelineConfig } from './bot-pipeline-config';
+} from './bot-policy-legacy.js';
+import { evaluateBinding, matchBinding, type RouteEventContext } from './bot-route-match.js';
+import { normalizeCustomMenu } from './bot-wxoa-menu.js';
+import { normalizePipelineConfig, defaultPipelineConfig } from './bot-pipeline-config.js';
 import {
   newSecret, newToken, type PushTargetType, type SessionPushWebhook,
-} from './bot-push-webhook';
+} from './bot-push-webhook.js';
 import {
   BotConsoleData, BotPolicy, DEFAULT_BOT_POLICY, DEFAULT_LLM_SETTINGS, DEFAULT_REQUESTER,
   LLM_REQUESTERS, LlmRequester, LlmSettings,
   ConsoleDocument, ConsoleExtension, ConsoleKnowledge, ConsoleModel, ConsoleProvider,
   BotAdapterConfig, BotCommandSettings, BotDefinition, BotDefinitionView, EventBinding,
   DEFAULT_COMMAND_SETTINGS, BUILTIN_COMMANDS, defaultEventBindings,
-} from './bot-console.types';
+} from './bot-console.types.js';
 
 /** 凭据回显占位符：编辑时原样提交即表示「保留已保存的 secret」。 */
 export const SECRET_MASK = '******';

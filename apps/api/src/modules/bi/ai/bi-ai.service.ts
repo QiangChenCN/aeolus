@@ -10,13 +10,13 @@ import {
   type BiAiSettings,
   type BiQuery,
 } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiDatasetService } from '../dataset/bi-dataset.service';
-import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
-import { BiNlService } from '../semantic/bi-nl.service';
-import { BiAiAgentService } from './bi-ai-agent.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiDatasetService } from '../dataset/bi-dataset.service.js';
+import { BiQueryService, type BiQueryContext } from '../query/bi-query.service.js';
+import { BiNlService } from '../semantic/bi-nl.service.js';
+import { BiAiAgentService } from './bi-ai-agent.service.js';
 
 const DEFAULT_SETTINGS: BiAiSettings = { enabled: true, maxRows: 2000, provider: 'rule-based' };
 const TIME_RE = /date|time|日期|时间|stat_/i;

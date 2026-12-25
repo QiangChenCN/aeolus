@@ -1,4 +1,4 @@
-import { guessContentType, normalizeObjectKey } from '../media/minio.service';
+import { guessContentType, normalizeObjectKey } from '../media/minio.service.js';
 
 /**
  * 媒体对象键的白名单与 MIME 推断。

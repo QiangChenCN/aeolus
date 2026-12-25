@@ -1,4 +1,4 @@
-import { cardCallbackToFeedback, parseFeedbackType } from './dingtalk-feedback';
+import { cardCallbackToFeedback, parseFeedbackType } from './dingtalk-feedback.js';
 
 /**
  * 钉钉卡片回调 → 用户反馈（对齐 LangBot 的 card_callback_to_feedback）。

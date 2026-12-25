@@ -1,6 +1,6 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import { StationManagersService } from './station-managers.service';
+import { StationManagersService } from './station-managers.service.js';
 
 /**
  * 站点负责人映射（人事管理 → 组织架构 → 负责人路由页签维护）。

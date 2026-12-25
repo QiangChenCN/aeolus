@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 const TABLE = 'bot_feedback';
 

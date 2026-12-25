@@ -1,8 +1,8 @@
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotMessageContext, DispatchMiddleware } from './bot-pipeline';
-import { IncomingMessage } from './bot.interface';
-import { processorIdsOf, resolvePipelineConfig } from './bot-pipeline-resolve';
-import { BotToolCallService } from './bot-tool-call.service';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotMessageContext, DispatchMiddleware } from './bot-pipeline.js';
+import { IncomingMessage } from './bot.interface.js';
+import { processorIdsOf, resolvePipelineConfig } from './bot-pipeline-resolve.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
 
 const binding = (overrides: Record<string, unknown> = {}) => ({
   id: 'r1', event_pattern: 'message.received', target_type: 'pipeline',

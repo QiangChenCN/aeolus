@@ -1,4 +1,4 @@
-import { BotToolCallService } from './bot-tool-call.service';
+import { BotToolCallService } from './bot-tool-call.service.js';
 
 /**
  * 工具调用记录的落库与统计。

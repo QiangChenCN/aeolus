@@ -5,7 +5,7 @@ import {
   ComputeTaskInput,
   ComputeResult,
   ProxyRequest,
-} from '../compute.port';
+} from '../compute.port.js';
 
 /**
  * 计算端口的唯一实现：HTTP 转发独立 FastAPI 计算服务（ADR-2026-09-20 的"Python 接管"路线）。

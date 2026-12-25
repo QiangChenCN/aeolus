@@ -1,4 +1,4 @@
-import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service.js';
 
 describe('AssessmentRefreshCoordinatorService', () => {
   function makeCoordinator() {

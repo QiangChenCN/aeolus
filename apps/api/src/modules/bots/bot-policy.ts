@@ -1,28 +1,28 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
-import { BotMessageContext, BotMiddleware, stageEnabled } from './bot-pipeline';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotPluginService } from './bot-plugin.service';
+import { BotMessageContext, BotMiddleware, stageEnabled } from './bot-pipeline.js';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotPluginService } from './bot-plugin.service.js';
 import {
   BotMonitoringStoreService, SESSION_ACTIVE_WINDOW_MS,
   type BotMessageRecord, type BotSessionRecord,
-} from './bot-monitoring-store.service';
-import { BotReply, IncomingMessage, MessageElement } from './bot.interface';
-import { channelManifest } from './channel-manifest';
-import { chatContextOf, matchBinding } from './bot-route-match';
+} from './bot-monitoring-store.service.js';
+import { BotReply, IncomingMessage, MessageElement } from './bot.interface.js';
+import { channelManifest } from './channel-manifest.js';
+import { chatContextOf, matchBinding } from './bot-route-match.js';
 import {
   mergePolicy, neutralPolicy, POLICY_SCHEMA, POLICY_SECTIONS,
   policyAdmitsAll, type MessagePolicy, type PolicyFieldKind,
-} from './bot-message-policy';
+} from './bot-message-policy.js';
 import {
   admit, exceptionSettings, filterText, filtersOutbound, forceDelayRange,
   hasBlockingRule, outputDecorations, rateLimitEnabled, rateLimitation, rateWindowSeconds,
   type SessionRef,
-} from './bot-policy-runtime';
+} from './bot-policy-runtime.js';
 import {
   BUILTIN_COMMANDS, type BotCommandSettings, type BuiltinCommand, type CommandPermission,
   BotPolicy, LlmMessage,
-} from './bot-console.types';
+} from './bot-console.types.js';
 
 /**
  * LangBot 式会话标识：person_<发送者> / group_<会话> / groupmember_<len>_<群>_<成员>。

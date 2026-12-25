@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 /**
  * BI 元数据表幂等建表（规格 BI_IMPLEMENTATION_ROADMAP.md 第 4 节）。

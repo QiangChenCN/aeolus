@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { PgService } from '../pg/pg.service';
-import { DDL_CRON_KV } from '../pg/ddl';
+import { PgService } from '../pg/pg.service.js';
+import { DDL_CRON_KV } from '../pg/ddl.js';
 
 type Row = Record<string, unknown>;
 

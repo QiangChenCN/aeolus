@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { parseScheduleXlsx } from './schedule-xlsx-parse';
+import { parseScheduleXlsx } from './schedule-xlsx-parse.js';
 
 function xlsxOf(rows: unknown[][]): Buffer {
   const wb = XLSX.utils.book_new();

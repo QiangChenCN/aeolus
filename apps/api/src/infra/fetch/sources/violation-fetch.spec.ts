@@ -1,6 +1,6 @@
 import { normalizeViolationRow } from '@aeolus/shared';
-import { ViolationFetchService } from './violation-fetch.service';
-import { ViolationListFetchService } from './violation-list-fetch.service';
+import { ViolationFetchService } from './violation-fetch.service.js';
+import { ViolationListFetchService } from './violation-list-fetch.service.js';
 
 function jsonResponse(body: any, status = 200): any {
   return { status, ok: status < 400, json: async () => body };

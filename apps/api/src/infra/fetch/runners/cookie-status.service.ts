@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dirs } from '../../../config/paths';
-import { QuarkCredsService } from '../creds/quark-creds.service';
+import { dirs } from '../../../config/paths.js';
+import { QuarkCredsService } from '../creds/quark-creds.service.js';
 
 /**
  * 登录态探针（原 Python `server.py::check_cookie_status` / `_check_aeolus_cookie` /

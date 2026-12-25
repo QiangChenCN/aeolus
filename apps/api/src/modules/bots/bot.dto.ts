@@ -4,7 +4,7 @@ import {
   Length, Matches, Max, MaxLength, Min, ValidateBy, ValidateIf, ValidateNested,
   ValidationOptions,
 } from 'class-validator';
-import { CHANNEL_TYPES } from './channel-manifest';
+import { CHANNEL_TYPES } from './channel-manifest.js';
 
 /**
  * 值必须是字符串或布尔值。

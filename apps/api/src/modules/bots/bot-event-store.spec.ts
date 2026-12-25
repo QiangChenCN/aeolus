@@ -1,4 +1,4 @@
-import { BotEventStoreService } from './bot-event-store.service';
+import { BotEventStoreService } from './bot-event-store.service.js';
 
 /**
  * bot_event_log PG 存储：对齐 LangBot event_log 的最小等价物。

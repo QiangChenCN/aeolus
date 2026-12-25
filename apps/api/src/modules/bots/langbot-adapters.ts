@@ -1,5 +1,5 @@
-import type { ChannelManifest } from './channel-manifest';
-import { LANGBOT_PLATFORMS } from './langbot-adapters.generated';
+import type { ChannelManifest } from './channel-manifest.js';
+import { LANGBOT_PLATFORMS } from './langbot-adapters.generated.js';
 
 /**
  * LangBot 渠道目录。

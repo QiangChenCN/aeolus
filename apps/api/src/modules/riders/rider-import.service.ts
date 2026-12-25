@@ -9,10 +9,10 @@ import {
   RIDER_IMPORT_READ_ONLY_LABELS,
   RIDER_IMPORT_STATUS_TO_CODE,
 } from '@aeolus/shared';
-import { BizError } from '../../common/biz.error';
-import { str } from '../../common/format.util';
-import { readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service';
-import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
+import { BizError } from '../../common/biz.error.js';
+import { str } from '../../common/format.util.js';
+import { readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service.js';
 
 const ID_LABEL = RIDER_IMPORT_ID_LABEL;
 const MAX_CSV_BYTES = 8 * 1024 * 1024;

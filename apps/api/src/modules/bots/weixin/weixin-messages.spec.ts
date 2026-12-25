@@ -1,5 +1,5 @@
-import { elementOfItem, parseInbound } from './weixin-messages';
-import { ITEM_TYPE } from './weixin-client';
+import { elementOfItem, parseInbound } from './weixin-messages.js';
+import { ITEM_TYPE } from './weixin-client.js';
 
 /**
  * 微信入站消息 → 统一消息模型（对齐 LangBot 的 OpenClawWeixinEventConverter）。

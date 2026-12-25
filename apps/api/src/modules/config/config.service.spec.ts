@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import * as os from 'os';
 import * as path from 'path';
 
@@ -6,6 +7,7 @@ import * as path from 'path';
  * H1 行为锁定：ConfigService 拆成门面 + 六个领域服务后，以下对外语义必须逐字不变。
  * 测试用临时仓库根隔离所有落盘文件，避免碰真实 runtime / dashboard 配置。
  */
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../../../../..');
 
 describe('ConfigService 门面行为拆分护栏', () => {
@@ -15,7 +17,7 @@ describe('ConfigService 门面行为拆分护栏', () => {
   let invalidateAll: jest.Mock;
   let fetchAll: jest.Mock;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'aeolus-config-h1-'));
     fs.mkdirSync(path.join(tmpRoot, 'config'), { recursive: true });
     for (const name of ['paths.json', 'assessment-rules.json']) {
@@ -34,7 +36,9 @@ describe('ConfigService 门面行为拆分护栏', () => {
     }));
 
     jest.resetModules();
-    const { ConfigService } = require('./config.service') as { ConfigService: new (...args: any[]) => any };
+    const { ConfigService } = (await import('./config.service.js')) as {
+      ConfigService: new (...args: any[]) => any;
+    };
     svc = new ConfigService(
       { get: () => undefined } as any,
       { fetchAll } as any,

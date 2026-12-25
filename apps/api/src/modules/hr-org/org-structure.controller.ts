@@ -1,8 +1,8 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { DataPermService } from '../auth/data-perm.service';
-import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service';
-import { PgService } from '../pg/pg.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { PgService } from '../pg/pg.service.js';
 
 /**
  * 组织架构（人事管理子模块）：业务线 → 城市 → 站点 的归属配置编辑入口。

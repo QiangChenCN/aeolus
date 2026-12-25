@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BOTS, Bot, BotReply, IncomingMessage } from './bot.interface';
-import { BotManifestService } from './bot-manifest.service';
-import { BotConfigService, normalizeChannelType, supportsStreamTyping } from './bot-config.service';
-import { BotMessagePipeline } from './bot-pipeline';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
+import { BOTS, Bot, BotReply, IncomingMessage } from './bot.interface.js';
+import { BotManifestService } from './bot-manifest.service.js';
+import { BotConfigService, normalizeChannelType, supportsStreamTyping } from './bot-config.service.js';
+import { BotMessagePipeline } from './bot-pipeline.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
 
 /**
  * bot 注册表（控制面）：持有全部实例定义，提供状态查询、绑定校验、连接目标计算。

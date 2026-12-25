@@ -1,19 +1,19 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { DWClient, TOPIC_ROBOT, TOPIC_CARD, EventAck, DWClientDownStream } from 'dingtalk-stream';
-import { BotRegistryService } from '../bot-registry.service';
-import { BotReply, IncomingMessage, MessageElement } from '../bot.interface';
-import { BotConfigService } from '../bot-config.service';
-import { DingtalkClientProvider } from '../dingtalk-client.provider';
-import { AiCardContext, DingtalkAiCardService, resolveRobotCode } from './dingtalk-card.service';
-import { BotMediaService } from '../bot-media.service';
-import { buildDingtalkElements, RobotMessageShape } from './dingtalk-elements';
-import { cardCallbackToFeedback } from './dingtalk-feedback';
-import { BotFeedbackService } from '../bot-feedback.service';
-import { BotDiagnosticsService } from '../bot-diagnostics.service';
+import { BotRegistryService } from '../bot-registry.service.js';
+import { BotReply, IncomingMessage, MessageElement } from '../bot.interface.js';
+import { BotConfigService } from '../bot-config.service.js';
+import { DingtalkClientProvider } from '../dingtalk-client.provider.js';
+import { AiCardContext, DingtalkAiCardService, resolveRobotCode } from './dingtalk-card.service.js';
+import { BotMediaService } from '../bot-media.service.js';
+import { buildDingtalkElements, RobotMessageShape } from './dingtalk-elements.js';
+import { cardCallbackToFeedback } from './dingtalk-feedback.js';
+import { BotFeedbackService } from '../bot-feedback.service.js';
+import { BotDiagnosticsService } from '../bot-diagnostics.service.js';
 import {
   ChannelConnection, ChannelGateway, GatewayReloadResult,
   ProactiveSendParams, ProactiveSendResult,
-} from '../channel.interface';
+} from '../channel.interface.js';
 
 /** 钉钉机器人回调下行的字段（仅取回复所需）。 */
 

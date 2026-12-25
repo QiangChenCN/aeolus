@@ -1,7 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { BiDatasetMeta, BiFieldMeta, BiFilter, BiQuery } from '@aeolus/shared';
-import { BizError } from '../../common/biz.error';
-import { resolveRlsValues, type BiRlsRule } from './bi-rls';
+import { BizError } from '../../common/biz.error.js';
+import { resolveRlsValues, type BiRlsRule } from './bi-rls.js';
 
 export interface BiCompileContext {
   scope: Set<string> | null;
