@@ -178,8 +178,7 @@ def test_no_hardcoded_duplicates_remain():
 def test_source_and_built_dicts_are_identical():
     """源码侧 JSON 与共享包构建产物（dist）必须一致，否则各端读到不同口径。"""
     dist_dirs = [
-        os.path.join(ROOT, "packages", "shared", "dist", "cjs", "dicts"),
-        os.path.join(ROOT, "packages", "shared", "dist", "esm", "dicts"),
+        os.path.join(ROOT, "packages", "shared", "dist", "dicts"),
     ]
     src_dir = os.path.join(ROOT, "packages", "shared", "src", "dicts")
     checked = 0

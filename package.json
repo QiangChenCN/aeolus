@@ -9,9 +9,9 @@
   "scripts": {
     "dev": "bash scripts/manage.sh start",
     "build": "turbo run build",
-    "build:api": "pnpm --filter aeolus-workbench-backend build",
-    "build:web": "pnpm --filter aeolus-workbench-web build",
-    "build:mobile": "pnpm --filter aeolus-mobile-web build",
+    "build:api": "turbo run build --filter=aeolus-workbench-backend",
+    "build:web": "turbo run build --filter=aeolus-workbench-web",
+    "build:mobile": "turbo run build --filter=aeolus-mobile-web",
     "lint": "turbo run lint",
     "test": "turbo run test",
     "check:arch": "node apps/api/scripts/check-arch.mjs && node apps/web/scripts/check-arch.mjs && node services/compute/scripts/check-arch.mjs",
