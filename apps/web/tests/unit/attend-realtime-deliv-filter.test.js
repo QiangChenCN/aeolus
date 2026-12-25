@@ -121,3 +121,59 @@ describe('实时看板配送中单量筛选', () => {
     wrapper.unmount();
   });
 });
+
+describe('实时看板站点下钻', () => {
+  it('点击站点收窄骑手明细，再点同一站点恢复全部', async () => {
+    const pinia = createPinia();
+    const store = useAttendPeriodStore(pinia);
+    store.date = today();
+    const riderOf = (id, teamId, teamName) => ({
+      rider_id: id, rider_name: id, team_id: teamId, team_name: teamName,
+      cells: { 1000: { scheduled: true, work_status: 1, delivery_order: 0, orders: 1, online_sec: 3600 } },
+    });
+    store.resp = {
+      fetched_at: `${today()}T12:00:00+08:00`,
+      dataset: {
+        time_period: { rows: [], summary: {} },
+        station_data: {
+          rows: [
+            { team_id: 1, team_name: '站点A', metrics: { 1000: { target: 2, scheduled: 2 } } },
+            { team_id: 2, team_name: '站点B', metrics: { 1000: { target: 1, scheduled: 1 } } },
+          ],
+          periods: [],
+        },
+        rider_detail: {
+          rows: [riderOf('r1', 1, '站点A'), riderOf('r2', 1, '站点A'), riderOf('r3', 2, '站点B')],
+          periods: [{
+            time_code: 1000, time_name: '实时时段', start_time: '00:00', end_time: '23:59',
+            online_req_h: 1, orders_req: 1, is_full_day: false,
+          }],
+        },
+      },
+    };
+
+    const wrapper = mount(AttendRealtimeBoard, { global: { plugins: [pinia] } });
+    await nextTick();
+    expect(wrapper.findAll('.rt-el-table .el-table__row')).toHaveLength(3);
+
+    const rows = wrapper.findAll('.rt-station-row');
+    expect(rows).toHaveLength(2);
+    await rows[1].trigger('click');
+    await nextTick();
+    expect(wrapper.vm.drillTeamId).toBe('2');
+    expect(wrapper.findAll('.rt-el-table .el-table__row')).toHaveLength(1);
+
+    await rows[1].trigger('click');
+    await nextTick();
+    expect(wrapper.vm.drillTeamId).toBe('');
+    expect(wrapper.findAll('.rt-el-table .el-table__row')).toHaveLength(3);
+
+    await rows[0].trigger('click');
+    await nextTick();
+    expect(wrapper.vm.drillTeamId).toBe('1');
+    await wrapper.findAll('.rt-station-row')[0].trigger('click');
+    await nextTick();
+    expect(wrapper.vm.drillTeamId).toBe('');
+    wrapper.unmount();
+  });
+});
