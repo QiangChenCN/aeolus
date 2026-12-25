@@ -4,15 +4,15 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { BiQuery, BiQueryResult } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { AuthService } from '../../auth/auth.service';
-import { DataPermService } from '../../auth/data-perm.service';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiQueryService, type BiQueryContext } from '../query/bi-query.service';
-import { BiExportService } from '../query/bi-export.service';
-import { BiNotifyService, type BiNotifyChannels } from '../alert/bi-notify.service';
-import { nextCronTime, parseCron } from './cron.util';
+import { BizError } from '../../../common/biz.error.js';
+import { AuthService } from '../../auth/auth.service.js';
+import { DataPermService } from '../../auth/data-perm.service.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiQueryService, type BiQueryContext } from '../query/bi-query.service.js';
+import { BiExportService } from '../query/bi-export.service.js';
+import { BiNotifyService, type BiNotifyChannels } from '../alert/bi-notify.service.js';
+import { nextCronTime, parseCron } from './cron.util.js';
 
 const REPORT_COLUMNS = `id, name, dashboard_id, query_id, cron, recipients, format, enabled, owner,
   last_run_at, next_run_at`;

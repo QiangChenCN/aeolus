@@ -3,14 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { Client } from 'pg';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { BiQuery, BiQueryResult } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiDatasetService } from '../dataset/bi-dataset.service';
-import { BiRlsService } from '../bi-rls';
-import { BiPermissionService } from '../perm/bi-permission.service';
-import { compileQuery } from '../bi-query-compiler';
-import { BiQueryCacheService } from './bi-query-cache.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiDatasetService } from '../dataset/bi-dataset.service.js';
+import { BiRlsService } from '../bi-rls.js';
+import { BiPermissionService } from '../perm/bi-permission.service.js';
+import { compileQuery } from '../bi-query-compiler.js';
+import { BiQueryCacheService } from './bi-query-cache.service.js';
 
 export interface BiQueryContext {
   actor: string;

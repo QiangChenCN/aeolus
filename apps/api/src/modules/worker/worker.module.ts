@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
-import { RootConfigModule } from '../../config/root-config.module';
-import { PgModule } from '../pg/pg.module';
-import { JobsModule } from '../jobs/jobs.module';
-import { TaskExecutorService } from '../jobs/task-executor.service';
-import { WorkerService } from '../jobs/worker.service';
+import { RootConfigModule } from '../../config/root-config.module.js';
+import { PgModule } from '../pg/pg.module.js';
+import { JobsModule } from '../jobs/jobs.module.js';
+import { TaskExecutorService } from '../jobs/task-executor.service.js';
+import { WorkerService } from '../jobs/worker.service.js';
 // 复用 TasksModule：提供 TaskRegistryService / TaskHandlersService / 各流水线 provider
 // （流水线依赖 Fetch/Dingtalk/Media/Render 等模块，TasksModule 已装配好）。
 // TasksController / TaskRunnerService(产物) 一并被实例化但本进程不监听 HTTP，无副作用。
-import { TasksModule } from '../tasks/tasks.module';
-import { DingtalkIdModule } from '../dingtalk-id/dingtalk-id.module';
+import { TasksModule } from '../tasks/tasks.module.js';
+import { DingtalkIdModule } from '../dingtalk-id/dingtalk-id.module.js';
 
 /**
  * worker 进程装配体：只含「抢任务 + 执行」所需依赖，不暴露 HTTP、不含 CronModule

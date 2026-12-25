@@ -11,7 +11,7 @@
  *  · runtime 用户在 UI 运行时改写的活数据；本质是数据不是配置，不进 git。
  */
 import type * as Joi from 'joi';
-import { configSchemas } from './config.schema';
+import { configSchemas } from './config.schema.js';
 
 export type ConfigLayer = 'code' | 'env' | 'secret' | 'runtime';
 

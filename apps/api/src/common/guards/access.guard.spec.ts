@@ -1,5 +1,5 @@
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
-import { AccessGuard } from './access.guard';
+import { AccessGuard } from './access.guard.js';
 
 /**
  * AccessGuard 的 API Key 路径隔离。

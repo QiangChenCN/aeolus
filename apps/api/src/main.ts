@@ -1,4 +1,4 @@
-import './instrumentation'; // 必须最先执行：在 NestFactory 之前注册 OTel 插桩（默认关闭，见 instrumentation.ts）
+import './instrumentation.js'; // 必须最先执行：在 NestFactory 之前注册 OTel 插桩（默认关闭，见 instrumentation.ts）
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import * as express from 'express';
@@ -6,17 +6,17 @@ import * as http from 'http';
 import { existsSync } from 'fs';
 import * as path from 'path';
 import compression from 'compression';
-import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
-import { hasApiPathStructureAnomaly } from './common/api-path-variant';
-import { loadAppConfig } from './config/configuration';
-import { injectMachineToken, resolveIndexHtml } from './common/serve-html.util';
-import { dirs } from './config/paths';
+import { AppModule } from './app.module.js';
+import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
+import { hasApiPathStructureAnomaly } from './common/api-path-variant.js';
+import { loadAppConfig } from './config/configuration.js';
+import { injectMachineToken, resolveIndexHtml } from './common/serve-html.util.js';
+import { dirs } from './config/paths.js';
 import { AEOLUS_MONOREPO_NAME } from '@aeolus/shared';
-import { AuthService } from './modules/auth/auth.service';
-import { AiWebProxyService } from './modules/ai-web/ai-web-proxy.service';
-import { createAiWebProxyMiddleware } from './modules/ai-web/ai-web-proxy.middleware';
-import { handleAiWebUpgrade } from './modules/ai-web/ai-web-upgrade';
+import { AuthService } from './modules/auth/auth.service.js';
+import { AiWebProxyService } from './modules/ai-web/ai-web-proxy.service.js';
+import { createAiWebProxyMiddleware } from './modules/ai-web/ai-web-proxy.middleware.js';
+import { handleAiWebUpgrade } from './modules/ai-web/ai-web-upgrade.js';
 
 // 跨应用共享包（workspace 依赖）冒烟：确认 @aeolus/shared 在 api 侧可被解析与打包
 console.log(`[shared] monorepo name = ${AEOLUS_MONOREPO_NAME}`);

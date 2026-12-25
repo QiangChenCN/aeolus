@@ -1,12 +1,12 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { RefreshRunnerService } from '../../infra/fetch/runners/refresh-runner.service';
-import { RawCacheService, RAW_KINDS, RawKind } from '../../infra/fetch/storage/raw-cache.service';
+import type { Request } from 'express';
+import { RefreshRunnerService } from '../../infra/fetch/runners/refresh-runner.service.js';
+import { RawCacheService, RAW_KINDS, RawKind } from '../../infra/fetch/storage/raw-cache.service.js';
 import {
   AttendanceRealtimeStoreService,
   ATTENDANCE_KIND,
-} from '../../infra/fetch/storage/attendance-realtime-store.service';
+} from '../../infra/fetch/storage/attendance-realtime-store.service.js';
 
 /**
  * 全量刷新入口（`/api/standard/refresh-all` + `-status`）。

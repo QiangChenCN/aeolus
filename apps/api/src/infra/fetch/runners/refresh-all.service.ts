@@ -1,14 +1,14 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DeliveryFetchService } from '../sources/delivery-fetch.service';
-import { parseXlsxBytes, OrderRow } from '../../../common/delivery-xlsx-parse';
-import { RawCacheService } from '../storage/raw-cache.service';
-import { StandardRawStoreService } from '../storage/standard-raw-store.service';
+import { DeliveryFetchService } from '../sources/delivery-fetch.service.js';
+import { parseXlsxBytes, OrderRow } from '../../../common/delivery-xlsx-parse.js';
+import { RawCacheService } from '../storage/raw-cache.service.js';
+import { StandardRawStoreService } from '../storage/standard-raw-store.service.js';
 import {
   AttendanceRealtimeStoreService,
   buildAttendancePayload,
-} from '../storage/attendance-realtime-store.service';
-import { ScheduleFetchService } from '../sources/schedule-fetch.service';
-import { AttendanceFetchService } from '../sources/attendance-fetch.service';
+} from '../storage/attendance-realtime-store.service.js';
+import { ScheduleFetchService } from '../sources/schedule-fetch.service.js';
+import { AttendanceFetchService } from '../sources/attendance-fetch.service.js';
 
 /**
  * 全量刷新编排（移植自 dashboard/standard/refresh_all.py 的阶段 0）。

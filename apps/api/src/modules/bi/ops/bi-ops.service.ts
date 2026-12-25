@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiQueryCacheService } from '../query/bi-query-cache.service';
-import { BiJobQueueService } from '../scheduler/bi-job-queue.service';
-import { BiPreaggService } from '../scheduler/bi-preagg.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiQueryCacheService } from '../query/bi-query-cache.service.js';
+import { BiJobQueueService } from '../scheduler/bi-job-queue.service.js';
+import { BiPreaggService } from '../scheduler/bi-preagg.service.js';
 
 interface PlanRow { 'QUERY PLAN': unknown }
 interface PlanWrapper { Plan: PlanNode }

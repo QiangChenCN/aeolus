@@ -1,5 +1,5 @@
-import { CONFIG_REGISTRY, schemaEntries, entriesByLayer, getEntry } from './config.registry';
-import { ConfigRepository } from './config.repository';
+import { CONFIG_REGISTRY, schemaEntries, entriesByLayer, getEntry } from './config.registry.js';
+import { ConfigRepository } from './config.repository.js';
 
 describe('配置注册表与类型化访问层', () => {
   it('注册表四层齐全，code 层四个条目都带 schema', () => {

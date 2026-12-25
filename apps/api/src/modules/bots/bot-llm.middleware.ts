@@ -1,13 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { BotMessageContext, BotMiddleware, stageEnabled } from './bot-pipeline';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotLlmService } from './bot-llm.service';
-import { BotSessionService, sessionIdOf } from './bot-policy';
-import { BotConsoleService, type ConsoleHit } from './bot-console.service';
-import { BotToolCallService } from './bot-tool-call.service';
-import { LlmMessage, LlmSettings } from './bot-console.types';
-import { USAGE_HINT } from './impls/std-achievement/std-achievement.bot';
+import { BotMessageContext, BotMiddleware, stageEnabled } from './bot-pipeline.js';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotLlmService } from './bot-llm.service.js';
+import { BotSessionService, sessionIdOf } from './bot-policy.js';
+import { BotConsoleService, type ConsoleHit } from './bot-console.service.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { LlmMessage, LlmSettings } from './bot-console.types.js';
+import { USAGE_HINT } from './impls/std-achievement/std-achievement.bot.js';
 
 /**
  * 模型回落处理器：把会话上下文接到消息管线上。

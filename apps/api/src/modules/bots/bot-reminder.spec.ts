@@ -1,14 +1,14 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotRegistryService } from './bot-registry.service';
-import { BotReminderService } from './bot-reminder.service';
-import { BotReminderScheduler } from './bot-reminder.scheduler';
-import { sessionTargetOf } from './bot-reminder.controller';
-import { nextCronTime, parseCron } from './bot-reminder.cron';
-import { ChannelGateway, ProactiveSendParams, ProactiveSendResult } from './channel.interface';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotRegistryService } from './bot-registry.service.js';
+import { BotReminderService } from './bot-reminder.service.js';
+import { BotReminderScheduler } from './bot-reminder.scheduler.js';
+import { sessionTargetOf } from './bot-reminder.controller.js';
+import { nextCronTime, parseCron } from './bot-reminder.cron.js';
+import { ChannelGateway, ProactiveSendParams, ProactiveSendResult } from './channel.interface.js';
 
 /**
  * 会话级定时提醒（对齐 LangBot 的 conversation 调度任务 + ChatReminders 入口）。

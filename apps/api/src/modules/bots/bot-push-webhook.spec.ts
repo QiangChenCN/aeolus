@@ -8,7 +8,7 @@ import {
   convertPushMessage,
   newSecret,
   newToken,
-} from './bot-push-webhook';
+} from './bot-push-webhook.js';
 
 /**
  * 会话推送 webhook 的数据面（对齐 LangBot 的 session_push + PushIngress）。

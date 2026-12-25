@@ -1,6 +1,6 @@
 import { Controller, Get, NotFoundException, Param } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { SOURCE_CATALOG } from './sources/source-catalog';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { SOURCE_CATALOG } from './sources/source-catalog.js';
 
 /**
  * 取数基座目录（只读）。

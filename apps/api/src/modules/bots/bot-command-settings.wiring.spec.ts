@@ -2,8 +2,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { ValidationPipe, type ArgumentMetadata } from '@nestjs/common';
-import { BotConfigService } from './bot-config.service';
-import { UpdateBotDefinitionDto } from './bot.dto';
+import { BotConfigService } from './bot-config.service.js';
+import { UpdateBotDefinitionDto } from './bot.dto.js';
 
 /**
  * 会话监控「设为管理员」的保存链路：HTTP body → 全局 ValidationPipe 白名单 → updateBot 落盘。

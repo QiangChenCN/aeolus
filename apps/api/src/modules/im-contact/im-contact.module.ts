@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '../config/config.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { ImContactFetchService } from './im-contact-fetch.service';
-import { ImContactConfigService } from './im-contact-config.service';
-import { ImContactController } from './im-contact.controller';
-import { ImContactStoreService } from './im-contact-store.service';
+import { ConfigModule } from '../config/config.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { ImContactFetchService } from './im-contact-fetch.service.js';
+import { ImContactConfigService } from './im-contact-config.service.js';
+import { ImContactController } from './im-contact.controller.js';
+import { ImContactStoreService } from './im-contact-store.service.js';
 
 /**
  * IM 电联看板独立模块（2026-10-17 新建）。

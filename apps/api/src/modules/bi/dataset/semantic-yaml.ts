@@ -1,5 +1,5 @@
 import type { BiAgg, BiDatasetMeta, BiFieldKind, BiFieldMeta } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
+import { BizError } from '../../../common/biz.error.js';
 
 /**
  * 语义层 YAML —— 零依赖的受限子集编解码器。

@@ -6,8 +6,8 @@ import {
   QrLoginPlatform, QrLoginProviderStart, QrLoginState,
   QrLoginStatus, QrLoginStatusResult, QrLoginStartResult, QrLoginCredentials,
   QrLoginVerifyResult,
-} from './qr-login/types';
-import { QR_LOGIN_PROVIDERS, QR_LOGIN_UNSUPPORTED, findProvider } from './qr-login';
+} from './qr-login/types.js';
+import { QR_LOGIN_PROVIDERS, QR_LOGIN_UNSUPPORTED, findProvider } from './qr-login/index.js';
 
 /**
  * 扫码登录服务（对齐 LangBot 的 qr-code-login 字段与各适配器扫码协议）。
@@ -21,8 +21,8 @@ import { QR_LOGIN_PROVIDERS, QR_LOGIN_UNSUPPORTED, findProvider } from './qr-log
  *
  * 安全约定：凭据只在内存暂存，不落库；会话过期即释放。
  */
-export { QR_LOGIN_PLATFORMS } from './qr-login/types';
-export type { QrLoginPlatform, QrLoginStatus, QrLoginCredentials } from './qr-login/types';
+export { QR_LOGIN_PLATFORMS } from './qr-login/types.js';
+export type { QrLoginPlatform, QrLoginStatus, QrLoginCredentials } from './qr-login/types.js';
 
 interface QrLoginSession {
   id: string;

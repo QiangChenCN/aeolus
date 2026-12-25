@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Pool, PoolClient, QueryResultRow } from 'pg';
-import { qualifyDdl } from './schema-map';
+import { qualifyDdl } from './schema-map.js';
 
 /**
  * PostgreSQL 直连接入（方案 B：PGDG 官方源安装的 PG 17）。

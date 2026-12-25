@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
-import { currentMonth, nowIso } from '../../common/date.util';
-import { dirs } from '../../config/paths';
-import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
-import { ConfigFileStoreService } from './config-file-store.service';
+import { currentMonth, nowIso } from '../../common/date.util.js';
+import { dirs } from '../../config/paths.js';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service.js';
+import { ConfigFileStoreService } from './config-file-store.service.js';
 
 /** 时段配置（按月）。唯一落盘位置仍是 Python 计算侧读取的 analytics/core。 */
 @Injectable()

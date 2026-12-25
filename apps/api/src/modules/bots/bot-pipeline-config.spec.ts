@@ -1,7 +1,7 @@
 import {
   buildGroupMemberSessionId, defaultPipelineConfig, groupContextOf,
   normalizePipelineConfig, parseGroupMemberSessionId, processorFlagsOf, processorOrderOf,
-} from './bot-pipeline-config';
+} from './bot-pipeline-config.js';
 
 /**
  * 流水线配置（对齐 LangBot 的 ai.runner['group-context'] 与会话 id 生成）。

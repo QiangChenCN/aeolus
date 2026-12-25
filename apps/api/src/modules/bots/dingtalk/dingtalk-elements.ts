@@ -1,4 +1,4 @@
-import { MessageElement } from '../bot.interface';
+import { MessageElement } from '../bot.interface.js';
 
 /** 钉钉机器人回调下行的字段（入站消息与组件链还原所需）。 */
 export interface RobotMessageShape {

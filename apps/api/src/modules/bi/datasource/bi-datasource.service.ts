@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiColumnMeta, BiDatasourceAdapter, BiPgConfig, BiTableMeta } from './bi-datasource-adapter';
-import { PgAdapter } from './adapters/pg.adapter';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiColumnMeta, BiDatasourceAdapter, BiPgConfig, BiTableMeta } from './bi-datasource-adapter.js';
+import { PgAdapter } from './adapters/pg.adapter.js';
 
 export interface BiDatasourceRow {
   id: string;

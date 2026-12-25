@@ -4,9 +4,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type { BiQuery, BiQueryResult } from '@aeolus/shared';
-import { PgService } from '../../pg/pg.service';
-import type { BiQueryContext } from './bi-query.service';
-import type { BiRlsRule } from '../bi-rls';
+import { PgService } from '../../pg/pg.service.js';
+import type { BiQueryContext } from './bi-query.service.js';
+import type { BiRlsRule } from '../bi-rls.js';
 
 interface CacheRow { result_ref: string | null; dataset_id: string | null }
 

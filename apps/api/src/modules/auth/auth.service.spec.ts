@@ -1,8 +1,10 @@
-import { AuthService } from './auth.service';
-import { AuthController } from './auth.controller';
-import { CaptchaService } from './captcha.service';
-import { ALL_PERMS } from './permissions';
-import { ACTION_PERMS, MENU_CATALOG, MENU_LEAVES } from './menu-catalog';
+import { createHash } from 'node:crypto';
+import * as totp from './totp.js';
+import { AuthService } from './auth.service.js';
+import { AuthController } from './auth.controller.js';
+import { CaptchaService } from './captcha.service.js';
+import { ALL_PERMS } from './permissions.js';
+import { ACTION_PERMS, MENU_CATALOG, MENU_LEAVES } from './menu-catalog.js';
 
 describe('菜单按钮权限项', () => {
   it('所有 action.perm 都指向存在的权限码', () => {
@@ -412,7 +414,7 @@ describe('BI API Key 会话隔离与撤销', () => {
     const { service } = makeService();
     const token = 'bi_abc';
     service.issueApiKeySession(token, 'owner', 'admin', 3600);
-    const full = require('node:crypto').createHash('sha256').update(token).digest('hex');
+    const full = createHash('sha256').update(token).digest('hex');
     expect(full.length).toBe(64);
     service.revokeSessionByFingerprint(full);
     expect(service.getSession(token)).toBeNull();
@@ -422,7 +424,7 @@ describe('BI API Key 会话隔离与撤销', () => {
     const { service } = makeService();
     service.issueApiKeySession('bi_abc', 'owner', 'admin', 3600);
     service.issueApiKeySession('bi_xyz', 'owner', 'admin', 3600);
-    const full = require('node:crypto').createHash('sha256').update('bi_abc').digest('hex');
+    const full = createHash('sha256').update('bi_abc').digest('hex');
     service.revokeSessionByFingerprint(full);
     expect(service.getSession('bi_abc')).toBeNull();
     expect(service.getSession('bi_xyz')).not.toBeNull();
@@ -675,7 +677,7 @@ describe('双因子认证（MFA）', () => {
   }
 
   const currentCode = (secret = SECRET) =>
-    require('./totp').totpCode(secret, Math.floor(Date.now() / 1000 / 30));
+    totp.totpCode(secret, Math.floor(Date.now() / 1000 / 30));
 
   afterEach(() => jest.restoreAllMocks());
 
@@ -705,11 +707,11 @@ describe('双因子认证（MFA）', () => {
   });
 
   it('恢复码可登录且一次性（用过即失效）', () => {
-    const codes = require('./totp').generateRecoveryCodes(2);
+    const codes = totp.generateRecoveryCodes(2);
     const { service } = makeService({
       mfa_enabled: true,
       mfa_secret: SECRET,
-      mfa_recovery_codes: codes.map((c: string) => require('./totp').hashRecoveryCode(c)),
+      mfa_recovery_codes: codes.map((c: string) => totp.hashRecoveryCode(c)),
     });
     const first = service.loginWithFactors('u', 'right', '1.1.1.1');
     const r1 = service.completeMfaLogin((first as any).mfaToken, codes[0], '1.1.1.1');
@@ -741,7 +743,7 @@ describe('双因子认证（MFA）', () => {
     const setup = service.mfaSetup('u');
     expect(setup.secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(setup.uri).toContain('otpauth://totp/Aeolus:u');
-    const code = require('./totp').totpCode(setup.secret, Math.floor(Date.now() / 1000 / 30));
+    const code = totp.totpCode(setup.secret, Math.floor(Date.now() / 1000 / 30));
     const enabled = service.mfaEnable('u', code);
     expect(enabled.recoveryCodes).toHaveLength(8);
     const st = service.mfaStatus('u');

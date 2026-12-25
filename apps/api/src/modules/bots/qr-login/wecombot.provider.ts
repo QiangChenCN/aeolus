@@ -9,8 +9,8 @@
  *
  * 凭据映射：botid → clientId（BotID）、secret → secret（Secret）。
  */
-import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types';
-import { fetchUpstreamJson, obj, str } from './upstream';
+import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types.js';
+import { fetchUpstreamJson, obj, str } from './upstream.js';
 
 const WECOM_GENERATE_URL = 'https://work.weixin.qq.com/ai/qc/generate';
 const WECOM_QUERY_URL = 'https://work.weixin.qq.com/ai/qc/query_result';

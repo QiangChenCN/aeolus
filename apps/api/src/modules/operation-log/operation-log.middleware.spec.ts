@@ -1,4 +1,4 @@
-import { redactSensitive } from './operation-log.middleware';
+import { redactSensitive } from './operation-log.middleware.js';
 
 describe('操作日志敏感字段脱敏', () => {
   it('登录 / 改密 / 重置密码的明文口令不落库', () => {

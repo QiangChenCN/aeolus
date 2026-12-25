@@ -3,7 +3,7 @@ import {
   CONTACT_IM_FIELD_GUIDS,
   CONTACT_IM_FIELD_TYPE_MAP,
 } from '@aeolus/shared';
-import { QuarkCreds, QuarkCredsService } from '../creds/quark-creds.service';
+import { QuarkCreds, QuarkCredsService } from '../creds/quark-creds.service.js';
 
 /**
  * 电联 & IM 回复看板取数（Quark/Aeolus FBI 报表，reportId=473269）。

@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { PgModule } from '../pg/pg.module';
-import { PersonnelModule } from '../personnel/personnel.module';
-import { NotifyModule } from '../notify/notify.module';
-import { StaffController } from './staff.controller';
-import { StaffService } from './staff.service';
-import { PositionController } from './position.controller';
-import { PositionService } from './position.service';
+import { AuthModule } from '../auth/auth.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { PgModule } from '../pg/pg.module.js';
+import { PersonnelModule } from '../personnel/personnel.module.js';
+import { NotifyModule } from '../notify/notify.module.js';
+import { StaffController } from './staff.controller.js';
+import { StaffService } from './staff.service.js';
+import { PositionController } from './position.controller.js';
+import { PositionService } from './position.service.js';
 
 /**
  * 人员花名册（除骑手外的其他人员，人事管理子模块）。

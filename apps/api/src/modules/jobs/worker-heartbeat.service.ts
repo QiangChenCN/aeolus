@@ -1,7 +1,7 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as os from 'os';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 const TABLE = 'worker_heartbeat';
 /** 心跳周期：worker 每 10s 报一次（一次 PG upsert，成本极低，报密一点状态更实时）。 */

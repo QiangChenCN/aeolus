@@ -1,7 +1,7 @@
 import {
   AttendanceRealtimeStoreService,
   buildAttendancePayload,
-} from './attendance-realtime-store.service';
+} from './attendance-realtime-store.service.js';
 
 /**
  * 实时考勤专用表的写入契约：同一 (日期, 站点) 永远「先 DELETE 再 INSERT」，

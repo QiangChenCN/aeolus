@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { beijingNowStr } from '../../common/format.util';
-import { PgService } from '../pg/pg.service';
+import { beijingNowStr } from '../../common/format.util.js';
+import { PgService } from '../pg/pg.service.js';
 
 /**
  * 排班出勤「时段未达标反馈表」持久层（PostgreSQL only）。

@@ -1,11 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../../common/perm-request.util';
-import { AuthService } from '../../auth/auth.service';
-import { BiAuditReadInterceptor } from '../governance/bi-audit-read.interceptor';
-import { BiPreaggService } from '../scheduler/bi-preagg.service';
-import { BiOpsService } from './bi-ops.service';
+import { RequirePerm } from '../../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../../common/perm-request.util.js';
+import { AuthService } from '../../auth/auth.service.js';
+import { BiAuditReadInterceptor } from '../governance/bi-audit-read.interceptor.js';
+import { BiPreaggService } from '../scheduler/bi-preagg.service.js';
+import { BiOpsService } from './bi-ops.service.js';
 
 @Controller('api/bi/ops')
 @UseInterceptors(BiAuditReadInterceptor)

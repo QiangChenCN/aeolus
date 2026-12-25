@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { execFile } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AeolusCookieService } from './aeolus-cookie.service';
+import { AeolusCookieService } from './aeolus-cookie.service.js';
 
 /**
  * Quark 报表凭证链（**原生 NestJS 实现**，替代原 Python `quark_sdk/` + `tools/quark_creds_dump.py`）。

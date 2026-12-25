@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
 
 export interface BiNotifyChannels {
   dingtalk?: { group?: string };

@@ -1,12 +1,12 @@
 import { Injectable, Logger, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
 import { decryptFile, type WsFrame } from '@wecom/aibot-node-sdk';
-import { BotRegistryService } from '../bot-registry.service';
-import { BotReply, IncomingMessage } from '../bot.interface';
-import { BotConfigService } from '../bot-config.service';
-import { ChannelConnection, ChannelGateway, GatewayReloadResult } from '../channel.interface';
-import { WecomClientProvider } from './wecom-client.provider';
-import { BotMediaService } from '../bot-media.service';
-import { buildWecomElements } from './wecom-elements';
+import { BotRegistryService } from '../bot-registry.service.js';
+import { BotReply, IncomingMessage } from '../bot.interface.js';
+import { BotConfigService } from '../bot-config.service.js';
+import { ChannelConnection, ChannelGateway, GatewayReloadResult } from '../channel.interface.js';
+import { WecomClientProvider } from './wecom-client.provider.js';
+import { BotMediaService } from '../bot-media.service.js';
+import { buildWecomElements } from './wecom-elements.js';
 
 type WsClient = ReturnType<WecomClientProvider['getClient']>;
 type TextFrame = WsFrame<{

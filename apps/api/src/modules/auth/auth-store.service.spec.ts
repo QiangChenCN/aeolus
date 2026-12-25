@@ -1,4 +1,4 @@
-import { AuthStoreService } from './auth-store.service';
+import { AuthStoreService } from './auth-store.service.js';
 
 /**
  * 「登录审计」页的老数据兼容：

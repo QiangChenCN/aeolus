@@ -6,8 +6,8 @@ import {
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { PgService } from '../pg/pg.service';
-import type { Policy, RoleRecord, Session, UserRecord } from './auth.service';
+import { PgService } from '../pg/pg.service.js';
+import type { Policy, RoleRecord, Session, UserRecord } from './auth.service.js';
 
 /**
  * RBAC 持久层（账号 / 角色 / 密码策略 / 会话 / 审计）。

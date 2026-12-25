@@ -1,13 +1,13 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { AuthService } from './auth.service';
-import { AuthStoreService } from './auth-store.service';
-import { DataPermService, DEFAULT_SCOPE } from './data-perm.service';
-import { PERM_CATALOG, ALL_PERMS } from './permissions';
-import { MENU_CATALOG, ALL_MENU_KEYS } from './menu-catalog';
-import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service';
-import { extractToken } from '../../common/token.util';
+import type { Request } from 'express';
+import { AuthService } from './auth.service.js';
+import { AuthStoreService } from './auth-store.service.js';
+import { DataPermService, DEFAULT_SCOPE } from './data-perm.service.js';
+import { PERM_CATALOG, ALL_PERMS } from './permissions.js';
+import { MENU_CATALOG, ALL_MENU_KEYS } from './menu-catalog.js';
+import { TeamsFetchService } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { extractToken } from '../../common/token.util.js';
 
 /**
  * 账号 / 角色 / 密码策略 / 数据权限 管理端点（端口自 core/auth.py 与 core/dataperm.py，

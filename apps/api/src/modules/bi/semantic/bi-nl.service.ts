@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { BiFieldMeta, BiNlParseResponse, BiQuery, BiTimeWindow } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
 
 interface DatasetRow {
   id: string;

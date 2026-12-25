@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AeolusCookieService } from '../../infra/fetch/creds/aeolus-cookie.service';
-import { AssessmentHistoryStoreService } from './assessment-history-store.service';
+import { AeolusCookieService } from '../../infra/fetch/creds/aeolus-cookie.service.js';
+import { AssessmentHistoryStoreService } from './assessment-history-store.service.js';
 
 /**
  * 考核看板 —— 商家拜访率（新专送拜访，15 分）取数。

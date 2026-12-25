@@ -1,9 +1,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BotConfigService } from './bot-config.service';
-import { BotPluginService } from './bot-plugin.service';
-import { Bot } from './bot.interface';
+import { BotConfigService } from './bot-config.service.js';
+import { BotPluginService } from './bot-plugin.service.js';
+import { Bot } from './bot.interface.js';
 
 /**
  * 插件市场与安装语义。

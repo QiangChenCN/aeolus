@@ -1,9 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { BI_CHART_TYPES, type BiPlugin, type BiPluginManifest } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
 
 const BUILTIN = new Set<string>(BI_CHART_TYPES);
 const KINDS = new Set(['chart', 'datasource', 'renderer']);

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import dns from 'node:dns';
-import { WorkerHeartbeatService } from '../jobs/worker-heartbeat.service';
+import { WorkerHeartbeatService } from '../jobs/worker-heartbeat.service.js';
 
 /** Python 探测超时：健康探测不能拖慢端点，也不能因上游假死把调用方挂住。 */
 const PY_TIMEOUT_MS = 2500;

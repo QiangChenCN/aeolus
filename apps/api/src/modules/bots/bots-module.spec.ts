@@ -1,32 +1,32 @@
 import { Test } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { BotConfigService } from './bot-config.service';
-import { BotManifestService } from './bot-manifest.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotRegistryService } from './bot-registry.service';
-import { BotGatewayService } from './bot-gateway.service';
-import { BotController } from './bot.controller';
+import { BotConfigService } from './bot-config.service.js';
+import { BotManifestService } from './bot-manifest.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotRegistryService } from './bot-registry.service.js';
+import { BotGatewayService } from './bot-gateway.service.js';
+import { BotController } from './bot.controller.js';
 import {
   BotMessagePipeline, DedupeMiddleware, DispatchMiddleware, ErrorBoundaryMiddleware,
-} from './bot-pipeline';
-import { BOTS, Bot } from './bot.interface';
-import { GATEWAYS } from './channel.interface';
-import { BOT_MANIFEST } from './bots.manifest';
-import { channelManifest } from './channel-manifest';
-import { GatewayReloadResult } from './channel.interface';
-import { BotCommandMiddleware, BotPolicyMiddleware, BotSessionService } from './bot-policy';
-import { BotConsoleService } from './bot-console.service';
-import { BotLlmService } from './bot-llm.service';
-import { LlmFallbackMiddleware } from './bot-llm.middleware';
-import { BotLoginService } from './bot-login.service';
-import { BotPushDeliveryService } from './bot-push-delivery.service';
-import { BotFeedbackService } from './bot-feedback.service';
-import { BotToolCallService } from './bot-tool-call.service';
-import { BotMonitoringStoreService } from './bot-monitoring-store.service';
-import { BotPipelineService } from './bot-pipeline.service';
-import { BotRunService } from './bot-run.service';
-import { BotPluginService } from './bot-plugin.service';
-import { PgService } from '../pg/pg.service';
+} from './bot-pipeline.js';
+import { BOTS, Bot } from './bot.interface.js';
+import { GATEWAYS } from './channel.interface.js';
+import { BOT_MANIFEST } from './bots.manifest.js';
+import { channelManifest } from './channel-manifest.js';
+import { GatewayReloadResult } from './channel.interface.js';
+import { BotCommandMiddleware, BotPolicyMiddleware, BotSessionService } from './bot-policy.js';
+import { BotConsoleService } from './bot-console.service.js';
+import { BotLlmService } from './bot-llm.service.js';
+import { LlmFallbackMiddleware } from './bot-llm.middleware.js';
+import { BotLoginService } from './bot-login.service.js';
+import { BotPushDeliveryService } from './bot-push-delivery.service.js';
+import { BotFeedbackService } from './bot-feedback.service.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service.js';
+import { BotPipelineService } from './bot-pipeline.service.js';
+import { BotRunService } from './bot-run.service.js';
+import { BotPluginService } from './bot-plugin.service.js';
+import { PgService } from '../pg/pg.service.js';
 
 const fakeBot: Bot = {
   botId: 'test-bot', type: 'dingtalk', displayName: '测试',

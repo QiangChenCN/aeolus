@@ -1,7 +1,7 @@
 import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { MinioService } from '../media/minio.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { MinioService } from '../media/minio.service.js';
 
 /**
  * 机器人媒体读取路由（对齐 LangBot 的 GET /api/v1/files/image/<key>）。

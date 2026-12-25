@@ -1,11 +1,11 @@
 import { Module } from '@nestjs/common';
 
-import { AeolusCookieService } from './creds/aeolus-cookie.service';
-import { AeolusLoginService } from './creds/aeolus-login.service';
-import { AeolusCredentialsService } from './creds/aeolus-credentials.service';
-import { CredentialVaultService } from './creds/credential-vault.service';
-import { UserCredentialStoreService } from './creds/user-credential-store.service';
-import { TeamsFetchService } from './sources/teams-fetch.service';
+import { AeolusCookieService } from './creds/aeolus-cookie.service.js';
+import { AeolusLoginService } from './creds/aeolus-login.service.js';
+import { AeolusCredentialsService } from './creds/aeolus-credentials.service.js';
+import { CredentialVaultService } from './creds/credential-vault.service.js';
+import { UserCredentialStoreService } from './creds/user-credential-store.service.js';
+import { TeamsFetchService } from './sources/teams-fetch.service.js';
 
 /**
  * 取数基座的最低层模块（破解 AuthModule ↔ FetchModule 循环依赖）。

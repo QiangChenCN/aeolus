@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import { PgService } from './pg.service';
+import { PgService } from './pg.service.js';
 
 /**
  * PostgreSQL 直连接入模块（骨架）。设为 @Global：PgService 是共享基础设施，

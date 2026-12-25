@@ -7,13 +7,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PATH_METADATA } from '@nestjs/common/constants';
+import { PATH_METADATA } from '@nestjs/common/constants.js';
 import { MetadataScanner, ModulesContainer, Reflector } from '@nestjs/core';
 import { Type } from '@nestjs/common';
 import { Request } from 'express';
-import { AuthService } from '../../modules/auth/auth.service';
-import { REQUIRE_PERM_KEY } from '../decorators/require-perm.decorator';
-import { extractToken } from '../token.util';
+import { AuthService } from '../../modules/auth/auth.service.js';
+import { REQUIRE_PERM_KEY } from '../decorators/require-perm.decorator.js';
+import { extractToken } from '../token.util.js';
 
 /**
  * 统一访问闸门（全局 APP_GUARD）。对应旧 server.py 的「机器令牌闸门 + RBAC 会话鉴权」双闸门：

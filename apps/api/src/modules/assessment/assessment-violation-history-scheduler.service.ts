@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
-import { backfillDates } from './assessment-date.util';
+import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
+import { backfillDates } from './assessment-date.util.js';
 
 /**
  * 考核看板历史违规处罚明细回补定时任务。

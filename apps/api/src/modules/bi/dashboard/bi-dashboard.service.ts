@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BiDashboardConfig, BiDashboardFilter, BiDashboardItem, BiFilterOp } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiWebhookService } from '../openapi/bi-webhook.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiWebhookService } from '../openapi/bi-webhook.service.js';
 
 const ITEM_TYPES = new Set(['chart', 'table', 'text', 'filter', 'action']);
 const FILTER_OPS = new Set(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'like', 'is_null', 'not_null', 'between']);

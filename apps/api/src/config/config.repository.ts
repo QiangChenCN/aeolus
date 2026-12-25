@@ -12,9 +12,9 @@
 import { Injectable } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { resolveRepoRoot } from './repo-root';
-import { CONFIG_REGISTRY, ConfigKey } from './config.registry';
-import { CodeConfigKey, CodeConfigValueMap } from './config.types';
+import { resolveRepoRoot } from './repo-root.js';
+import { CONFIG_REGISTRY, ConfigKey } from './config.registry.js';
+import { CodeConfigKey, CodeConfigValueMap } from './config.types.js';
 
 @Injectable()
 export class ConfigRepository {

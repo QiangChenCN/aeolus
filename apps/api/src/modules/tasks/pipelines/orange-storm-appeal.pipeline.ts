@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { OrangeStormFetchService } from '../../../infra/fetch/sources/orange-storm-fetch.service';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
-import { StationManagersService } from '../../notify/station-managers.service';
-import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
-import { ReportRenderService } from '../../render/report-render.service';
-import { MinioService } from '../../media/minio.service';
-import { PRODUCTION_GROUP_NAME } from '../../notify/notify-config';
+import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { OrangeStormFetchService } from '../../../infra/fetch/sources/orange-storm-fetch.service.js';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
+import { StationManagersService } from '../../notify/station-managers.service.js';
+import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
+import { ReportRenderService } from '../../render/report-render.service.js';
+import { MinioService } from '../../media/minio.service.js';
+import { PRODUCTION_GROUP_NAME } from '../../notify/notify-config.js';
 
 /**
  * 橙色风暴申诉提醒（完全独立的新任务，不与既有任务共享任何实现代码）。

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { ViolationFetchService } from '../../infra/fetch/sources/violation-fetch.service';
-import { decodeCsvBytes } from '../../common/csv';
-import { AssessmentDetailStoreService } from './assessment-detail-store.service';
+import { ViolationFetchService } from '../../infra/fetch/sources/violation-fetch.service.js';
+import { decodeCsvBytes } from '../../common/csv.js';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
 
 /**
  * 考核看板 —— 违规处罚明细「自有取数入库」（与标准达成 / 服务质量完全解耦）。

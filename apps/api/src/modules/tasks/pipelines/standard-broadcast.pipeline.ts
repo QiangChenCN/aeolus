@@ -2,17 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { ReportRenderService } from '../../render/report-render.service';
-import { MinioService } from '../../media/minio.service';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
-import { RefreshAllService } from '../../../infra/fetch/runners/refresh-all.service';
-import { StandardRawStoreService } from '../../../infra/fetch/storage/standard-raw-store.service';
-import { AttendanceRealtimeStoreService } from '../../../infra/fetch/storage/attendance-realtime-store.service';
-import { StationManagersService } from '../../notify/station-managers.service';
-import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
+import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { ReportRenderService } from '../../render/report-render.service.js';
+import { MinioService } from '../../media/minio.service.js';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
+import { RefreshAllService } from '../../../infra/fetch/runners/refresh-all.service.js';
+import { StandardRawStoreService } from '../../../infra/fetch/storage/standard-raw-store.service.js';
+import { AttendanceRealtimeStoreService } from '../../../infra/fetch/storage/attendance-realtime-store.service.js';
+import { StationManagersService } from '../../notify/station-managers.service.js';
+import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
 import {
   bjYmd,
   computeTeam,
@@ -21,7 +21,7 @@ import {
   teamNames,
   RiderRow,
   TeamResult,
-} from './standard-broadcast.compute';
+} from './standard-broadcast.compute.js';
 
 /** 目标群缺省名（可在 tasks.json / 参数里覆盖）。 */
 const DEFAULT_GROUP = '站点日常管理通知群';

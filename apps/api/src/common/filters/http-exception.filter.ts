@@ -6,8 +6,8 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { Request, Response } from 'express';
-import { UpstreamHttpException } from '../exceptions/upstream-http.exception';
-import { BizError } from '../biz.error';
+import { UpstreamHttpException } from '../exceptions/upstream-http.exception.js';
+import { BizError } from '../biz.error.js';
 
 /**
  * 全局异常过滤器：归一输出 { code, message, path, timestamp }。

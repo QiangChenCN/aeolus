@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { TaskHandler } from './task-handler';
+import { TaskHandler } from './task-handler.js';
 
 /**
  * 原生任务处理器注册表。

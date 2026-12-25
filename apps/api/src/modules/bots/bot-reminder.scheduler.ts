@@ -1,10 +1,10 @@
 import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { BotReminderService } from './bot-reminder.service';
-import { BotConfigService, normalizeChannelType } from './bot-config.service';
-import { BotRegistryService } from './bot-registry.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { ChannelGateway, GATEWAYS } from './channel.interface';
-import { IncomingMessage } from './bot.interface';
+import { BotReminderService } from './bot-reminder.service.js';
+import { BotConfigService, normalizeChannelType } from './bot-config.service.js';
+import { BotRegistryService } from './bot-registry.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { ChannelGateway, GATEWAYS } from './channel.interface.js';
+import { IncomingMessage } from './bot.interface.js';
 
 /** 轮询间隔（毫秒）。 */
 const TICK_MS = 30_000;

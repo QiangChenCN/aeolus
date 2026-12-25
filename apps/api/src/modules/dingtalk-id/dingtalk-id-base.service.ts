@@ -2,8 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DingtalkService } from '../dingtalk/dingtalk.service';
-import { PgService } from '../pg/pg.service';
+import { DingtalkService } from '../dingtalk/dingtalk.service.js';
+import { PgService } from '../pg/pg.service.js';
 
 export interface ResolvedNames {
   /** [姓名, openDingTalkId]，已按姓名去重排序。 */

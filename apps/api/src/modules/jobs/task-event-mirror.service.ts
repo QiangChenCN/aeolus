@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
-import { StreamingService } from '../streaming/streaming.service';
-import { JobQueueService, JobStatus } from './job-queue.service';
+import { StreamingService } from '../streaming/streaming.service.js';
+import { JobQueueService, JobStatus } from './job-queue.service.js';
 
 const TERMINAL: JobStatus[] = ['success', 'failed', 'stopped', 'cancelled'];
 

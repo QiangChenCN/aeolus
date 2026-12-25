@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Query } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { WecomCliService } from './wecom-cli.service';
-import { WecomConfigService } from './wecom-config.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { WecomCliService } from './wecom-cli.service.js';
+import { WecomConfigService } from './wecom-config.service.js';
 
 /**
  * 企业微信 CLI 集成（系统设置 → 三方集成 → 企业微信）。

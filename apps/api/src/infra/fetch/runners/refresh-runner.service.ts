@@ -8,18 +8,18 @@ import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dirs, ROOT } from '../../../config/paths';
-import { AuthService } from '../../../modules/auth/auth.service';
-import { DataPermService } from '../../../modules/auth/data-perm.service';
-import { ComputeService } from '../../../modules/compute/compute.service';
-import { RefreshAllService } from './refresh-all.service';
-import { TeamsFetchService } from '../sources/teams-fetch.service';
-import { API as ORDERS_API } from '../sources/delivery-query.service';
-import { extractToken } from '../../../common/token.util';
-import { todayYmd } from '../../../common/date.util';
-import { probeRuntime } from '../../../common/net-error';
-import { PgService } from '../../../modules/pg/pg.service';
-import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service';
+import { dirs, ROOT } from '../../../config/paths.js';
+import { AuthService } from '../../../modules/auth/auth.service.js';
+import { DataPermService } from '../../../modules/auth/data-perm.service.js';
+import { ComputeService } from '../../../modules/compute/compute.service.js';
+import { RefreshAllService } from './refresh-all.service.js';
+import { TeamsFetchService } from '../sources/teams-fetch.service.js';
+import { API as ORDERS_API } from '../sources/delivery-query.service.js';
+import { extractToken } from '../../../common/token.util.js';
+import { todayYmd } from '../../../common/date.util.js';
+import { probeRuntime } from '../../../common/net-error.js';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service.js';
 
 /** 运单接口域名（阶段 0 失败时用它做现场探测，与失败请求同一目标）。 */
 const ORDERS_HOST = new URL(ORDERS_API).hostname;
@@ -132,6 +132,8 @@ function fileStamp(): string {
 @Injectable()
 export class RefreshRunnerService {
   private readonly logger = new Logger(RefreshRunnerService.name);
+  /** ESM 下模块命名空间只读，探针挂成实例属性以便单测打桩而不触网。 */
+  private readonly runtimeProbe = probeRuntime;
   private readonly logsDir: string;
   private state: RefreshState = this.freshState();
   private logPath: string | null = null;
@@ -672,7 +674,7 @@ export class RefreshRunnerService {
       );
     });
     return Promise.race([
-      probeRuntime(ORDERS_HOST).catch(() => '探测自身异常'),
+      this.runtimeProbe(ORDERS_HOST).catch(() => '探测自身异常'),
       guard,
     ]).finally(() => {
       if (timer) clearTimeout(timer);

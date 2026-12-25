@@ -1,8 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { DeliveryHistoryStoreService } from '../delivery/delivery-history-store.service';
-import { AssessmentDetailStoreService } from './assessment-detail-store.service';
-import { backfillDates } from './assessment-date.util';
+import { DeliveryHistoryStoreService } from '../delivery/delivery-history-store.service.js';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
+import { backfillDates } from './assessment-date.util.js';
 
 /**
  * 考核看板历史运单回补水位任务。

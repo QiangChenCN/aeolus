@@ -11,7 +11,7 @@
  */
 import {
   type MessagePolicy, neutralPolicy,
-} from './bot-message-policy';
+} from './bot-message-policy.js';
 
 /** 一次准入判定的结果。 */
 export interface AdmissionVerdict {

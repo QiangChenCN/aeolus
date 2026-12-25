@@ -2,13 +2,13 @@ import {
   Body, Controller, Delete, Get, Param, Post, Put, Query, Req, UseInterceptors,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { requestActor } from '../../common/perm-request.util';
-import { AuthService } from '../auth/auth.service';
-import { BiAlertService } from './alert/bi-alert.service';
-import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor';
-import { BiJobQueueService } from './scheduler/bi-job-queue.service';
-import { BiReportService } from './scheduler/bi-report.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { BiAlertService } from './alert/bi-alert.service.js';
+import { BiAuditReadInterceptor } from './governance/bi-audit-read.interceptor.js';
+import { BiJobQueueService } from './scheduler/bi-job-queue.service.js';
+import { BiReportService } from './scheduler/bi-report.service.js';
 
 /** BI 调度、告警与订阅 F1–F7 + 报表 + Worker 状态。 */
 @Controller('api/bi')

@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { BotConfigService, SECRET_MASK } from './bot-config.service';
-import { BotConsoleData, SYSTEM_COMMANDS } from './bot-console.types';
-import { BotSessionService } from './bot-policy';
-import { BotLlmService } from './bot-llm.service';
+import { BotConfigService, SECRET_MASK } from './bot-config.service.js';
+import { BotConsoleData, SYSTEM_COMMANDS } from './bot-console.types.js';
+import { BotSessionService } from './bot-policy.js';
+import { BotLlmService } from './bot-llm.service.js';
 
 export type ConsoleSection = 'providers' | 'models' | 'knowledge' | 'extensions';
 export type ConsoleOp = 'add' | 'remove' | 'update';

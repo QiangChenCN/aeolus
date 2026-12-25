@@ -1,12 +1,7 @@
 import { Injectable, Inject } from '@nestjs/common';
-import {
-  COMPUTE_PORT,
-  ComputePort,
-  ComputeTaskInput,
-  ComputeResult,
-  ProxyRequest,
-} from './compute.port';
-import { AppLogger } from '../../common/utils/logger.util';
+import { COMPUTE_PORT, ComputeTaskInput, ComputeResult, ProxyRequest } from './compute.port.js';
+import type { ComputePort } from './compute.port.js';
+import { AppLogger } from '../../common/utils/logger.util.js';
 
 @Injectable()
 export class ComputeService {

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as path from 'path';
-import * as C from './theme-colors';
+import * as C from './theme-colors.js';
 import {
   createCanvas,
   drawCenter,
@@ -18,7 +18,7 @@ import {
   savePng,
   fillRect,
   textW,
-} from './canvas-util';
+} from './canvas-util.js';
 
 /** 站点项：[teamId, 站点名]。 */
 export type TeamItem = [string, string];

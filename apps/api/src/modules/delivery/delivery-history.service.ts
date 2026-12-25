@@ -1,10 +1,10 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
-import { parseXlsxBytes } from '../../common/delivery-xlsx-parse';
-import { DeliveryHistoryStoreService } from './delivery-history-store.service';
-import { beijingNowStr } from './delivery-store.service';
-import { OperationLogService } from '../operation-log/operation-log.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service.js';
+import { parseXlsxBytes } from '../../common/delivery-xlsx-parse.js';
+import { DeliveryHistoryStoreService } from './delivery-history-store.service.js';
+import { beijingNowStr } from './delivery-store.service.js';
+import { OperationLogService } from '../operation-log/operation-log.service.js';
 
 /** 滚动窗口天数：T-1 ~ T-7。 */
 export const HISTORY_WINDOW_DAYS = 7;

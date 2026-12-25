@@ -1,8 +1,8 @@
 import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/common';
 import * as os from 'os';
-import { JobQueueService } from './job-queue.service';
-import { TaskExecutorService } from './task-executor.service';
-import { WorkerHeartbeatService, WORKER_BEAT_MS } from './worker-heartbeat.service';
+import { JobQueueService } from './job-queue.service.js';
+import { TaskExecutorService } from './task-executor.service.js';
+import { WorkerHeartbeatService, WORKER_BEAT_MS } from './worker-heartbeat.service.js';
 
 /**
  * 任务执行 worker（独立进程）。

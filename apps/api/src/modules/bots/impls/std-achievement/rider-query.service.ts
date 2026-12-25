@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AeolusCookieService } from '../../../../infra/fetch/creds/aeolus-cookie.service';
-import { AttendanceFetchService } from '../../../../infra/fetch/sources/attendance-fetch.service';
+import { AeolusCookieService } from '../../../../infra/fetch/creds/aeolus-cookie.service.js';
+import { AttendanceFetchService } from '../../../../infra/fetch/sources/attendance-fetch.service.js';
 
 /** std-achievement bot 的运行时配置（来自环境变量，默认值与旧 Python 版一致）。 */
 export interface StdAchievementConfig {

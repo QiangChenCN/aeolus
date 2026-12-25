@@ -1,14 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { BiDatasetMeta, BiFieldMeta } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from '../governance/bi-audit.service';
-import { BiDatasourceService } from '../datasource/bi-datasource.service';
-import { BiWebhookService } from '../openapi/bi-webhook.service';
-import { BiQueryCacheService } from '../query/bi-query-cache.service';
-import { fieldLabel } from '../datasource/bi-datasource-adapter';
-import { parseDatasetYaml, stringifyDatasetYaml } from './semantic-yaml';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from '../governance/bi-audit.service.js';
+import { BiDatasourceService } from '../datasource/bi-datasource.service.js';
+import { BiWebhookService } from '../openapi/bi-webhook.service.js';
+import { BiQueryCacheService } from '../query/bi-query-cache.service.js';
+import { fieldLabel } from '../datasource/bi-datasource-adapter.js';
+import { parseDatasetYaml, stringifyDatasetYaml } from './semantic-yaml.js';
 
 const FIELD_KINDS = ['dimension', 'metric', 'time'];
 const AGGS = ['sum', 'avg', 'count', 'count_distinct', 'min', 'max', 'median'];

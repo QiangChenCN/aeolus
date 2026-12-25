@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
-import { OperationLogService } from './operation-log.service';
-import { OperationLogController } from './operation-log.controller';
+import { OperationLogService } from './operation-log.service.js';
+import { OperationLogController } from './operation-log.controller.js';
 
 /**
  * 操作日志模块（@Global）：只需在根 AppModule 里 import 一次，

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
-import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
-import { RiderImportService, RiderImportResult } from './rider-import.service';
-import { RiderEmploymentHistoryService } from './rider-employment-history.service';
+import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service.js';
+import { RiderImportService, RiderImportResult } from './rider-import.service.js';
+import { RiderEmploymentHistoryService } from './rider-employment-history.service.js';
 
 /**
  * 骑手管理页业务层。

@@ -3,9 +3,9 @@ import { randomUUID } from 'node:crypto';
 import type {
   BiCatalogEntry, BiComment, BiLineageEdge, BiReview, BiReviewStatus, BiVerificationStatus,
 } from '@aeolus/shared';
-import { BizError } from '../../../common/biz.error';
-import { PgService } from '../../pg/pg.service';
-import { BiAuditService } from './bi-audit.service';
+import { BizError } from '../../../common/biz.error.js';
+import { PgService } from '../../pg/pg.service.js';
+import { BiAuditService } from './bi-audit.service.js';
 
 const STATUSES: BiReviewStatus[] = ['pending', 'approved', 'rejected'];
 const VERIFY_STATUSES: BiVerificationStatus[] = ['unverified', 'verified', 'rejected'];

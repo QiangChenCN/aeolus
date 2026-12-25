@@ -12,8 +12,8 @@
  *   wait | scaned | confirmed | expired | scaned_but_redirect | need_verifycode
  *   | confirmed_but_need_verifycode | verify_code_blocked | binded_redirect
  */
-import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types';
-import { fetchUpstreamJson } from './upstream';
+import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types.js';
+import { fetchUpstreamJson } from './upstream.js';
 
 const DEFAULT_BASE_URL = 'https://ilinkai.weixin.qq.com';
 const DEFAULT_BOT_TYPE = '3';

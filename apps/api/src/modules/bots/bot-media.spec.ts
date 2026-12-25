@@ -1,5 +1,5 @@
-import { BotMediaService, sniffImageContentType } from './bot-media.service';
-import { IncomingMessage } from './bot.interface';
+import { BotMediaService, sniffImageContentType } from './bot-media.service.js';
+import { IncomingMessage } from './bot.interface.js';
 
 /**
  * 入站附件落库（对齐 LangBot 的 BotLog.images：存对象键，不存直链）。

@@ -1,14 +1,14 @@
 import { Injectable, Optional } from '@nestjs/common';
-import { BotMessageContext, BotMiddleware } from './bot-pipeline';
-import { BotConfigService } from './bot-config.service';
-import { BotDefinitionView, EventBinding } from './bot-console.types';
-import { chatContextOf } from './bot-route-match';
-import { resolvePipelineConfig } from './bot-pipeline-resolve';
-import { type BotPipelineService } from './bot-pipeline.service';
+import { BotMessageContext, BotMiddleware } from './bot-pipeline.js';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDefinitionView, EventBinding } from './bot-console.types.js';
+import { chatContextOf } from './bot-route-match.js';
+import { resolvePipelineConfig } from './bot-pipeline-resolve.js';
+import { type BotPipelineService } from './bot-pipeline.service.js';
 import {
   buildGroupMemberSessionId, groupContextOf, processorFlagsOf, processorOrderOf, stageFlagsOf,
   type GroupContext, type PipelineConfig,
-} from './bot-pipeline-config';
+} from './bot-pipeline-config.js';
 
 /**
  * 会话作用域中间件：算出入站消息的会话 ID 并写回消息。

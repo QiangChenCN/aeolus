@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { BizError } from '../../common/biz.error';
-import { UpstreamHttpException } from '../../common/exceptions/upstream-http.exception';
-import { GeoLocation, lookupLocation } from './geocode';
-import { QweatherConfigService } from './qweather-config.service';
+import { BizError } from '../../common/biz.error.js';
+import { UpstreamHttpException } from '../../common/exceptions/upstream-http.exception.js';
+import { GeoLocation, lookupLocation } from './geocode.js';
+import { QweatherConfigService } from './qweather-config.service.js';
 
 interface QwLocation {
   id?: string;

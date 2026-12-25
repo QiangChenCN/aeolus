@@ -1,12 +1,12 @@
 import { Body, Controller, Delete, Get, Post, Put, Query, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { TeamsFetchService, readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service';
-import { BizError } from '../../common/biz.error';
-import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util';
-import { StaffService } from './staff.service';
+import type { Request } from 'express';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { TeamsFetchService, readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service.js';
+import { BizError } from '../../common/biz.error.js';
+import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util.js';
+import { StaffService } from './staff.service.js';
 
 /**
  * 人员花名册（除骑手外的其他人员）CRUD。

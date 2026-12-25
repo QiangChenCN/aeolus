@@ -1,7 +1,7 @@
-import { BotDiagnosticsService } from './bot-diagnostics.service';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
 import {
   aggregateRouteStatuses, aggregateRouteCounts, RouteTrace, ROUTE_FAILURE_TEXT, traceDetail,
-} from './bot-route-status';
+} from './bot-route-status.js';
 
 const trace = (over: Partial<RouteTrace>): RouteTrace => ({
   botId: 'bot-1',

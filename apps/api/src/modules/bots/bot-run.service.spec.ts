@@ -1,4 +1,4 @@
-import { BotRunService } from './bot-run.service';
+import { BotRunService } from './bot-run.service.js';
 
 /**
  * 执行台账（对齐 LangBot 的 AgentRun + busy 判定）。

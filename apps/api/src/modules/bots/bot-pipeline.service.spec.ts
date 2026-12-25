@@ -1,4 +1,4 @@
-import { BotPipelineService } from './bot-pipeline.service';
+import { BotPipelineService } from './bot-pipeline.service.js';
 
 /**
  * 独立流水线实体（对齐 LangBot LegacyPipeline）：列表 / 多实体 / 详情 / 复制 / 删除。

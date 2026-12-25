@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { currentMonth, nowStamp } from '../../common/date.util';
+import { currentMonth, nowStamp } from '../../common/date.util.js';
 import {
   RT_DATE_TYPES,
   RT_METRICS,
@@ -10,10 +10,10 @@ import {
   SQ_LAYERING_KEYS,
   SQ_WEIGHT_SUM,
   SQ_WEIGHT_SUM_TOL,
-} from '../../config/assessment-rules';
-import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service';
-import { ConfigFileStoreService } from './config-file-store.service';
-import { WeatherLayeringService } from './weather-layering.service';
+} from '../../config/assessment-rules.js';
+import { RawCacheService } from '../../infra/fetch/storage/raw-cache.service.js';
+import { ConfigFileStoreService } from './config-file-store.service.js';
+import { WeatherLayeringService } from './weather-layering.service.js';
 
 /**
  * 服务质量考核设置。按月份独立，档位/权重/得分区间/分层方式均按考核项配置。

@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { RefreshController } from './refresh.controller';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { RefreshController } from './refresh.controller.js';
 
 /**
  * 标准达成看板模块。

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service';
-import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse';
-import { AssessmentDetailStoreService } from './assessment-detail-store.service';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service.js';
+import { parseXlsxBytes, OrderRow } from '../../common/delivery-xlsx-parse.js';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
 
 /**
  * 考核看板 —— 运单明细「实时取数入库」（不再落盘 JSON，改写 PG）。

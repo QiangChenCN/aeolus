@@ -1,6 +1,6 @@
 import { Controller, Get, Module, Param } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { hasApiPathStructureAnomaly } from './api-path-variant';
+import { hasApiPathStructureAnomaly } from './api-path-variant.js';
 
 /**
  * API 路径结构变体检测。

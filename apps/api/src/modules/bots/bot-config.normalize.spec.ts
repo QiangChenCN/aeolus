@@ -1,7 +1,7 @@
 import {
   normalizeCommandSettings, normalizeEventBindings, normalizeEventFilters,
   findRouteConflicts,
-} from './bot-config.normalize';
+} from './bot-config.normalize.js';
 
 describe('Bot 配置归一化', () => {
   describe('normalizeCommandSettings', () => {

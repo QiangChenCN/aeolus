@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { PgService } from '../../../modules/pg/pg.service';
-import { DDL_VIOLATION } from '../../../modules/pg/ddl';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { DDL_VIOLATION } from '../../../modules/pg/ddl.js';
 import { violationId } from '@aeolus/shared';
 
 /**

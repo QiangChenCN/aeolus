@@ -1,11 +1,11 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
-import { dirs } from '../../../config/paths';
-import { nowStamp } from '../../../common/date.util';
-import { CacheGenerationService } from './cache-generation.service';
+import { dirs } from '../../../config/paths.js';
+import { nowStamp } from '../../../common/date.util.js';
+import { CacheGenerationService } from './cache-generation.service.js';
 // 兼容历史深导入（多个看板 controller 从本文件 import todayYmd）：统一由 common/date.util 提供。
-export { todayYmd, nowStamp } from '../../../common/date.util';
+export { todayYmd, nowStamp } from '../../../common/date.util.js';
 
 /**
  * 原始数据落盘的**唯一写入方**（原 Python `dashboard/standard/cache.py::save_raw`）。

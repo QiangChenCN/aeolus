@@ -1,12 +1,12 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
-import { JobQueueService } from '../jobs/job-queue.service';
-import { TaskRegistryService } from '../tasks/task-registry.service';
-import { StreamingService } from '../streaming/streaming.service';
+import { JobQueueService } from '../jobs/job-queue.service.js';
+import { TaskRegistryService } from '../tasks/task-registry.service.js';
+import { StreamingService } from '../streaming/streaming.service.js';
 import {
   CronStoreService,
   RUN_RUNNING, RUN_RETRYING, RUN_SUCCESS, RUN_FAILED, RUN_SKIPPED, RUN_MISSED,
   MAX_ATTEMPTS, CATCHUP_GRACE_SEC,
-} from './cron-store.service';
+} from './cron-store.service.js';
 
 /**
  * 自动任务定时调度器（移植自 workbench/todo_sched.py 的 TodoScheduler）。

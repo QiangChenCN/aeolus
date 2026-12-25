@@ -4,13 +4,13 @@
  * 每个平台一份协议实现（见各自文件顶部的上游协议说明）；
  * 服务层只管会话生命周期与状态机，不感知平台差异。
  */
-import { QrLoginProvider, QrLoginPlatform } from './types';
-import { weixinProvider } from './weixin.provider';
-import { feishuProvider } from './feishu.provider';
-import { dingtalkProvider } from './dingtalk.provider';
-import { wecombotProvider } from './wecombot.provider';
-import { qqofficialProvider } from './qqofficial.provider';
-import { zaloProvider } from './zalo.provider';
+import { QrLoginProvider, QrLoginPlatform } from './types.js';
+import { weixinProvider } from './weixin.provider.js';
+import { feishuProvider } from './feishu.provider.js';
+import { dingtalkProvider } from './dingtalk.provider.js';
+import { wecombotProvider } from './wecombot.provider.js';
+import { qqofficialProvider } from './qqofficial.provider.js';
+import { zaloProvider } from './zalo.provider.js';
 
 export const QR_LOGIN_PROVIDERS: Record<QrLoginPlatform, QrLoginProvider> = {
   weixin: weixinProvider,

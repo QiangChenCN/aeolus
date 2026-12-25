@@ -9,5 +9,5 @@
  * （auto-refresh / cooldown / delivery-fetch / violation-fetch / visit-fetch / events）
  * 属于本看板内部实现，**不导出**，改它们无需顾虑外部。
  */
-export { AssessmentHistoryStoreService } from './assessment-history-store.service';
-export { AssessmentModule } from './assessment.module';
+export { AssessmentHistoryStoreService } from './assessment-history-store.service.js';
+export { AssessmentModule } from './assessment.module.js';

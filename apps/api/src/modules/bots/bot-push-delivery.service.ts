@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { BotConfigService } from './bot-config.service';
-import { BotRegistryService } from './bot-registry.service';
-import { type IncomingMessage } from './bot.interface';
-import { PUSH_ERROR_CODES, PushError, type PushMessage, type SessionPushWebhook } from './bot-push-webhook';
+import { BotConfigService } from './bot-config.service.js';
+import { BotRegistryService } from './bot-registry.service.js';
+import { type IncomingMessage } from './bot.interface.js';
+import { PUSH_ERROR_CODES, PushError, type PushMessage, type SessionPushWebhook } from './bot-push-webhook.js';
 
 /** LangBot 推送测试的固定文案（对齐 session_push.py 的 t('LangBot push test')）。 */
 export const PUSH_TEST_TEXT = 'Aeolus 推送测试';

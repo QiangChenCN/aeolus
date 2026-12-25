@@ -3,8 +3,8 @@ import { ConfigService } from '@nestjs/config';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { PgService } from '../../../modules/pg/pg.service';
-import { dirs } from '../../../config/paths';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { dirs } from '../../../config/paths.js';
 
 /**
  * 全局取数协调器。

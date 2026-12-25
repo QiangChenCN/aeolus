@@ -1,12 +1,12 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { ComputeService } from '../compute/compute.service';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { ConfigService } from '../config/config.service';
-import { DeliveryTimeoutConfigService } from './delivery-timeout-config.service';
-import { forwardSession, forwardToCompute } from '../../common/proxy-forward.util';
+import type { Request } from 'express';
+import { ComputeService } from '../compute/compute.service.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { ConfigService } from '../config/config.service.js';
+import { DeliveryTimeoutConfigService } from './delivery-timeout-config.service.js';
+import { forwardSession, forwardToCompute } from '../../common/proxy-forward.util.js';
 
 /**
  * 配送超时看板的命名空间通配路由（2026-10-21 从 `ProxyController` 收回）。

@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { StreamingModule } from '../streaming/streaming.module';
-import { JobsModule } from './jobs.module';
-import { TaskEventMirrorService } from './task-event-mirror.service';
+import { StreamingModule } from '../streaming/streaming.module.js';
+import { JobsModule } from './jobs.module.js';
+import { TaskEventMirrorService } from './task-event-mirror.service.js';
 
 /**
  * API 侧任务模块：在共享 JobsModule 之上，补充「PG→SSE 镜像器」

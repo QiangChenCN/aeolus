@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { PgService } from '../pg/pg.service';
-import { normalizePipelineConfig } from './bot-pipeline-config';
+import { PgService } from '../pg/pg.service.js';
+import { normalizePipelineConfig } from './bot-pipeline-config.js';
 
 const TABLE = 'bot_pipeline';
 

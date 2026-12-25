@@ -1,16 +1,16 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Req } from '@nestjs/common';
-import { UpstreamHttpException } from '../../common/exceptions/upstream-http.exception';
-import { Request } from 'express';
-import { ComputeService } from '../compute/compute.service';
-import { ComputeResult } from '../compute/compute.port';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import { RefreshRunnerService } from '../../infra/fetch/runners/refresh-runner.service';
-import { ConfigService } from '../config/config.service';
+import { UpstreamHttpException } from '../../common/exceptions/upstream-http.exception.js';
+import type { Request } from 'express';
+import { ComputeService } from '../compute/compute.service.js';
+import { ComputeResult } from '../compute/compute.port.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import { RefreshRunnerService } from '../../infra/fetch/runners/refresh-runner.service.js';
+import { ConfigService } from '../config/config.service.js';
 // 走看板的公开面（barrel），不深引其内部实现文件 —— 由 apps/api/scripts/check-arch.mjs 的 R6 强制。
-import { ImContactConfigService } from '../im-contact';
-import { extractToken } from '../../common/token.util';
+import { ImContactConfigService } from '../im-contact/index.js';
+import { extractToken } from '../../common/token.util.js';
 
 /**
  * Python 生态独占端点转发。

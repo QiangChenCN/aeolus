@@ -1,7 +1,7 @@
 import { createCanvas, type Canvas, type SKRSContext2D } from '@napi-rs/canvas';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ensureFont } from './font';
+import { ensureFont } from './font.js';
 
 export type C2D = SKRSContext2D;
 export { createCanvas };

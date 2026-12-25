@@ -2,9 +2,9 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { StationManagerEntry, StationManagersCfg } from './notify-config';
-import { DingtalkIdBaseService, ResolvedNames } from '../dingtalk-id/dingtalk-id-base.service';
-import { PgService } from '../pg/pg.service';
+import { StationManagerEntry, StationManagersCfg } from './notify-config.js';
+import { DingtalkIdBaseService, ResolvedNames } from '../dingtalk-id/dingtalk-id-base.service.js';
+import { PgService } from '../pg/pg.service.js';
 
 export type { ResolvedNames };
 

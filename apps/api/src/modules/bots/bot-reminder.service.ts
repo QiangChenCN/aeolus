@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
-import { nextCronTime, parseCron } from './bot-reminder.cron';
+import { PgService } from '../pg/pg.service.js';
+import { nextCronTime, parseCron } from './bot-reminder.cron.js';
 
 const TABLE = 'bot_reminder';
 

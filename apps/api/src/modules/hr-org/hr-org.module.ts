@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
-import { AuthModule } from '../auth/auth.module';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { PgModule } from '../pg/pg.module';
-import { OrgStructureController } from './org-structure.controller';
+import { AuthModule } from '../auth/auth.module.js';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { PgModule } from '../pg/pg.module.js';
+import { OrgStructureController } from './org-structure.controller.js';
 
 /**
  * 组织架构（人事管理子模块）：业务线 → 城市 → 站点归属配置。

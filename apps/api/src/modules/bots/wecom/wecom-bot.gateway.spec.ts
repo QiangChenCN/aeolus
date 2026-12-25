@@ -1,4 +1,4 @@
-import { WecomBotGateway } from './wecom-bot.gateway';
+import { WecomBotGateway } from './wecom-bot.gateway.js';
 
 /**
  * 企微长连接网关的入站接线。

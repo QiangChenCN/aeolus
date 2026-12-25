@@ -1,20 +1,20 @@
 import { Module } from '@nestjs/common';
-import { FetchModule } from '../../infra/fetch/fetch.module';
-import { DeliveryModule } from '../delivery/delivery.module';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service';
-import { AssessmentViolationHistorySchedulerService } from './assessment-violation-history-scheduler.service';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service';
-import { AssessmentDeliveryHistorySchedulerService } from './assessment-delivery-history-scheduler.service';
-import { AssessmentCooldownService } from './assessment-cooldown.service';
-import { AssessmentCacheService } from './assessment-cache.service';
-import { AssessmentEventBus, InMemoryAssessmentEventBus } from './assessment-events.service';
-import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service';
-import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
-import { AssessmentHistoryStoreService } from './assessment-history-store.service';
-import { AssessmentDetailStoreService } from './assessment-detail-store.service';
-import { VisitFetchService } from './visit-fetch.service';
-import { AssessmentController } from './assessment.controller';
-import { AssessmentInternalController } from './assessment-internal.controller';
+import { FetchModule } from '../../infra/fetch/fetch.module.js';
+import { DeliveryModule } from '../delivery/delivery.module.js';
+import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
+import { AssessmentViolationHistorySchedulerService } from './assessment-violation-history-scheduler.service.js';
+import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service.js';
+import { AssessmentDeliveryHistorySchedulerService } from './assessment-delivery-history-scheduler.service.js';
+import { AssessmentCooldownService } from './assessment-cooldown.service.js';
+import { AssessmentCacheService } from './assessment-cache.service.js';
+import { AssessmentEventBus, InMemoryAssessmentEventBus } from './assessment-events.service.js';
+import { AssessmentAutoRefreshService } from './assessment-auto-refresh.service.js';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service.js';
+import { AssessmentHistoryStoreService } from './assessment-history-store.service.js';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
+import { VisitFetchService } from './visit-fetch.service.js';
+import { AssessmentController } from './assessment.controller.js';
+import { AssessmentInternalController } from './assessment-internal.controller.js';
 
 /**
  * 考核看板模块（独立看板：取数 / 计算代码自管，不与其他看板共用）。

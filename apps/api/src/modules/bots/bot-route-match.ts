@@ -9,11 +9,11 @@
  *   规则停用 → 事件模式不匹配 → 未知过滤字段（仅干跑严格模式）→ 条件不匹配；
  *   多条命中时按 (priority 大, order 小) 择优，落选的记 lower_priority。
  */
-import { type EventBinding } from './bot-console.types';
+import { type EventBinding } from './bot-console.types.js';
 import {
   describeUnknownFilterFields, eventPatternCovers, eventNamespaceOf,
   eventPatternMatches, unknownFilterFields,
-} from './bot-events';
+} from './bot-events.js';
 
 export { eventPatternCovers, eventNamespaceOf, eventPatternMatches };
 

@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Put, Query } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { BotPluginService } from './bot-plugin.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { BotPluginService } from './bot-plugin.service.js';
 
 /**
  * 插件市场端点。

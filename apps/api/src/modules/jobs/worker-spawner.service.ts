@@ -3,7 +3,10 @@ import { spawn, ChildProcess } from 'child_process';
 import * as os from 'os';
 import * as fs from 'fs';
 import * as path from 'path';
-import { WorkerHeartbeatService } from './worker-heartbeat.service';
+import { fileURLToPath } from 'node:url';
+import { WorkerHeartbeatService } from './worker-heartbeat.service.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * 后端托管任务 worker 子进程（方案 B）。

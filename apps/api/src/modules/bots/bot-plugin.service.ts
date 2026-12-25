@@ -1,7 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { BOTS, Bot } from './bot.interface';
-import { BotConfigService } from './bot-config.service';
-import { EventBinding } from './bot-console.types';
+import { BOTS, Bot } from './bot.interface.js';
+import { BotConfigService } from './bot-config.service.js';
+import { EventBinding } from './bot-console.types.js';
 
 /**
  * 插件市场与插件运行时（本项目口径）。

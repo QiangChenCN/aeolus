@@ -1,6 +1,7 @@
 import { Body, Controller, Post } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { PhotoRectifyRequest, PhotoRectifyResponse, PhotoRectifyService } from './photo-rectify.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { PhotoRectifyService } from './photo-rectify.service.js';
+import type { PhotoRectifyRequest, PhotoRectifyResponse } from './photo-rectify.service.js';
 
 /**
  * 证件照透视矫正（离线/批处理备选通道）。

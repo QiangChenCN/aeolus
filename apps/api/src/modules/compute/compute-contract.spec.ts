@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { fileURLToPath } from 'node:url';
 import * as path from 'path';
 
 /**
@@ -7,6 +8,7 @@ import * as path from 'path';
  * Nest 通过代理命名空间与显式 ComputePort 调用 Python(8900) 的计算端点。
  * 路径改名而忘改 config/compute-contract.json 会让调用静默 404 —— 此测试锁死两侧一致性。
  */
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '../../../../..');
 const contract = JSON.parse(
   fs.readFileSync(path.join(root, 'config', 'compute-contract.json'), 'utf-8'),

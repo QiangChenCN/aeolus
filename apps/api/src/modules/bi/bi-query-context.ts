@@ -1,9 +1,9 @@
 import type { Request } from 'express';
-import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util';
-import { extractToken } from '../../common/token.util';
-import { AuthService } from '../auth/auth.service';
-import { DataPermService } from '../auth/data-perm.service';
-import type { BiQueryContext } from './query/bi-query.service';
+import { requestActor, requestAllowedTeamIds } from '../../common/perm-request.util.js';
+import { extractToken } from '../../common/token.util.js';
+import { AuthService } from '../auth/auth.service.js';
+import { DataPermService } from '../auth/data-perm.service.js';
+import type { BiQueryContext } from './query/bi-query.service.js';
 
 /** 从请求构造查询上下文；H1 拆分后由多个 BI 控制器共用，逻辑与原私有方法逐字一致。 */
 export function buildBiQueryContext(

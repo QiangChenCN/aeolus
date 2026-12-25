@@ -1,4 +1,4 @@
-import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service';
+import { RiderRosterDetailStoreService } from './rider-roster-detail-store.service.js';
 
 /**
  * 新增骑手的入职分流：依据入离职历史判定在职/离职/无历史。

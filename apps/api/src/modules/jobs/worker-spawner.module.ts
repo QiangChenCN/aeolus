@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { JobsModule } from './jobs.module';
-import { WorkerSpawnerService } from './worker-spawner.service';
+import { JobsModule } from './jobs.module.js';
+import { WorkerSpawnerService } from './worker-spawner.service.js';
 
 /**
  * 后端托管的 worker 拉起模块。

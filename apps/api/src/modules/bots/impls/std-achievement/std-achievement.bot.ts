@@ -1,12 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Bot, BotReply, BotCheckResult, IncomingMessage } from '../../bot.interface';
-import { parseQuery } from './parse';
-import { formatReply } from './format-reply';
-import { Standard } from './standards';
-import { RiderQueryService, RiderQueryResult, StdAchievementConfig } from './rider-query.service';
-import { ConfigService as AppConfigService } from '../../../config/config.service';
-import { AeolusCookieService } from '../../../../infra/fetch/creds/aeolus-cookie.service';
+import { Bot, BotReply, BotCheckResult, IncomingMessage } from '../../bot.interface.js';
+import { parseQuery } from './parse.js';
+import { formatReply } from './format-reply.js';
+import { Standard } from './standards.js';
+import { RiderQueryService, RiderQueryResult, StdAchievementConfig } from './rider-query.service.js';
+import { ConfigService as AppConfigService } from '../../../config/config.service.js';
+import { AeolusCookieService } from '../../../../infra/fetch/creds/aeolus-cookie.service.js';
 
 /** 北京时间当前月份 YYYY-MM（运力达成按「月 × 站」取档位）。 */
 function bjMonth(): string {

@@ -1,22 +1,22 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Delete, Get, BadRequestException, HttpException, HttpStatus, Inject, Param, Post, Put, Query } from '@nestjs/common';
-import { BotConfigService, SECRET_MASK } from './bot-config.service';
-import { BotRegistryService } from './bot-registry.service';
-import { BotManifestService } from './bot-manifest.service';
-import { BotGatewayService } from './bot-gateway.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { aggregateRouteStatuses } from './bot-route-status';
-import { BotPushDeliveryService, PUSH_TEST_TEXT } from './bot-push-delivery.service';
-import { BotFeedbackService } from './bot-feedback.service';
-import { BotToolCallService } from './bot-tool-call.service';
-import { BotRunService } from './bot-run.service';
-import { BotMonitoringStoreService, type BotLlmCallRecord } from './bot-monitoring-store.service';
-import { BOTS, Bot } from './bot.interface';
-import { channelManifest, listChannelManifests } from './channel-manifest';
+import { BotConfigService, SECRET_MASK } from './bot-config.service.js';
+import { BotRegistryService } from './bot-registry.service.js';
+import { BotManifestService } from './bot-manifest.service.js';
+import { BotGatewayService } from './bot-gateway.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { aggregateRouteStatuses } from './bot-route-status.js';
+import { BotPushDeliveryService, PUSH_TEST_TEXT } from './bot-push-delivery.service.js';
+import { BotFeedbackService } from './bot-feedback.service.js';
+import { BotToolCallService } from './bot-tool-call.service.js';
+import { BotRunService } from './bot-run.service.js';
+import { BotMonitoringStoreService, type BotLlmCallRecord } from './bot-monitoring-store.service.js';
+import { BOTS, Bot } from './bot.interface.js';
+import { channelManifest, listChannelManifests } from './channel-manifest.js';
 import {
   BOT_EVENT_CATALOG, EVENT_NAMESPACES, MESSAGE_ELEMENT_TYPES,
   ROUTE_FILTER_FIELDS, ROUTE_FILTER_OPERATORS,
-} from './bot-events';
+} from './bot-events.js';
 import {
   SaveBotConfigDto, SaveCredentialsDto, UpdateBotDto, SaveBotPolicyDto,
   BotConsoleDto, BotConsoleSearchDto, BotLlmSettingsDto, BotLlmTestDto,
@@ -24,22 +24,22 @@ import {
   StartQrLoginDto, CancelQrLoginDto, VerifyQrLoginDto, BotLogsQueryDto, MenuImportDto,
   PushWebhookCreateDto, PushWebhookEditDto, PushWebhookRotateDto, PushWebhookTestDto,
   ResetSessionContextDto, SessionMessagesQueryDto,
-} from './bot.dto';
-import { BotConsoleService, ConsoleOp, ConsoleSection } from './bot-console.service';
-import { BotSessionService, policyDefault, policyMetadataConfigs } from './bot-policy';
+} from './bot.dto.js';
+import { BotConsoleService, ConsoleOp, ConsoleSection } from './bot-console.service.js';
+import { BotSessionService, policyDefault, policyMetadataConfigs } from './bot-policy.js';
 import {
   POLICY_SCHEMA, POLICY_SECTIONS, neutralPolicy,
-} from './bot-message-policy';
-import { BotLoginService } from './bot-login.service';
+} from './bot-message-policy.js';
+import { BotLoginService } from './bot-login.service.js';
 import {
   type CustomMenu, menuPublishable, menuFromSelfmenu, normalizeCustomMenu, toWechatMenuBody,
   validateCustomMenu,
-} from './bot-wxoa-menu';
+} from './bot-wxoa-menu.js';
 import {
   buildCommandPlan, platformCommandCapability, platformCommandSyncState,
   setPlatformCommandSyncState,
-} from './bot-platform-commands';
-import { type SessionPushWebhook } from './bot-push-webhook';
+} from './bot-platform-commands.js';
+import { type SessionPushWebhook } from './bot-push-webhook.js';
 
 /**
  * 机器人管理端点（前端「Bot 管理」调用）。

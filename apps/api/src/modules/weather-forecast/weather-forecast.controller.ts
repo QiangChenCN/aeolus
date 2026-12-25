@@ -1,14 +1,15 @@
 import { Body, Controller, Get, Post, Query, Req } from '@nestjs/common';
-import { BizError } from '../../common/biz.error';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { QweatherConfigService, QweatherMasked, QweatherVerifyResult } from './qweather-config.service';
+import { BizError } from '../../common/biz.error.js';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { QweatherConfigService, QweatherVerifyResult } from './qweather-config.service.js';
+import type { QweatherMasked } from './qweather-config.service.js';
 import {
   ForecastBatchItem,
   ForecastPayload,
   StationForecastBatchItem,
   StationForecastInput,
   WeatherForecastService,
-} from './weather-forecast.service';
+} from './weather-forecast.service.js';
 
 /**
  * 天气预报看板接口：

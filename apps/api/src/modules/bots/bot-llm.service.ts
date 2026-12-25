@@ -1,11 +1,11 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotMonitoringStoreService } from './bot-monitoring-store.service';
-import { describeNetError } from '../../common/net-error';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service.js';
+import { describeNetError } from '../../common/net-error.js';
 import {
   ConsoleModel, ConsoleProvider, LlmMessage, LlmRequester, LlmSettings,
-} from './bot-console.types';
+} from './bot-console.types.js';
 
 interface ResolvedModel {
   model: ConsoleModel;

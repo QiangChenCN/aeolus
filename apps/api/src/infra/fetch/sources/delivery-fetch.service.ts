@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { normalizeTeamIds } from './delivery-query.service';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { DeliveryExportService } from './delivery-export.service';
+import { normalizeTeamIds } from './delivery-query.service.js';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
+import { DeliveryExportService } from './delivery-export.service.js';
 
 /**
  * 运单明细导出连接器（纯取数）：

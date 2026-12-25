@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { ServeStaticModule } from '@nestjs/serve-static';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { ServeController } from './serve.controller';
+import { ServeController } from './serve.controller.js';
 
 /**
  * 静态托管（移植自 server.py _serve_static_get）：web / vendor。

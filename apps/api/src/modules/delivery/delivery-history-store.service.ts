@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
-import { ORDER_NO_KEYS, TEAM_KEYS, beijingNowStr, pickCell } from './delivery-store.service';
+import { PgService } from '../pg/pg.service.js';
+import { ORDER_NO_KEYS, TEAM_KEYS, beijingNowStr, pickCell } from './delivery-store.service.js';
 
 /**
  * 运单明细看板 —— 历史明细持久层（PostgreSQL only）。

@@ -1,10 +1,10 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Controller, Get, Res } from '@nestjs/common';
-import { Response } from 'express';
+import type { Response } from 'express';
 import { existsSync } from 'fs';
 import * as path from 'path';
 import { ConfigService } from '@nestjs/config';
-import { injectMachineToken, resolveIndexHtml } from '../../common/serve-html.util';
+import { injectMachineToken, resolveIndexHtml } from '../../common/serve-html.util.js';
 
 /**
  * 单文件 / 入口页（serve-static 不便托管的）：

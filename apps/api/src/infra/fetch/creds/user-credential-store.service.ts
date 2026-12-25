@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { PgService } from '../../../modules/pg/pg.service';
-import { CredentialVaultService } from './credential-vault.service';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { CredentialVaultService } from './credential-vault.service.js';
 
 /**
  * 按用户委托凭据的预备抽象。

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { BOT_MANIFEST, ManifestBot } from './bots.manifest';
-import { BotConfigService } from './bot-config.service';
+import { BOT_MANIFEST, ManifestBot } from './bots.manifest.js';
+import { BotConfigService } from './bot-config.service.js';
 
 /** 查询超时内置安全默认（秒）：仅当某实例未单独设置时使用。 */
 const DEFAULT_QUERY_TIMEOUT = 60;

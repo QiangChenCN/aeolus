@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
-import { beijingNowStr } from '../../common/format.util';
+import { PgService } from '../pg/pg.service.js';
+import { beijingNowStr } from '../../common/format.util.js';
 
 /**
  * 人事异动记录（人员/骑手通用）持久层（PostgreSQL only）。

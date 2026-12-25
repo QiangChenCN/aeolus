@@ -11,8 +11,8 @@
  * 轮询密钥 zbsk 只保存在服务端会话里，不下发前端。
  * 凭据映射：botToken → token（机器人令牌）。
  */
-import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types';
-import { fetchUpstream, obj, str } from './upstream';
+import { QrLoginProvider, QrLoginProviderPoll, QrLoginProviderStart, QrLoginState } from './types.js';
+import { fetchUpstream, obj, str } from './upstream.js';
 
 const ZALO_BASE_URL = 'https://bot.zaloplatforms.com/agent';
 /** 登录链接有效期 5 分钟（LangBot zalo_login.TTL）。 */

@@ -1,13 +1,13 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { BotRegistryService } from '../bot-registry.service';
-import { BotReply, IncomingMessage } from '../bot.interface';
-import { BotConfigService } from '../bot-config.service';
-import { WEIXIN_CHANNEL_TYPE } from '../channel-manifest';
-import { BotMediaService } from '../bot-media.service';
-import { ChannelConnection, ChannelGateway, GatewayReloadResult } from '../channel.interface';
-import { WeixinClientProvider } from './weixin-client.provider';
-import { SESSION_EXPIRED_ERRCODE, WeixinClient, WeixinRawMessage } from './weixin-client';
-import { parseInbound } from './weixin-messages';
+import { BotRegistryService } from '../bot-registry.service.js';
+import { BotReply, IncomingMessage } from '../bot.interface.js';
+import { BotConfigService } from '../bot-config.service.js';
+import { WEIXIN_CHANNEL_TYPE } from '../channel-manifest.js';
+import { BotMediaService } from '../bot-media.service.js';
+import { ChannelConnection, ChannelGateway, GatewayReloadResult } from '../channel.interface.js';
+import { WeixinClientProvider } from './weixin-client.provider.js';
+import { SESSION_EXPIRED_ERRCODE, WeixinClient, WeixinRawMessage } from './weixin-client.js';
+import { parseInbound } from './weixin-messages.js';
 
 /** 单个凭据分组的轮询状态。 */
 interface PollState {

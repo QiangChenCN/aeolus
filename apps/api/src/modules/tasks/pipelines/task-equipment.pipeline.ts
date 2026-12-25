@@ -2,16 +2,16 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { EquipmentFetchService, defaultDates } from '../../../infra/fetch/sources/equipment-fetch.service';
-import { parseEquipmentReport } from '../../../common/quark-report-parse';
-import { ReportRenderService } from '../../render/report-render.service';
-import { MinioService } from '../../media/minio.service';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
-import { StationManagersService } from '../../notify/station-managers.service';
-import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
+import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { EquipmentFetchService, defaultDates } from '../../../infra/fetch/sources/equipment-fetch.service.js';
+import { parseEquipmentReport } from '../../../common/quark-report-parse.js';
+import { ReportRenderService } from '../../render/report-render.service.js';
+import { MinioService } from '../../media/minio.service.js';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
+import { StationManagersService } from '../../notify/station-managers.service.js';
+import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
 
 /** 默认目标群（tasks.json 亦可给 cid）。 */
 const DEFAULT_GROUP = '台账安全处理群';

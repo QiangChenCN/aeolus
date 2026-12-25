@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { QuarkCreds, QuarkCredsService } from '../creds/quark-creds.service';
+import { QuarkCreds, QuarkCredsService } from '../creds/quark-creds.service.js';
 
 /**
  * 骑手装备点亮明细取数。

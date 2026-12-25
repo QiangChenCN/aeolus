@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { netError } from '../../../common/net-error';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
+import { netError } from '../../../common/net-error.js';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
 
 /**
  * 运单明细实时查询连接器（按 日期/站点/骑手 打 queryTracking，返回**上游原始行**，不落盘）。

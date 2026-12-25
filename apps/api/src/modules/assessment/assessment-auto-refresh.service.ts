@@ -2,9 +2,9 @@ import { Injectable, OnModuleInit, OnModuleDestroy, Logger } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { VisitFetchService } from './visit-fetch.service';
-import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service';
-import { todayYmd } from '../../common/date.util';
+import { VisitFetchService } from './visit-fetch.service.js';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service.js';
+import { todayYmd } from '../../common/date.util.js';
 
 /**
  * 考核看板「服务端定时取数」—— 取代前端固定间隔盲轮询。

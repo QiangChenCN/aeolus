@@ -1,8 +1,8 @@
-import { SessionAdmissionMiddleware, SESSION_BUSY_TEXT } from './bot-session-admission';
-import { BotRunService } from './bot-run.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
-import { BotMessageContext } from './bot-pipeline';
-import { IncomingMessage } from './bot.interface';
+import { SessionAdmissionMiddleware, SESSION_BUSY_TEXT } from './bot-session-admission.js';
+import { BotRunService } from './bot-run.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
+import { BotMessageContext } from './bot-pipeline.js';
+import { IncomingMessage } from './bot.interface.js';
 
 /**
  * 会话准入（对齐 LangBot 的 SessionAdmission / SessionBusy）。

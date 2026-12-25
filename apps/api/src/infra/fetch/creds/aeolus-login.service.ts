@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { AeolusCredentialsService } from './aeolus-credentials.service';
+import { AeolusCredentialsService } from './aeolus-credentials.service.js';
 import * as path from 'path';
-import { describeNetError } from '../../../common/net-error';
+import { describeNetError } from '../../../common/net-error.js';
 
 /**
  * 风神（Aeolus）SSO 登录协议 —— 原 Python `aeolus_sdk/login.py` 的 Nest 移植。

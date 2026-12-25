@@ -1,8 +1,8 @@
 import {
   chatContextOf, evaluateBinding, matchBinding, matchEventFilter, buildEventData,
-} from './bot-route-match';
-import { eventPatternCovers, eventPatternMatches, eventNamespacesOf, routeFilterFields } from './bot-events';
-import { type EventBinding } from './bot-console.types';
+} from './bot-route-match.js';
+import { eventPatternCovers, eventPatternMatches, eventNamespacesOf, routeFilterFields } from './bot-events.js';
+import { type EventBinding } from './bot-console.types.js';
 
 /** 事件路由匹配：与 LangBot 的 RuntimeBot 同口径。 */
 describe('bot-route-match', () => {

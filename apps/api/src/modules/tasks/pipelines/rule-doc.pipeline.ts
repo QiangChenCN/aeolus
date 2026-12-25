@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { RuledocFetchService } from '../../../infra/fetch/sources/ruledoc-fetch.service';
+import { TaskHandler, TaskRunContext, TaskStage } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { RuledocFetchService } from '../../../infra/fetch/sources/ruledoc-fetch.service.js';
 
 const TAG_TO_DT: Record<string, string> = {
   h1: 'heading-1',

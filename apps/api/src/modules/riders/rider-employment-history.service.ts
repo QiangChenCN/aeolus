@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PoolClient } from 'pg';
-import { PgService } from '../pg/pg.service';
-import { beijingNowStr, str } from '../../common/format.util';
+import { PgService } from '../pg/pg.service.js';
+import { beijingNowStr, str } from '../../common/format.util.js';
 
 /**
  * 骑手入离职生命周期事件流（事实源）。

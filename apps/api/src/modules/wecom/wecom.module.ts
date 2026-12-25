@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { WecomController } from './wecom.controller';
-import { WecomCliService } from './wecom-cli.service';
-import { WecomConfigService } from './wecom-config.service';
+import { WecomController } from './wecom.controller.js';
+import { WecomCliService } from './wecom-cli.service.js';
+import { WecomConfigService } from './wecom-config.service.js';
 
 @Module({
   controllers: [WecomController],

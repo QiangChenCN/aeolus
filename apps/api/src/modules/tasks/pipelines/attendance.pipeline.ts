@@ -2,22 +2,22 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { AttendanceFetchService } from '../../../infra/fetch/sources/attendance-fetch.service';
+import { TaskHandler, TaskRunContext, TaskStage } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { AttendanceFetchService } from '../../../infra/fetch/sources/attendance-fetch.service.js';
 import {
   AttendanceRealtimeStoreService,
   buildAttendancePayload,
-} from '../../../infra/fetch/storage/attendance-realtime-store.service';
-import { AeolusCookieService } from '../../../infra/fetch/creds/aeolus-cookie.service';
-import { ReportRenderService, TeamItem } from '../../render/report-render.service';
-import { MinioService } from '../../media/minio.service';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
-import { StationManagersService } from '../../notify/station-managers.service';
-import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
-import { PRODUCTION_GROUP_NAME } from '../../notify/notify-config';
-import { readKnownTeams } from '../../../infra/fetch/sources/teams-fetch.service';
+} from '../../../infra/fetch/storage/attendance-realtime-store.service.js';
+import { AeolusCookieService } from '../../../infra/fetch/creds/aeolus-cookie.service.js';
+import { ReportRenderService, TeamItem } from '../../render/report-render.service.js';
+import { MinioService } from '../../media/minio.service.js';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
+import { StationManagersService } from '../../notify/station-managers.service.js';
+import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
+import { PRODUCTION_GROUP_NAME } from '../../notify/notify-config.js';
+import { readKnownTeams } from '../../../infra/fetch/sources/teams-fetch.service.js';
 
 const REST_STATES = new Set([2]);
 const OFFLINE_STATES = new Set([3]);

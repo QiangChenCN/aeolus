@@ -1,6 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../../../modules/pg/pg.service';
-import { DDL_CRON_KV } from '../../../modules/pg/ddl';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { DDL_CRON_KV } from '../../../modules/pg/ddl.js';
 
 /**
  * 标准达成两源（运单 / 排班）的 PostgreSQL 存储 —— 复用现有 `cron_kv` 表，不新建表。

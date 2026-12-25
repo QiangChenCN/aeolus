@@ -1,14 +1,14 @@
-import { BotMessageContext } from './bot-pipeline';
-import { BotConfigService } from './bot-config.service';
-import { BotDiagnosticsService } from './bot-diagnostics.service';
+import { BotMessageContext } from './bot-pipeline.js';
+import { BotConfigService } from './bot-config.service.js';
+import { BotDiagnosticsService } from './bot-diagnostics.service.js';
 import {
   BotCommandMiddleware, BotPolicyMiddleware, BotSessionService, sessionIdOf,
-} from './bot-policy';
-import { BotPluginService } from './bot-plugin.service';
-import { DEFAULT_COMMAND_SETTINGS, type BotCommandSettings } from './bot-console.types';
+} from './bot-policy.js';
+import { BotPluginService } from './bot-plugin.service.js';
+import { DEFAULT_COMMAND_SETTINGS, type BotCommandSettings } from './bot-console.types.js';
 import {
   type MessagePolicy, neutralPolicy, normalizeMessagePolicy,
-} from './bot-message-policy';
+} from './bot-message-policy.js';
 
 function makeCtx(text: string, patch: Record<string, unknown> = {}): BotMessageContext {
   return {

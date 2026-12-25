@@ -1,8 +1,8 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post, Req } from '@nestjs/common';
-import { Request } from 'express';
-import { AuthService } from './auth.service';
-import { extractToken } from '../../common/token.util';
+import type { Request } from 'express';
+import { AuthService } from './auth.service.js';
+import { extractToken } from '../../common/token.util.js';
 
 // account/change-pw 与 auth/* 不同前缀，单独成控制器（避免与 @Controller('api/auth') 冲突）。
 @Controller('api')

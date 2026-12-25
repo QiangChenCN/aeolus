@@ -2,14 +2,14 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 
-import { AuthModule } from '../../modules/auth/auth.module';
-import { AdminController } from '../../modules/auth/admin.controller';
-import { FetchController } from './fetch.controller';
-import { FetchInfraModule } from './fetch-infra.module';
-import { FetchModule } from './fetch.module';
-import { PgService } from '../../modules/pg/pg.service';
-import { TeamsFetchService } from './sources/teams-fetch.service';
-import { AuthService } from '../../modules/auth/auth.service';
+import { AuthModule } from '../../modules/auth/auth.module.js';
+import { AdminController } from '../../modules/auth/admin.controller.js';
+import { FetchController } from './fetch.controller.js';
+import { FetchInfraModule } from './fetch-infra.module.js';
+import { FetchModule } from './fetch.module.js';
+import { PgService } from '../../modules/pg/pg.service.js';
+import { TeamsFetchService } from './sources/teams-fetch.service.js';
+import { AuthService } from '../../modules/auth/auth.service.js';
 
 /**
  * H2 护栏：AuthModule ↔ FetchModule 循环依赖已通过 FetchInfraModule 解开。

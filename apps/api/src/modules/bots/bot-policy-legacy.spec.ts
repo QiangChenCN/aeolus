@@ -1,8 +1,8 @@
 import {
   flatToMessagePolicy, isFlatPolicyShape, messagePolicyToFlat,
-} from './bot-policy-legacy';
-import { DEFAULT_BOT_POLICY } from './bot-console.types';
-import { normalizeMessagePolicy, policyAdmitsAll } from './bot-message-policy';
+} from './bot-policy-legacy.js';
+import { DEFAULT_BOT_POLICY } from './bot-console.types.js';
+import { normalizeMessagePolicy, policyAdmitsAll } from './bot-message-policy.js';
 
 /**
  * 旧扁平策略与 LangBot 三段策略的双向转换。

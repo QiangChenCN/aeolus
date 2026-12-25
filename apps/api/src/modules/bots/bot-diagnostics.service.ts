@@ -2,9 +2,9 @@ import { Injectable, Optional } from '@nestjs/common';
 import {
   RouteTrace, RouteTraceInput, RouteCountCategory, RouteCountEntry, BotRouteCounts,
   aggregateRouteCounts, statusLevel, statusMessage, traceDetail,
-} from './bot-route-status';
-import { BotEventStoreService } from './bot-event-store.service';
-import { BotMonitoringStoreService } from './bot-monitoring-store.service';
+} from './bot-route-status.js';
+import { BotEventStoreService } from './bot-event-store.service.js';
+import { BotMonitoringStoreService } from './bot-monitoring-store.service.js';
 
 /** 可观测事件类型：覆盖消息入口、分发、回复、异常、去重、连接与配置变更。 */
 export type BotEventKind =

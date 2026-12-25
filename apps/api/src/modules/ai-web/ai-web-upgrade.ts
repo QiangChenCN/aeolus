@@ -1,8 +1,8 @@
 import * as http from 'http';
 import { Duplex } from 'stream';
-import { AuthService } from '../auth/auth.service';
-import { extractToken } from '../../common/token.util';
-import { AiWebProxyService } from './ai-web-proxy.service';
+import { AuthService } from '../auth/auth.service.js';
+import { extractToken } from '../../common/token.util.js';
+import { AiWebProxyService } from './ai-web-proxy.service.js';
 
 /**
  * WebSocket upgrade 代理：浏览器 /ai-official/api/remote.mux → DSH 127.0.0.1:3080/api/remote.mux。

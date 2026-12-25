@@ -1,14 +1,14 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Req, UseInterceptors } from '@nestjs/common';
 import type { Request } from 'express';
-import { RequirePerm } from '../../../common/decorators/require-perm.decorator';
-import { requestActor, requestAllowedTeamIds } from '../../../common/perm-request.util';
-import { extractToken } from '../../../common/token.util';
-import { AuthService } from '../../auth/auth.service';
-import { DataPermService } from '../../auth/data-perm.service';
-import type { BiQueryContext } from '../query/bi-query.service';
-import { BiAuditReadInterceptor } from '../governance/bi-audit-read.interceptor';
-import { BiAiService } from './bi-ai.service';
-import { BiAiAgentService } from './bi-ai-agent.service';
+import { RequirePerm } from '../../../common/decorators/require-perm.decorator.js';
+import { requestActor, requestAllowedTeamIds } from '../../../common/perm-request.util.js';
+import { extractToken } from '../../../common/token.util.js';
+import { AuthService } from '../../auth/auth.service.js';
+import { DataPermService } from '../../auth/data-perm.service.js';
+import type { BiQueryContext } from '../query/bi-query.service.js';
+import { BiAuditReadInterceptor } from '../governance/bi-audit-read.interceptor.js';
+import { BiAiService } from './bi-ai.service.js';
+import { BiAiAgentService } from './bi-ai-agent.service.js';
 
 /** Phase 8：BI AI / Agent / MCP 入口。所有能力仍受调用者会话与数据权限约束。 */
 @Controller('api/bi/ai')

@@ -1,4 +1,4 @@
-import { buildDingtalkElements } from './dingtalk-elements';
+import { buildDingtalkElements } from './dingtalk-elements.js';
 
 /**
  * 钉钉入站负载 → 消息组件链（对齐 LangBot 的 MessageChain）。

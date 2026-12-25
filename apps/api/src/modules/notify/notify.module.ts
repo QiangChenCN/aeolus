@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
-import { PgModule } from '../pg/pg.module';
-import { StationManagersController } from './station-managers.controller';
-import { StationManagersService } from './station-managers.service';
+import { PgModule } from '../pg/pg.module.js';
+import { StationManagersController } from './station-managers.controller.js';
+import { StationManagersService } from './station-managers.service.js';
 
 /**
  * 通知配置模块：站点 → 负责人**姓名**映射（runtime JSON + UI 维护）。

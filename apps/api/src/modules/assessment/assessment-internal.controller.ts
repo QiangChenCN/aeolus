@@ -1,7 +1,7 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Controller, Get, Logger, Query } from '@nestjs/common';
-import { AssessmentDetailStoreService } from './assessment-detail-store.service';
-import { todayYmd } from '../../common/date.util';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
+import { todayYmd } from '../../common/date.util.js';
 
 /**
  * 考核看板的**内部读端点**（给 Python 计算进程用，机器令牌鉴权）。

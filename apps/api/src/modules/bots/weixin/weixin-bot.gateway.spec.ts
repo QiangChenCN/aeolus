@@ -1,11 +1,11 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BotConfigService } from '../bot-config.service';
-import { WEIXIN_CHANNEL_TYPE } from '../channel-manifest';
-import { WeixinBotGateway } from './weixin-bot.gateway';
-import { WeixinClientProvider } from './weixin-client.provider';
-import { CHANNEL_VERSION, SESSION_EXPIRED_ERRCODE } from './weixin-client';
+import { BotConfigService } from '../bot-config.service.js';
+import { WEIXIN_CHANNEL_TYPE } from '../channel-manifest.js';
+import { WeixinBotGateway } from './weixin-bot.gateway.js';
+import { WeixinClientProvider } from './weixin-client.provider.js';
+import { CHANNEL_VERSION, SESSION_EXPIRED_ERRCODE } from './weixin-client.js';
 
 /**
  * P8 个人微信消息运行时：端到端接线证据。

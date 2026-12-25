@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 const SESSION_TABLE = 'bot_session';
 const MESSAGE_TABLE = 'bot_message';

@@ -1,5 +1,5 @@
-import { Standard } from './standards';
-import { RiderQueryResult } from './rider-query.service';
+import { Standard } from './standards.js';
+import { RiderQueryResult } from './rider-query.service.js';
 
 export interface StandardResult {
   current: number;

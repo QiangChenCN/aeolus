@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { MinioService } from '../media/minio.service';
-import { IncomingMessage, MessageElement } from './bot.interface';
+import { MinioService } from '../media/minio.service.js';
+import { IncomingMessage, MessageElement } from './bot.interface.js';
 
 /** 平台附件下载的字节上限（超过即放弃落库，避免一条消息拖垮网关）。 */
 const MAX_DOWNLOAD_BYTES = 10 * 1024 * 1024;

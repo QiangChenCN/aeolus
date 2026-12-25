@@ -1,7 +1,7 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Body, Controller, Get, Post } from '@nestjs/common';
-import { CacheGenerationService } from '../../infra/fetch/storage/cache-generation.service';
-import { ImContactFetchService } from './im-contact-fetch.service';
+import { CacheGenerationService } from '../../infra/fetch/storage/cache-generation.service.js';
+import { ImContactFetchService } from './im-contact-fetch.service.js';
 
 /**
  * IM 电联看板自有取数端点。

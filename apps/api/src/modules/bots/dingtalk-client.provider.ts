@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DWClient } from 'dingtalk-stream';
-import { BotConfigService, CredentialGroup } from './bot-config.service';
+import { BotConfigService, CredentialGroup } from './bot-config.service.js';
 
 /**
  * 钉钉 Stream 长连接客户端提供方（多凭据分组）。

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { AeolusCookieService } from '../creds/aeolus-cookie.service';
-import { STATIC_HEADERS, ViolationApiError } from './violation-fetch.service';
+import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
+import { STATIC_HEADERS, ViolationApiError } from './violation-fetch.service.js';
 
 /**
  * 违规处罚明细列表取数（独立于 `violation-fetch.service.ts` 的 CSV 下载）。

@@ -1,5 +1,5 @@
-import { BotPushDeliveryService, PUSH_TEST_TEXT } from './bot-push-delivery.service';
-import { PushError } from './bot-push-webhook';
+import { BotPushDeliveryService, PUSH_TEST_TEXT } from './bot-push-delivery.service.js';
+import { PushError } from './bot-push-webhook.js';
 
 /** 会话推送投递：对齐 LangBot session_push 的 deliver，测试端点与真实投递共用此链路。 */
 describe('BotPushDeliveryService 推送投递', () => {

@@ -1,11 +1,11 @@
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
 import { Controller, Req, Sse } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { MessageEvent } from '@nestjs/common';
 import type { Request } from 'express';
-import { AuthService } from '../auth/auth.service';
-import { requestActor } from '../../common/perm-request.util';
-import { StreamingService } from './streaming.service';
+import { AuthService } from '../auth/auth.service.js';
+import { requestActor } from '../../common/perm-request.util.js';
+import { StreamingService } from './streaming.service.js';
 
 @Controller('api')
 export class StreamingController {

@@ -11,8 +11,8 @@
  * 因此同步动作会如实返回「缺少运行时」，同时把命令计划（哪些能注册、哪些被拒）
  * 完整算出来给界面用。
  */
-import { BUILTIN_COMMANDS, type BotCommandSettings } from './bot-console.types';
-import { builtinState } from './bot-policy';
+import { BUILTIN_COMMANDS, type BotCommandSettings } from './bot-console.types.js';
+import { builtinState } from './bot-policy.js';
 
 /** 平台的命令注册能力（对齐 LangBot 的 CommandRegistrationCapability）。 */
 export interface PlatformCommandCapability {

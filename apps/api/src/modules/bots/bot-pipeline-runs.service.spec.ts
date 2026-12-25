@@ -1,4 +1,4 @@
-import { BotPipelineRunsService } from './bot-pipeline-runs.service';
+import { BotPipelineRunsService } from './bot-pipeline-runs.service.js';
 
 describe('流水线运行日志聚合', () => {
   const makeWorld = (opts: {

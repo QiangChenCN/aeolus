@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { BotConfigService, SECRET_MASK, normalizeChannelType } from './bot-config.service';
+import { BotConfigService, SECRET_MASK, normalizeChannelType } from './bot-config.service.js';
 
 /** 统一配置仓库：迁移、脱敏回显、占位恢复、未实现渠道拒写。 */
 describe('BotConfigService', () => {

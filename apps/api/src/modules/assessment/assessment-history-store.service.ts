@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { PgService } from '../pg/pg.service';
+import { PgService } from '../pg/pg.service.js';
 
 /**
  * 考核看板 —— 拜访历史落盘（PostgreSQL only，不再保留 SQLite）。

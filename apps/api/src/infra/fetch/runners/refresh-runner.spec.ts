@@ -3,15 +3,14 @@ import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { Request } from 'express';
 import * as os from 'os';
-import { AuthService } from '../../../modules/auth/auth.service';
-import { DataPermService } from '../../../modules/auth/data-perm.service';
-import { ComputeService } from '../../../modules/compute/compute.service';
-import { RefreshAllService } from './refresh-all.service';
-import { RefreshRunnerService } from './refresh-runner.service';
-import { TeamsFetchService } from '../sources/teams-fetch.service';
-import { PgService } from '../../../modules/pg/pg.service';
-import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service';
-import * as netErr from '../../../common/net-error';
+import { AuthService } from '../../../modules/auth/auth.service.js';
+import { DataPermService } from '../../../modules/auth/data-perm.service.js';
+import { ComputeService } from '../../../modules/compute/compute.service.js';
+import { RefreshAllService } from './refresh-all.service.js';
+import { RefreshRunnerService } from './refresh-runner.service.js';
+import { TeamsFetchService } from '../sources/teams-fetch.service.js';
+import { PgService } from '../../../modules/pg/pg.service.js';
+import { FetchCoordinatorService } from '../coordinator/fetch-coordinator.service.js';
 
 /**
  * 全量刷新的「作用域收敛 / 频控 / 单飞 / 阶段 0 失败语义」回归。
@@ -84,7 +83,7 @@ describe('RefreshRunnerService —— 作用域收敛 / 频控 / 单飞', () => 
     jest.spyOn(runner, 'configuredTeams').mockResolvedValue([...ALL_TEAMS]);
     // 现场取证（DNS/TCP/连接池）在单测里必须打桩：它默认会真的解析域名、连 443，
     // 既慢又依赖外网。它挂死曾经把整个刷新卡死过，故这里连「会不会被调用」一起测。
-    jest.spyOn(netErr, 'probeRuntime').mockResolvedValue('probe=stub');
+    jest.spyOn(runner as any, 'runtimeProbe').mockResolvedValue('probe=stub');
     // 不真跑刷新（会拉真实接口、耗时数分钟）：只捕获被下发的刷新范围。
     startSpy = jest.spyOn(runner, 'start').mockResolvedValue({ ok: true, msg: '已启动' });
   });

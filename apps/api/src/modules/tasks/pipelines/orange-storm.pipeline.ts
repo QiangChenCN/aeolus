@@ -2,10 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
-import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { OrangeStormFetchService } from '../../../infra/fetch/sources/orange-storm-fetch.service';
+import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { OrangeStormFetchService } from '../../../infra/fetch/sources/orange-storm-fetch.service.js';
 
 /** 毫秒时间戳字段（追加可读列 + 保留 <字段>_ms）。 */
 const TS_FIELDS = new Set([

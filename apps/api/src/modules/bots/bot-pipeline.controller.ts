@@ -1,10 +1,9 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, Query } from '@nestjs/common';
-import { RequirePerm } from '../../common/decorators/require-perm.decorator';
-import { BotConfigService } from './bot-config.service';
-import {
-  BotPipelineService, BotPipelineInput,
-} from './bot-pipeline.service';
-import { BotPipelineRunsService } from './bot-pipeline-runs.service';
+import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
+import { BotConfigService } from './bot-config.service.js';
+import { BotPipelineService } from './bot-pipeline.service.js';
+import type { BotPipelineInput } from './bot-pipeline.service.js';
+import { BotPipelineRunsService } from './bot-pipeline-runs.service.js';
 
 /**
  * 独立流水线端点（对齐 LangBot /api/v1/pipelines 的 CRUD + copy）。

@@ -12,14 +12,14 @@
  */
 import {
   eventPatternCovers, filterFieldOperators, isKnownFilterField, isOperatorAllowed,
-} from './bot-events';
-import { normalizePolicyPatch } from './bot-message-policy';
+} from './bot-events.js';
+import { normalizePolicyPatch } from './bot-message-policy.js';
 import {
   DEFAULT_COMMAND_SETTINGS,
   type BotCommandSettings,
   type CommandPermission,
   type EventBinding,
-} from './bot-console.types';
+} from './bot-console.types.js';
 
 /** LangBot 命令权限取值。 */
 export type { CommandPermission };

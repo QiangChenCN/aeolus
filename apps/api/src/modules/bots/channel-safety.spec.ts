@@ -1,7 +1,7 @@
-import { BotRegistryService } from './bot-registry.service';
-import { normalizeChannelType } from './bot-config.service';
-import { listChannelManifests, isChannelType } from './channel-manifest';
-import { LANGBOT_PLATFORMS } from './langbot-adapters.generated';
+import { BotRegistryService } from './bot-registry.service.js';
+import { normalizeChannelType } from './bot-config.service.js';
+import { listChannelManifests, isChannelType } from './channel-manifest.js';
+import { LANGBOT_PLATFORMS } from './langbot-adapters.generated.js';
 
 /** 多渠道安全闸门回归：老数据兼容 + 跨渠道绑定必须被拦截。 */
 describe('渠道安全校验', () => {

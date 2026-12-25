@@ -1,5 +1,5 @@
 import { createCipheriv, randomBytes } from 'node:crypto';
-import { BotLoginService } from './bot-login.service';
+import { BotLoginService } from './bot-login.service.js';
 
 /**
  * 扫码登录回归（对齐 LangBot 的 qr-code-login 三段式）：

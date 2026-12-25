@@ -1,8 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import * as http from 'http';
-import { AuthService } from '../auth/auth.service';
-import { extractToken } from '../../common/token.util';
-import { AiWebProxyService } from './ai-web-proxy.service';
+import { AuthService } from '../auth/auth.service.js';
+import { extractToken } from '../../common/token.util.js';
+import { AiWebProxyService } from './ai-web-proxy.service.js';
 
 /**
  * /ai-official/ → 官方 DSH WebUI 的同域反向代理（Express 中间件，挂在所有 Nest 路由之前）。

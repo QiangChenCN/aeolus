@@ -1,4 +1,4 @@
-import { BotFeedbackService, FEEDBACK_CANCEL, FEEDBACK_DISLIKE, FEEDBACK_LIKE } from './bot-feedback.service';
+import { BotFeedbackService, FEEDBACK_CANCEL, FEEDBACK_DISLIKE, FEEDBACK_LIKE } from './bot-feedback.service.js';
 
 /**
  * 会话反馈仓库（对齐 LangBot 的 record_feedback / get_feedback_stats）。

@@ -3,17 +3,17 @@ import { ConfigService } from '@nestjs/config';
 import * as fs from 'fs';
 import * as path from 'path';
 import { APPEAL_COLUMNS } from '@aeolus/shared';
-import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler';
-import { Pipeline } from '../pipeline';
-import { TaskHandlersService } from '../task-handlers.service';
-import { ViolationFetchService } from '../../../infra/fetch/sources/violation-fetch.service';
-import { ReportRenderService } from '../../render/report-render.service';
-import { MinioService } from '../../media/minio.service';
-import { DingtalkService } from '../../dingtalk/dingtalk.service';
-import { StationManagersService } from '../../notify/station-managers.service';
-import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service';
-import { APPEAL_GROUP_NAME, teamToStation } from '../../notify/notify-config';
-import { csvToRecords, decodeCsvBytes } from '../../../common/csv';
+import { TaskHandler, TaskRunContext, TaskStage, TaskStop } from '../task-handler.js';
+import { Pipeline } from '../pipeline.js';
+import { TaskHandlersService } from '../task-handlers.service.js';
+import { ViolationFetchService } from '../../../infra/fetch/sources/violation-fetch.service.js';
+import { ReportRenderService } from '../../render/report-render.service.js';
+import { MinioService } from '../../media/minio.service.js';
+import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
+import { StationManagersService } from '../../notify/station-managers.service.js';
+import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
+import { APPEAL_GROUP_NAME, teamToStation } from '../../notify/notify-config.js';
+import { csvToRecords, decodeCsvBytes } from '../../../common/csv.js';
 
 const APPEAL_COLS = APPEAL_COLUMNS;
 
