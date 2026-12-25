@@ -1,9 +1,0 @@
-{
-  // ESM 产物：供 apps/web（Vite）以原生 import 消费，无需 CJS 互操作。
-  "extends": "./tsconfig.json",
-  "compilerOptions": {
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
-    "outDir": "dist/esm"
-  }
-}

@@ -1,14 +1,20 @@
 {
-  // 基础配置：只放「两种格式共用」的编译选项，不指定 module / outDir。
-  // 具体格式由 tsconfig.cjs.json（CommonJS，给 NestJS）与 tsconfig.esm.json（ESM，给 Vite）各自覆盖。
-  // 这样 IDE 与 tsc 的「无配置默认」都走这里，避免两份差异配置各写一遍。
+  // 本文件只服务于 tsup（构建配置见 tsup.config.ts）与 IDE 类型提示。
+  //
+  // 此前本包用「tsconfig.json + tsconfig.cjs.json + tsconfig.esm.json」三份配置
+  // 做 dual emit（CJS 给 NestJS、ESM 给 Vite），现已改为 tsup 一次产出两种格式，
+  // 那两份按格式拆分的配置随之删除 —— 格式差异由 tsup 的 `format` + `outExtension` 表达。
+  //
+  // 这里保留 declaration（类型声明由 tsup 的 dts 选项产出，指向 dist/index.d.ts），
+  // 关掉 declarationMap / sourceMap：内部 monorepo 包的消费方就在同仓库，
+  // 源码就在旁边，这两份 map 文件没有任何实际用途，只会显著撑大产物。
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "moduleResolution": "Bundler",
     "rootDir": "src",
     "declaration": true,
-    "declarationMap": true,
-    "sourceMap": true
+    "declarationMap": false,
+    "sourceMap": false
   },
   "include": ["src"]
 }

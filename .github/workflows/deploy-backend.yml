@@ -139,9 +139,11 @@ jobs:
       - name: Install dependencies (frozen)
         run: pnpm install --frozen-lockfile
 
-      # 先构建 workspace 共享包：下面的 build 都是 `pnpm --filter <pkg> build` 直调 pnpm、
-      # 不经过 turbo，`dependsOn: ["^build"]` 不会生效，shared 必须显式先建，
-      # 否则 api/web 解析 @aeolus/shared 时用的是仓库里（已不再提交）的过期 dist。
+      # 先构建 workspace 共享包：下面的 build 都是 `pnpm --filter <pkg> build` 直调 pnpm，
+      # 直调不经过 turbo 调度，turbo 的 `dependsOn: ["^build"]` 依赖边不参与这里的编排，
+      # 所以 shared 必须显式先建，否则 api/web 解析 @aeolus/shared 时用到的是
+      # 仓库里（已不再提交）的过期 dist。
+      # （turbo 本身的依赖图是对的：根 `pnpm build:api` 等脚本已改走 turbo，会自动先建 shared。）
       - name: Build shared package
         run: pnpm --filter @aeolus/shared build
 

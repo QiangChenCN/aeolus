@@ -10,8 +10,7 @@ Python 侧本模块同样只做「读 JSON → 派生只读常量」，不含任
 查找顺序（先到先用）：
     1. 环境变量 AEOLUS_SHARED_DICTS_DIR（显式覆盖，便于临时排查）
     2. <repo>/packages/shared/src/dicts        —— 源码侧事实源（本地开发 / 仓库内）
-    3. <repo>/packages/shared/dist/cjs/dicts  —— 构建产物（服务器只同步 dist）
-    4. <repo>/packages/shared/dist/esm/dicts
+    3. <repo>/packages/shared/dist/dicts       —— 构建产物（服务器只同步 dist）
 
 服务器上 `packages/shared/src/` 来自最初的 git clone（不随 CI 更新），故 CI 额外
 同步了 `packages/shared/src/dicts/`；在 CI 改动生效前，2 缺失时会自动回落到 3。
@@ -28,8 +27,7 @@ _ENV_DIR = "AEOLUS_SHARED_DICTS_DIR"
 
 _DICT_DIRS = (
     _os.path.join(ROOT, "packages", "shared", "src", "dicts"),
-    _os.path.join(ROOT, "packages", "shared", "dist", "cjs", "dicts"),
-    _os.path.join(ROOT, "packages", "shared", "dist", "esm", "dicts"),
+    _os.path.join(ROOT, "packages", "shared", "dist", "dicts"),
 )
 
 

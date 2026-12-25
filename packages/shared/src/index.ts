@@ -9,7 +9,8 @@
  * 然后：
  *   import { AEOLUS_MONOREPO_NAME, sleep } from '@aeolus/shared';
  *
- * 本包同时产出 CJS（dist/cjs）与 ESM（dist/esm），NestJS 与 Vite 按需消费。
+ * 构建由 tsup 一次产出两种格式（dist/index.cjs 给 NestJS，dist/index.mjs 给 Vite），
+ * 格式差异由 package.json 的 exports 条件表达，Node/Vite 各自按需消费。
  */
 
 /** 仓库 / 产品统一名（跨端保持一致，避免各处硬编码）。 */
