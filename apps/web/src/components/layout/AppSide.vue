@@ -149,7 +149,15 @@ watch(() => route.fullPath, () => openActiveAncestors(navItems.value, route), { 
 </script>
 
 <style scoped>
-.side { padding: var(--sp-12) var(--sp-8); display: flex; flex-direction: column; gap: 2px; height: 100%; }
+/* 侧栏自身承担纵向滚动：展开子菜单后内容超出视口时仍可滚到底部菜单项与折叠按钮 */
+.side {
+  padding: var(--sp-12) var(--sp-8);
+  display: flex; flex-direction: column; gap: 2px;
+  height: 100%; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+}
+/* 菜单项保持自然高度，避免 flex 收缩把展开的子菜单压扁 */
+.side > * { flex-shrink: 0; }
 /* 折叠按钮：固定在侧栏右下角，margin-top:auto 把它顶到底部，align-self:flex-end 靠右 */
 .side-collapse {
   margin-top: auto;

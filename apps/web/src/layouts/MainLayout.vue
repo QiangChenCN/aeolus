@@ -71,6 +71,7 @@ watch(isCompact, (v) => { if (!v) drawerOpen.value = false; });
   background: var(--el-bg-color);
   border-right: 1px solid var(--el-border-color);
   transition: width 0.18s ease;
+  /* 纵向滚动交给内部 .side，避免嵌套滚动条 */
   overflow: hidden;
 }
 .app-main { padding: 0; background: var(--el-bg-color-page); overflow: auto; }
