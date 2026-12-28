@@ -16,9 +16,11 @@
   · 达标人数   = 骑手维度里 achieved（达成标准1及以上，即 grade.level>=1）的骑手数
   · 达标率     = 达标人数 / 天应排
   · 未达标人数 = 实际出勤骑手数 - 达标人数（出勤骑手 = 排班∪未排班但有单；达标 = 骑手维度 achieved）
-  · 预计可达标 = 骑手维度「预计可达标」预测(std1_forecast，与骑手看板同一口径：已达成/轻松/一般/困难/时长未知/不可达标)
-                  + 已达标骑手 = 全部实际出勤骑手 − 不可达标骑手（宽口径，含达成困难）
-  · 预计可达标率 = 预计可达标人数 / 实际出勤并集(len(rd_rows))
+  · 预计可达标 = 骑手维度「预计可达标」预测(std1_forecast，与骑手看板同一口径：已达成/轻松/一般/困难/时长未知/不可达标)，
+                  排除「不可达标」与「背单时长未知」；按骑手维度的 scheduled 标记拆分为
+                  「排班预计达成人数」与「未排班预计达成人数」（两者之和 = 总预计达成人数）
+  · 总预计达成率 = 总预计达成人数 / 天应排
+  · 排班预计达成率 = 排班预计达成人数 / 排班人数
   · 标准k人数  = 骑手维度里 grade.level == k 的骑手数（k=1..5）
   · 尖峰激励   = (标准2+标准3+标准4+标准5人数) / 天应排
 
@@ -167,12 +169,17 @@ def build_one(team_id, start, end, month, source="cache"):
     achieved_rate = _pct(achieved_num, scale_target)
     # 未达标人数 = (排班 ∪ 未排班但有单) − 已达标 − 背单时长未知
     unachieved_num = len(rd_rows) - achieved_num - carry_unknown_num
-    # 预计可达标 = 骑手维度预测(std1_forecast)，排除「不可达标」与「背单时长未知」。
-    expected_achievable_num = sum(
-        1 for r in rd_rows
+    # 预计可达标 = 骑手维度预测(std1_forecast)，排除「不可达标」与「背单时长未知」；
+    # 再按骑手维度的 scheduled 标记拆为排班 / 未排班有单两部分（两者之和 = 总预计达成人数）。
+    expected_rows = [
+        r for r in rd_rows
         if (r.get("std1_forecast") or "不可达标") not in ("不可达标", RD.CARRY_UNKNOWN_LABEL)
-    )
+    ]
+    expected_achievable_num = len(expected_rows)
+    expected_scheduled_num = sum(1 for r in expected_rows if r.get("scheduled"))
+    expected_unscheduled_num = expected_achievable_num - expected_scheduled_num
     expected_achievable_rate = _pct(expected_achievable_num, scale_target)
+    scheduled_expected_achievable_rate = _pct(expected_scheduled_num, scheduled_num)
     peak_incentive = _pct(std[2] + std[3] + std[4] + std[5], scale_target)
 
     # —— 推配送单量（实时数据看板第一个指标）：运单明细按骑手接单时间归属当天、全量不剔除 ——
@@ -207,7 +214,10 @@ def build_one(team_id, start, end, month, source="cache"):
         "unachieved_num": _int(unachieved_num),
         "carry_unknown_num": _int(carry_unknown_num),
         "expected_achievable_num": expected_achievable_num,
+        "expected_scheduled_num": expected_scheduled_num,
+        "expected_unscheduled_num": expected_unscheduled_num,
         "expected_achievable_rate": expected_achievable_rate,
+        "scheduled_expected_achievable_rate": scheduled_expected_achievable_rate,
         "std1": std[1], "std2": std[2], "std3": std[3], "std4": std[4], "std5": std[5],
         "peak_incentive": peak_incentive,
     }
