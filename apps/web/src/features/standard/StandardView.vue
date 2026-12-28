@@ -113,14 +113,12 @@
         </article>
       </section>
 
-      <!-- 工具栏：视图切换 + 总览快筛 -->
+      <!-- 工具栏：视图切换 + 站点快筛 -->
       <div class="sd-toolbar">
         <el-segmented v-model="tab" size="small" :options="VIEW_OPTIONS" class="sd-seg" />
-        <div v-if="tab === 'overview'" class="sd-tools">
+        <div v-if="tab === 'station'" class="sd-tools">
           <label class="sd-chk"><input type="checkbox" v-model="onlyRisk"> 仅看低于门槛</label>
-          <el-select v-model="overviewSortBy" size="small" class="sd-sort" aria-label="站点排序">
-            <el-option v-for="o in OVERVIEW_SORTS" :key="o.value" :label="o.label" :value="o.value" />
-          </el-select>
+          <span v-if="onlyRisk && !heroBounds" class="sd-note">未配置门槛百分比，无法判定「低于门槛」；请先在「考核设置 → 标准达成设置」中配置</span>
         </div>
         <div v-else-if="tab === 'rider'" class="sd-tools sd-filter">
           <el-input v-model="riderFilter" clearable placeholder="筛选骑手姓名" size="small" class="sd-filter-name">
@@ -149,83 +147,8 @@
         </div>
       </div>
 
-      <!-- 视图一：站点总览（异常站点置顶 + 单站诊断） -->
-      <div v-if="tab === 'overview'" class="sd-board">
-        <section class="sd-panel" aria-label="站点达标列表">
-          <header class="sd-panel-hd">
-            <h2 class="sd-panel-title">站点达标列表</h2>
-            <span class="sd-chip sd-chip-neutral num">{{ filteredOverview.length }} / {{ rows.length }} 个站点</span>
-          </header>
-          <div v-if="filteredOverview.length" class="sd-st-list">
-            <div
-              v-for="r in filteredOverview" :key="r.team_id"
-              class="sd-st-row"
-              :class="{
-                'is-risk': isBelowThreshold(r),
-                'is-sel': selectedRow && String(selectedRow.team_id) === String(r.team_id),
-              }"
-              role="button" tabindex="0"
-              :aria-selected="selectedRow && String(selectedRow.team_id) === String(r.team_id)"
-              @click="selectRow(r)" @keydown.enter.prevent="selectRow(r)" @keydown.space.prevent="selectRow(r)"
-            >
-              <span class="sd-st-name" :title="r.team_name">{{ r.team_name }}</span>
-              <div class="sd-st-prog">
-                <div class="sd-bar"><i :style="{ width: clampRate(r.achieved_rate) + '%', background: rateColor(r, 'achieved_rate') }"></i></div>
-                <span class="sd-st-meta num">{{ fmtInt(r.achieved_num) }}/{{ fmtInt(r.scale_target) }} 人 · 排班 {{ fmtPct(r.schedule_rate) }}</span>
-              </div>
-              <b class="sd-st-rate num" :style="{ color: rateColor(r, 'achieved_rate') }">{{ fmtPct(r.achieved_rate) }}</b>
-              <span class="sd-st-badge" :class="stationBadge(r).cls">{{ stationBadge(r).text }}</span>
-            </div>
-          </div>
-          <div v-else class="sd-empty">
-            {{ onlyRisk && !heroBounds ? '未配置门槛百分比，无法判定「低于门槛」；请先在「考核设置 → 标准达成设置」中配置' : '当前站点下暂无数据' }}
-          </div>
-        </section>
-
-        <aside v-if="selectedRow && !detailDismissed" class="sd-panel sd-detail" aria-label="站点诊断">
-          <header class="sd-panel-hd">
-            <h2 class="sd-panel-title">站点诊断</h2>
-            <button type="button" class="sd-link" @click="detailDismissed = true">关闭</button>
-          </header>
-          <div class="sd-dt-body">
-            <div class="sd-dt-top">
-              <div>
-                <div class="sd-dt-name">{{ selectedRow.team_name }}</div>
-                <div class="sd-hint">全天口径 · 达成标准1及以上</div>
-              </div>
-              <div class="sd-dt-rate num" :style="{ color: rateColor(selectedRow, 'achieved_rate') }">
-                {{ fmtPct(selectedRow.achieved_rate) }}
-              </div>
-            </div>
-            <div class="sd-kv-list">
-              <div class="sd-kv"><span>达标 / 天应排</span><b class="num">{{ fmtInt(selectedRow.achieved_num) }} / {{ fmtInt(selectedRow.scale_target) }}</b></div>
-              <div class="sd-kv"><span>门槛 / 封顶人数</span><b class="num">{{ selectedRow.threshold_count == null ? '未设置' : fmtInt(selectedRow.threshold_count) }} / {{ selectedRow.cap_count == null ? '未设置' : fmtInt(selectedRow.cap_count) }}</b></div>
-              <div class="sd-kv"><span>门槛 / 封顶百分比</span><b class="num">{{ boundText(selectedRow) }}</b></div>
-              <div class="sd-kv"><span>排班满足率</span><b class="num" :class="rateCls(selectedRow.schedule_rate)">{{ fmtPct(selectedRow.schedule_rate) }}</b></div>
-              <div class="sd-kv"><span>总预计达成率</span><b class="num" :style="{ color: rateColor(selectedRow, 'expected_achievable_rate') }">{{ fmtPct(selectedRow.expected_achievable_rate) }}</b></div>
-              <div class="sd-kv"><span>排班 / 未排班预计达成</span><b class="num">{{ fmtInt(selectedRow.expected_scheduled_num) }} / {{ fmtInt(selectedRow.expected_unscheduled_num) }} 人</b></div>
-              <div class="sd-kv"><span>排班预计达成率</span><b class="num" :style="{ color: rateColor(selectedRow, 'scheduled_expected_achievable_rate') }">{{ fmtPct(selectedRow.scheduled_expected_achievable_rate) }}</b></div>
-              <div class="sd-kv"><span>有单骑手 / 未达标</span><b class="num">{{ fmtInt(selectedRow.rider_with_order) }} / {{ fmtInt(selectedRow.unachieved_num) }}</b></div>
-              <div class="sd-kv" v-if="selectedRow.carry_unknown_num > 0"><span>背单时长未知</span><b class="num is-warn">{{ fmtInt(selectedRow.carry_unknown_num) }} 人</b></div>
-              <div class="sd-kv"><span>尖峰激励（标准2~5）</span><b class="num">{{ fmtPct(selectedRow.peak_incentive) }}</b></div>
-            </div>
-            <div class="sd-dt-std">
-              <div class="sd-dt-sec">标准档位分布</div>
-              <div class="sd-std-chips num">
-                <span v-for="k in 5" :key="k" class="sd-std-chip">标准{{ k }} <b>{{ fmtInt(selectedRow['std' + k]) }}</b></span>
-              </div>
-            </div>
-            <div v-if="selectedRow.data_note" class="sd-dt-note">{{ selectedRow.data_note }}</div>
-            <div class="sd-dt-cta">
-              <el-button size="small" type="primary" plain @click="openRiderFor(selectedRow)">查看该站骑手明细 ↗</el-button>
-              <el-button size="small" @click="tab = 'station'">站点报表</el-button>
-            </div>
-          </div>
-        </aside>
-      </div>
-
-      <!-- 视图二：站点看板（原表全量列、合计置顶、自定义排序与渐变配色不变） -->
-      <section v-else-if="tab === 'station'" class="sd-panel sd-table-panel" aria-label="站点看板">
+      <!-- 站点看板（原表全量列、合计置顶、自定义排序与渐变配色不变） -->
+      <section v-if="tab === 'station'" class="sd-panel sd-table-panel" aria-label="站点看板">
         <header class="sd-panel-hd">
           <h2 class="sd-panel-title">站点报表</h2>
         </header>
@@ -279,8 +202,8 @@
         </div>
       </section>
 
-      <!-- 视图三：骑手看板（筛选 / 列设置 / 自定义排序 / 分页全部保留） -->
-      <section v-else class="sd-panel sd-rider-body" aria-label="骑手看板">
+      <!-- 骑手看板（筛选 / 列设置 / 自定义排序 / 分页全部保留） -->
+      <section v-else-if="tab === 'rider'" class="sd-panel sd-rider-body" aria-label="骑手看板">
         <header class="sd-panel-hd">
           <h2 class="sd-panel-title">骑手明细</h2>
           <span class="sd-chip sd-chip-neutral num">{{ riderTotal }} 名骑手</span>
@@ -358,15 +281,14 @@ import {
   refreshStandard, fetchRefreshStatus, fetchStandardGradeGlobal,
 } from '@shared/api/dashboards.js';
 import {
-  ALL_SENTINEL, OVERVIEW_SORTS, RIDER_COLUMNS, COL_GROUPS, DEFAULT_COL_VIS,
+  ALL_SENTINEL, RIDER_COLUMNS, COL_GROUPS, DEFAULT_COL_VIS,
   apiErrorOf, boundsFor, cmpVal, fcRank, fcType, fmtDur, fmtInt, fmtPct,
   gradientRateCell, gradientRateColor, humanizeErr, num, onlineSort, onlineTagType,
-  rateCls, riderColText, riderSortVal, sortOverview, sortRows, stdRank, stdType,
+  rateCls, riderColText, riderSortVal, sortRows, stdRank, stdType,
   totalRowOf,
 } from './standard-board-model.js';
 
 const VIEW_OPTIONS = [
-  { label: '站点总览', value: 'overview' },
   { label: '站点看板', value: 'station' },
   { label: '骑手看板', value: 'rider' },
 ];
@@ -381,7 +303,7 @@ const monthConfigured = ref(true);
 const configFailed = ref(false);
 const teamOptions = computed(() => (teams.value || []).filter((t) => partIds.value.has(String(t.id))));
 const noStationConfig = computed(() => partIds.value.size === 0 && !configFailed.value);
-const tab = ref('overview');
+const tab = ref('station');
 const riderFilter = ref('');
 
 function todayStr() {
@@ -581,55 +503,13 @@ function clampRate(v) {
   if (v == null || !Number.isFinite(Number(v))) return 0;
   return Math.max(0, Math.min(100, Number(v)));
 }
-function rateColor(row, key) {
-  return gradientRateColor(row, key, gradeCfg.value) || (key === 'achieved_rate' ? 'var(--c-brand)' : 'var(--el-color-primary)');
-}
 function isBelowThreshold(row) {
   const b = boundsFor(row, gradeCfg.value);
   return !!(b && row.achieved_rate != null && Number(row.achieved_rate) < b.threshold);
 }
-function stationBadge(row) {
-  const b = boundsFor(row, gradeCfg.value);
-  if (!b || row.achieved_rate == null) return { text: '门槛未配置', cls: 'is-none' };
-  const rate = Number(row.achieved_rate);
-  if (rate < b.threshold) return { text: '低于门槛', cls: 'is-bad' };
-  if (b.cap > 100 && rate >= b.cap) return { text: '已达封顶', cls: 'is-ok' };
-  return { text: '达标区间', cls: 'is-warn' };
-}
-function boundText(row) {
-  const b = boundsFor(row, gradeCfg.value);
-  return b ? `${fmtPct(b.threshold)} / ${fmtPct(b.cap)}` : '未配置';
-}
-
-/* ============ 站点总览 ============ */
-const onlyRisk = ref(false);
-const overviewSortBy = ref('risk');
-const selectedTeamId = ref(null);
-const detailDismissed = ref(false);
-const filteredOverview = computed(() => {
-  const list = onlyRisk.value ? rows.value.filter(isBelowThreshold) : rows.value;
-  return sortOverview(list, overviewSortBy.value, gradeCfg.value);
-});
-const selectedRow = computed(() =>
-  rows.value.find((r) => String(r.team_id) === String(selectedTeamId.value))
-  || filteredOverview.value[0] || null);
-watch(rows, (list) => {
-  if (list.length && !list.some((r) => String(r.team_id) === String(selectedTeamId.value))) {
-    selectedTeamId.value = list[0].team_id;
-  }
-}, { immediate: true });
-function selectRow(r) {
-  selectedTeamId.value = r.team_id;
-  detailDismissed.value = false;
-}
-function openRiderFor(row) {
-  if (row && row.team_id != null && partIds.value.has(String(row.team_id))) {
-    teamSel.value = row.team_id;
-  }
-  tab.value = 'rider';
-}
 
 /* ============ 站点看板：合计行固定在第一行；自定义排序只作用于站点行 ============ */
+const onlyRisk = ref(false);
 const stationSortProp = ref('');
 const stationSortOrder = ref('');
 function onStationSort({ prop, order }) {
@@ -637,8 +517,10 @@ function onStationSort({ prop, order }) {
   stationSortOrder.value = order || '';
 }
 const stationRows = computed(() => {
-  const list = sortRows(rows.value, stationSortProp.value, stationSortOrder.value);
-  return list.length ? [total.value, ...list] : [];
+  /* 「仅看低于门槛」只过滤站点行，合计行始终置顶保留全量口径 */
+  const src = onlyRisk.value ? rows.value.filter(isBelowThreshold) : rows.value;
+  const list = sortRows(src, stationSortProp.value, stationSortOrder.value);
+  return rows.value.length ? [total.value, ...list] : [];
 });
 function stationRowClass({ row }) { return row._isTotal ? 'sd-total-row' : ''; }
 
@@ -1122,10 +1004,9 @@ onUnmounted(() => {
 .sd-toolbar { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; flex: none; }
 .sd-tools { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; margin-left: auto; }
 .sd-chk { display: inline-flex; align-items: center; gap: 5px; font-size: var(--el-font-size-extra-small); color: var(--el-text-color-regular); cursor: pointer; user-select: none; }
-.sd-sort { width: 210px; }
+.sd-note { font-size: var(--el-font-size-extra-small); color: var(--warn); line-height: var(--lh-normal); }
 
-/* 站点总览与诊断 */
-.sd-board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: var(--sp-12); align-items: start; flex: none; }
+/* 面板与明细表 */
 .sd-panel {
   border: var(--bw) solid var(--sd-line); border-radius: var(--r-modal);
   background: var(--el-bg-color); box-shadow: 0 2px 12px rgba(16,24,40,.05); overflow: hidden; min-width: 0;
@@ -1133,49 +1014,9 @@ onUnmounted(() => {
 .sd-panel-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); padding: var(--sp-14, 14px) var(--sp-16); border-bottom: var(--bw) solid var(--el-fill-color-light); }
 .sd-panel-title { display: inline-flex; align-items: center; gap: var(--sp-8); margin: 0; font-size: 15px; font-weight: var(--fw-semibold); letter-spacing: .01em; }
 .sd-panel-title::before { content: ''; width: 3px; height: 14px; border-radius: var(--r-pill); background: var(--c-brand); }
-.sd-st-list { display: flex; flex-direction: column; }
-.sd-st-row {
-  display: grid; grid-template-columns: minmax(96px, 1fr) minmax(140px, 1.5fr) 76px 78px;
-  align-items: center; gap: var(--sp-10); padding: var(--sp-10) var(--sp-16);
-  border-bottom: var(--bw) solid var(--el-fill-color-light); border-left: 3px solid transparent;
-  cursor: pointer; transition: background var(--dur-fast);
-}
-.sd-st-row:last-child { border-bottom: none; }
-.sd-st-row:hover { background: var(--el-fill-color-light); }
-.sd-st-row.is-risk { background: color-mix(in srgb, var(--el-color-danger) 3%, transparent); border-left-color: color-mix(in srgb, var(--el-color-danger) 55%, transparent); }
-.sd-st-row.is-sel { background: var(--c-brand-soft); border-left-color: var(--c-brand); }
-.sd-st-row:focus-visible { outline: 2px solid var(--c-brand); outline-offset: -2px; }
-.sd-st-name { font-weight: var(--fw-semibold); line-height: var(--lh-normal); overflow-wrap: anywhere; }
-.sd-st-prog { display: flex; flex-direction: column; gap: var(--sp-4); min-width: 0; }
-.sd-st-meta { font-size: 11px; color: var(--el-text-color-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sd-st-rate { text-align: right; }
-.sd-st-badge { display: inline-flex; align-items: center; justify-content: center; padding: 1px var(--sp-6); border-radius: var(--r-pill); font-size: 11px; font-weight: var(--fw-semibold); white-space: nowrap; }
-.sd-st-badge.is-bad { color: var(--bad); background: var(--el-color-danger-light-9); }
-.sd-st-badge.is-warn { color: var(--warn); background: var(--warn-bg); }
-.sd-st-badge.is-ok { color: var(--ok); background: var(--ok-bg); }
-.sd-st-badge.is-none { color: var(--el-text-color-secondary); background: var(--el-fill-color-light); }
-.sd-empty { padding: var(--sp-28) var(--sp-16); text-align: center; font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
 .sd-link { border: none; background: transparent; padding: var(--sp-4) 0; font: inherit; font-size: var(--el-font-size-extra-small); color: var(--c-brand-dark); cursor: pointer; }
 .sd-link:hover { text-decoration: underline; }
 .sd-link:focus-visible { outline: 2px solid var(--c-brand); outline-offset: 2px; border-radius: 2px; }
-
-.sd-dt-body { padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-14, 14px); }
-.sd-dt-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-12) var(--sp-16); border-radius: var(--el-border-radius-base); background: var(--c-brand-soft); }
-.sd-dt-name { font-size: 16px; font-weight: var(--fw-bold); }
-.sd-dt-rate { font-size: 26px; font-weight: var(--fw-bold); }
-.sd-hint { font-size: 11px; color: var(--el-text-color-secondary); }
-.sd-kv-list { display: flex; flex-direction: column; }
-.sd-kv { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); padding: 6px 0; border-bottom: var(--bw) solid var(--el-fill-color-light); font-size: var(--el-font-size-extra-small); }
-.sd-kv:last-child { border-bottom: none; }
-.sd-kv span { color: var(--el-text-color-secondary); }
-.sd-kv b { font-weight: var(--fw-bold); }
-.sd-kv b.is-warn { color: var(--warn); }
-.sd-dt-sec { font-size: var(--el-font-size-extra-small); font-weight: var(--fw-bold); color: var(--el-text-color-secondary); margin-bottom: var(--sp-8); }
-.sd-std-chips { display: flex; gap: var(--sp-6); flex-wrap: wrap; }
-.sd-std-chip { padding: 2px var(--sp-8); border-radius: var(--r-pill); background: var(--el-fill-color-lighter); color: var(--el-text-color-regular); font-size: 11px; }
-.sd-std-chip b { color: var(--el-text-color-primary); }
-.sd-dt-note { font-size: 11px; color: var(--warn); line-height: var(--lh-normal); }
-.sd-dt-cta { display: flex; gap: var(--sp-8); flex-wrap: wrap; padding-top: var(--sp-12); border-top: var(--bw) solid var(--el-fill-color-light); }
 
 /* 明细表：细分割线、无网格与斑马纹、克制的合计行强调 */
 .sd-table-panel, .sd-rider-body {
@@ -1260,24 +1101,15 @@ onUnmounted(() => {
 .sd-sk-panel { height: 240px; border-radius: var(--r-modal); }
 @keyframes sd-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-@media (max-width: 1279px) {
-  .sd-board { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 1080px) {
   .sd-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sd-st-row { grid-template-columns: minmax(90px, 1fr) minmax(120px, 1.4fr) 72px; }
-  .sd-st-badge { display: none; }
 }
 @media (max-width: 680px) {
   .sd { padding: var(--sp-12); gap: var(--sp-12); }
   .sd-title { font-size: 19px; }
-  .sd-dt-top { flex-direction: column; align-items: flex-start; }
-  .sd-st-row { grid-template-columns: minmax(90px, 1fr) auto; }
-  .sd-st-row > :nth-child(2) { display: none; }
   .sd-sk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sd-live.is-busy .sd-live-dot, .sd-sk-card, .sd-sk-panel { animation: none; }
-  .sd-st-row { transition: none; }
 }
 </style>

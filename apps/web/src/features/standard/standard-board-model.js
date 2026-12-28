@@ -136,42 +136,6 @@ export function sortRows(list, prop, order) {
   return arr;
 }
 
-export const OVERVIEW_SORTS = [
-  { value: 'risk', label: '风险优先（低于门槛置顶）' },
-  { value: 'achieved_asc', label: '达成率升序' },
-  { value: 'achieved_desc', label: '达成率降序' },
-  { value: 'schedule_desc', label: '排班满足率降序' },
-  { value: 'target_desc', label: '天应排降序' },
-  { value: 'name', label: '站点名' },
-];
-
-/** 站点总览排序：默认按「低于门槛 + 达成率升序」，让最需要介入的站点排在最前 */
-export function sortOverview(list, sortBy, gradeCfg) {
-  const arr = list.slice();
-  const rateVal = (r) => (r.achieved_rate == null ? -Infinity : Number(r.achieved_rate));
-  switch (sortBy) {
-    case 'achieved_asc':
-      return arr.sort((a, b) => rateVal(a) - rateVal(b) || cmpVal(a.team_name, b.team_name));
-    case 'achieved_desc':
-      return arr.sort((a, b) => rateVal(b) - rateVal(a) || cmpVal(a.team_name, b.team_name));
-    case 'schedule_desc':
-      return arr.sort((a, b) => num(b.schedule_rate) - num(a.schedule_rate) || cmpVal(a.team_name, b.team_name));
-    case 'target_desc':
-      return arr.sort((a, b) => num(b.scale_target) - num(a.scale_target) || cmpVal(a.team_name, b.team_name));
-    case 'name':
-      return arr.sort((a, b) => cmpVal(a.team_name, b.team_name));
-    default:
-      return arr.sort((a, b) => {
-        const ba = boundsFor(a, gradeCfg);
-        const bb = boundsFor(b, gradeCfg);
-        const ra = ba ? rateVal(a) < ba.threshold : false;
-        const rb = bb ? rateVal(b) < bb.threshold : false;
-        if (ra !== rb) return ra ? -1 : 1;
-        return rateVal(a) - rateVal(b) || cmpVal(a.team_name, b.team_name);
-      });
-  }
-}
-
 export const STD_RANK = { '标准5': 5, '标准4': 4, '标准3': 3, '标准2': 2, '标准1': 1, '未达标': 0, '时长未知': -1, '背单时长未知': -2 };
 export function stdRank(label) { return STD_RANK[label] ?? -2; }
 export function stdType(label) {

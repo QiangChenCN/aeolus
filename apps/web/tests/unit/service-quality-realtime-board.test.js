@@ -92,15 +92,44 @@ describe('实时监控 → 服务质量看板（重设计）', () => {
     expect(text).toContain('更新时间 14:20:08');
     expect(text).toContain('达标按各站目标线');
     expect(text).toContain('86.03分');
-    expect(text).toContain('100 单 · T8 4 · 违规 5');
-    expect(text).toContain('200 单 · T8 2 · 违规 0');
     // 规模与风险条分项计数与 summarizeRows 字段一致
     expect(text).toContain('差评 1 ↗');
     expect(text).toContain('物流责取消 1 ↗');
     expect(text).toContain('提前点送达 2 ↗');
+    // 默认展示得分明细宽表：2 行站点，风险站置顶
+    const headers = w.findAll('.el-table__header th .cell').map((c) => c.text());
+    expect(headers).toContain('总分');
+    expect(headers).toContain('T8准时率得分');
+    const rowText = w.findAll('.el-table__body-wrapper tbody tr').map((r) => r.text());
+    expect(rowText.length).toBe(2);
+    // 明细表沿用工具栏排序（默认风险优先），不再被表格自带排序覆盖
+    expect(rowText[0]).toContain('黄江镇站');
+    expect(rowText[0]).toContain('72.5');
+    expect(rowText[1]).toContain('松山湖站');
     // 异常站点（违规+T8 更高）置顶
     expect(text.indexOf('黄江镇站')).toBeLessThan(text.indexOf('松山湖站'));
     expect(fetchAssessmentTeams).toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it('分段控制器只保留三档明细，不再有「站点总览」', async () => {
+    const router = makeRouter();
+    await router.push('/');
+    await router.isReady();
+    const w = mount(ServiceQualityRealtimeBoard, {
+      global: { plugins: [router], directives: { perm: {} } },
+    });
+    await flushPromises();
+    expect(w.findAll('.sq-seg .el-segmented__item-label').map((n) => n.text()))
+      .toEqual(['得分明细', '达成明细', '违规明细']);
+    expect(w.text()).not.toContain('站点总览');
+    expect(w.text()).not.toContain('站点风险列表');
+    expect(w.find('.sq-board').exists()).toBe(false);
+    expect(w.find('.sq-st-row').exists()).toBe(false);
+    expect(w.find('.sq-detail').exists()).toBe(false);
+    // 默认落在得分明细，明细表直接可见
+    expect(w.find('.sq-table-panel').exists()).toBe(true);
+    expect(w.find('.el-table').exists()).toBe(true);
     w.unmount();
   });
 

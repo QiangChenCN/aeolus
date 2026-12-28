@@ -89,46 +89,15 @@
   .chk{display:inline-flex;align-items:center;gap:5px;cursor:pointer;font-size:12px;color:var(--ink-sub);user-select:none}
 
   /* L2 双栏 */
-  .board{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:var(--sp-12);align-items:start}
   .panel{border:var(--bw) solid var(--line);border-radius:var(--r-modal);background:var(--white);box-shadow:var(--shadow);overflow:hidden}
   .panel-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-8);padding:var(--sp-12) var(--sp-16);border-bottom:var(--bw) solid var(--line-soft)}
   .panel-title{margin:0;font-size:15px;font-weight:700}
   .panel-sub{margin:2px 0 0;font-size:11px;color:var(--ink-mute)}
 
-  /* 站点风险列表 */
-  .st-list{display:flex;flex-direction:column}
-  .st-row{display:grid;grid-template-columns:minmax(110px,1.5fr) 88px 74px 1fr 118px;align-items:center;gap:var(--sp-10);padding:var(--sp-10) var(--sp-16);border-bottom:var(--bw) solid var(--line-soft);cursor:pointer;border-left:4px solid transparent;transition:background .14s}
-  .st-row:last-child{border-bottom:none}
-  .st-row:hover{background:var(--fill)}
-  .st-row.sel{background:var(--brand-soft);border-left-color:var(--brand)}
-  .st-row.risk{background:color-mix(in srgb,var(--bad) 3%,transparent)}
-  .st-row.risk.sel{background:var(--brand-soft)}
-  .st-row:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
-  .st-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .st-score{font-size:15px;font-weight:700;text-align:right}
-  .st-score.ok{color:var(--ok)} .st-score.warn{color:var(--warn)} .st-score.bad{color:var(--bad)} .st-score.deep{color:var(--deep)}
+  /* 明细表 */
   .st-wx{font-size:10px;padding:1px 6px;border-radius:var(--r-pill);text-align:center;white-space:nowrap;font-weight:600}
   .st-wx.normal{background:var(--ok-bg);color:var(--ok)} .st-wx.light{background:var(--fill);color:var(--ink-sub)}
   .st-wx.moderate{background:var(--warn-bg);color:var(--warn)} .st-wx.severe{background:var(--bad-bg);color:var(--bad)}
-  .st-meta{font-size:11px;color:var(--ink-sub);line-height:1.45}
-  .st-meta .b{color:var(--bad);font-weight:700}
-  .st-acts{display:flex;justify-content:flex-end;gap:var(--sp-8);font-size:11px}
-
-  /* 站点详情 */
-  .dt-body{padding:var(--sp-16);display:flex;flex-direction:column;gap:var(--sp-16)}
-  .dt-top{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-12);padding:var(--sp-12) var(--sp-16);border-radius:var(--r);background:var(--brand-soft)}
-  .dt-name{font-size:16px;font-weight:700}
-  .dt-score{font-size:26px;font-weight:700;color:var(--brand)}
-  .dt-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--sp-16)}
-  .dt-sec-h{font-size:12px;font-weight:700;color:var(--ink-sub);margin:0 0 var(--sp-8)}
-  .kv{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-8);padding:6px 0;border-bottom:var(--bw) solid var(--line-soft);font-size:12px}
-  .kv:last-child{border-bottom:none}
-  .kv span{color:var(--ink-sub);white-space:nowrap}
-  .kv b{font-weight:700;white-space:nowrap}
-  .dt-cta{display:flex;gap:var(--sp-8);flex-wrap:wrap;padding-top:var(--sp-12);border-top:var(--bw) solid var(--line-soft)}
-  .hint{font-size:11px;color:var(--ink-mute);line-height:1.6}
-
-  /* 明细表 */
   .tbl-wrap{overflow-x:auto}
   table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}
   th,td{padding:var(--sp-8) var(--sp-10);border-bottom:var(--bw) solid var(--line-soft);text-align:center}
@@ -144,8 +113,7 @@
 
   .empty{padding:var(--sp-32,32px) var(--sp-16);text-align:center;color:var(--ink-mute)}
 
-  @media(max-width:1279px){.board{grid-template-columns:minmax(0,1fr)}.dt-panel{display:none}.dt-panel.open{display:block}}
-  @media(max-width:1079px){.hero{grid-template-columns:repeat(2,minmax(0,1fr))}.st-row{grid-template-columns:minmax(100px,1.4fr) 72px 64px 1fr}.st-acts{display:none}}
+  @media(max-width:1079px){.hero{grid-template-columns:repeat(2,minmax(0,1fr))}}
   @media(max-width:679px){
     .page{padding:var(--sp-12);gap:var(--sp-12)}
     .ctx-title{font-size:19px}
@@ -225,8 +193,7 @@
   <!-- 视图与快筛 -->
   <div class="toolbar">
     <div class="seg" id="viewSeg" role="tablist" aria-label="视图切换">
-      <button type="button" role="tab" class="on" data-view="overview" aria-selected="true">站点总览</button>
-      <button type="button" role="tab" data-view="score" aria-selected="false">得分明细</button>
+      <button type="button" role="tab" class="on" data-view="score" aria-selected="true">得分明细</button>
       <button type="button" role="tab" data-view="rate" aria-selected="false">达成明细</button>
       <button type="button" role="tab" data-view="order" aria-selected="false">违规明细</button>
     </div>
@@ -243,24 +210,8 @@
   </div>
 
   <!-- L2 主内容 -->
-  <div id="overviewView" class="board">
-    <section class="panel" aria-label="站点风险列表">
-      <div class="panel-hd">
-        <h2 class="panel-title">站点风险列表</h2>
-        <span class="chip chip-neutral num" id="stationCount">12 个站点</span>
-      </div>
-      <div class="st-list" id="stList"></div>
-    </section>
-    <aside class="panel dt-panel" id="dtPanel" aria-label="站点详情">
-      <div class="panel-hd">
-        <div><h2 class="panel-title">站点诊断</h2><p class="panel-sub" id="dtSub">点击左侧站点行查看详情与下钻</p></div>
-        <button class="drill" id="dtClose" type="button" style="display:none">关闭</button>
-      </div>
-      <div class="dt-body" id="dtBody"></div>
-    </aside>
-  </div>
 
-  <section class="panel" id="tableView" style="display:none" aria-label="指标明细表">
+  <section class="panel" id="tableView" aria-label="指标明细表">
     <div class="panel-hd">
       <h2 class="panel-title" id="tblTitle">得分明细</h2>
     </div>
@@ -291,7 +242,7 @@ const toneText = {ok:'● 达标',warn:'▲ 预警',bad:'● 风险',deep:'● �
 const fmtInt = n => Number(n||0).toLocaleString('zh-CN');
 const fmtRate = (n,d=3) => n == null ? '—' : Number(n.toFixed(d)) + '%';
 
-let state = {site:'__all__',view:'overview',sort:'risk',onlyRisk:false,selected:11};
+let state = {site:'__all__',view:'score',sort:'risk',onlyRisk:false};
 const $=id=>document.getElementById(id);
 
 function filtered(){
@@ -351,39 +302,6 @@ function renderHero(){
     ['索赔',a.claim,'CLAIM'],['物流责取消',a.cancel,'CANCEL'],['提前点送达',a.early,'1039']
   ].map(([k,v,t])=>`<span>${k} <button type="button" class="drill num" data-drill="${t}" ${v?'':'disabled style="opacity:.45;cursor:default"'}>${fmtInt(v)} ↗</button></span>`).join('');
 }
-function renderList(){
-  const list = filtered();
-  $('stationCount').textContent = list.length+' 个站点';
-  $('stList').innerHTML = list.length ? list.map(r=>{
-    const v=violation(r), risk=r.t8_timeout>0||v>0;
-    return `<div class="st-row ${risk?'risk':''} ${String(state.selected)===String(r.team_id)?'sel':''}" tabindex="0" role="button" aria-selected="${String(state.selected)===String(r.team_id)}" data-team="${r.team_id}">
-      <span class="st-name" title="${r.team_name}">${r.team_name}</span>
-      <span class="st-score num ${toneOf(r.total_score)}">${r.total_score.toFixed(1)}</span>
-      <span><span class="st-wx ${r.weather_key}">${r.weather_level}</span></span>
-      <span class="st-meta num">${fmtInt(r.pushed)} 单 · T8 <b class="${r.t8_timeout?'b':''}">${r.t8_timeout}</b> · 违规 <b class="${v?'b':''}">${v}</b></span>
-      <span class="st-acts"><button type="button" class="drill" data-drill="COMPLAIN" data-team="${r.team_id}">违规明细 ↗</button></span>
-    </div>`;
-  }).join('') : '<div class="empty">当前筛选条件下暂无站点</div>';
-}
-function renderDetail(){
-  const r = STATIONS.find(x=>String(x.team_id)===String(state.selected));
-  $('dtClose').style.display = r?'inline':'none';
-  if(!r){ $('dtSub').textContent='点击左侧站点行查看详情与下钻'; $('dtBody').innerHTML='<div class="empty">未选中站点</div>'; return; }
-  $('dtSub').textContent = `${r.team_name} · ${r.weather_level} · 推配送 ${fmtInt(r.pushed)} 单`;
-  const scores=[['总分',r.total_score],['T8准时率得分',r.t8_ontime_score],['物流妥投率得分',r.fulfillment_score],['不满意得分',r.unsat_score],['复合超时时长得分',r.compound_overtime_score]];
-  const rates=[['T8准时率',fmtRate(r.t8_ontime_rate,2),'该站目标线',toneOf(r.t8_ontime_score)],['物流妥投率',fmtRate(r.fulfillment_rate,3),'该站目标线',toneOf(r.fulfillment_score)],['不满意率',fmtRate(r.unsat_rate,3),'该站目标线',toneOf(r.unsat_score)],['复合超时时长',r.avg_compound_overtime_sec+' 秒','该站目标线',toneOf(r.compound_overtime_score)]];
-  $('dtBody').innerHTML=`
-    <div class="dt-top"><div><div class="dt-name">${r.team_name}</div><div class="hint">预估得分 · 按该站目标线计算（日型 × 天气分层）</div></div><div class="dt-score num">${r.total_score.toFixed(1)}<small style="font-size:12px"> 分</small></div></div>
-    <div class="dt-grid">
-      <div><h3 class="dt-sec-h">预估得分构成</h3>${scores.map(([k,v])=>`<div class="kv"><span>${k}</span><b class="num ${toneOf(v)}">${v}</b></div>`).join('')}</div>
-      <div><h3 class="dt-sec-h">达成率与目标线</h3>${rates.map(([k,v,t,tone])=>`<div class="kv"><span title="目标线 ${t}">${k}</span><b class="num ${tone}">${v}</b></div>`).join('')}</div>
-    </div>
-    <div class="hint">扣分主因：${scores.slice(1).filter(([,v])=>v<100).map(([k,v])=>`${k} ${v}`).join(' · ')||'无扣分'}</div>
-    <div class="dt-cta">
-      <button type="button" class="ctl" data-drill="COMPLAIN" data-team="${r.team_id}">查看违规处罚明细 ↗</button>
-      <button type="button" class="ctl" data-drill="timeout" data-team="${r.team_id}">查看超时运单明细 ↗</button>
-    </div>`;
-}
 function renderTable(){
   const list = filtered();
   const v = state.view;
@@ -406,18 +324,19 @@ function renderTable(){
     order:r=>`<td>${link(r.early_delivered,r.team_id,'1039')}</td><td>${link(r.t8_timeout,r.team_id,'timeout')}</td><td>${link(r.gaobi_order,r.team_id,'timeout')}</td><td>${link(r.false_report_slow_unfinished,r.team_id,'1004')}</td><td>${link(r.cancel_liable,r.team_id,'CANCEL')}</td><td>${link(r.gaobi_cancel_liable,r.team_id,'CANCEL')}</td><td>${link(r.complaint,r.team_id,'COMPLAIN')}</td><td>${link(r.bad_review,r.team_id,'BAD_REVIEW')}</td><td>${link(r.claim,r.team_id,'CLAIM')}</td>`,
   }[v];
   const link=(n,team,t)=>n>0?`<button type="button" class="drill num" data-drill="${t}" data-team="${team}">${n} ↗</button>`:`<span style="color:var(--ink-dim)">0</span>`;
-  const pre = v==='rate' ? `<td class="num">${(r.early_delivered*2+r.cancel_liable+r.bad_review+r.complaint+r.claim)/r.pushed*100>10?'偏高':'正常'}</td>` : '';
   $('tblWrap').innerHTML = `<table><thead><tr>${cols}</tr><tr>${sub}</tr></thead><tbody>${
-    list.map(r=>`<tr class="${String(state.selected)===String(r.team_id)?'sel':''}" data-team="${r.team_id}">
-      <td class="name">${r.team_name}</td><td class="num">${fmtInt(r.pushed)}</td><td class="num">${fmtInt(r.completed)}</td><td><span class="st-wx ${r.weather_key}">${r.weather_level}</span></td>${pre}${cells(r)}</tr>`).join('')
+    list.map(r=>{
+      const pre = v==='rate'
+        ? `<td class="num">${((r.early_delivered*2+r.cancel_liable+r.bad_review+r.complaint+r.claim)/r.pushed*100>10)?'偏高':'正常'}</td>`
+        : '';
+      return `<tr data-team="${r.team_id}">
+      <td class="name">${r.team_name}</td><td class="num">${fmtInt(r.pushed)}</td><td class="num">${fmtInt(r.completed)}</td><td><span class="st-wx ${r.weather_key}">${r.weather_level}</span></td>${pre}${cells(r)}</tr>`;
+    }).join('')
   }</tbody></table>`;
 }
 function render(){
   renderHero();
-  const isOverview = state.view==='overview';
-  $('overviewView').style.display = isOverview?'grid':'none';
-  $('tableView').style.display = isOverview?'none':'block';
-  if(isOverview){renderList();renderDetail();} else renderTable();
+  renderTable();
 }
 // 交互绑定
 init();
@@ -428,7 +347,6 @@ function init(){
     const hit=STATIONS.find(r=>r.team_name===ss.value.trim()||String(r.team_id)===ss.value.trim());
     state.site=hit?String(hit.team_id):'__all__';
     ss.value=hit?hit.team_name:'全部站点（12）';
-    if(hit) state.selected=Number(hit.team_id);
     render();
   };
   $('autoBtn').onclick=()=>{
@@ -442,14 +360,10 @@ function init(){
     document.querySelectorAll('#viewSeg button').forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-selected',on)});render()};
   $('onlyRisk').onchange=e=>{state.onlyRisk=e.target.checked;render()};
   $('sortSel').onchange=e=>{state.sort=e.target.value;render()};
-  $('dtClose').onclick=()=>{state.selected=null;renderList();renderDetail()};
   document.addEventListener('click',e=>{
     const d=e.target.closest('[data-drill]');
     if(d){e.stopPropagation();alert('原型演示：跳转下钻看板 · 类型/分类='+d.dataset.drill+(d.dataset.team?' · 站点ID='+d.dataset.team:''));return}
-    const row=e.target.closest('[data-team]');
-    if(row&&!row.closest('#dtPanel')){state.selected=Number(row.dataset.team);renderList();renderDetail();$('dtPanel').classList.add('open')}
   });
-  document.addEventListener('keydown',e=>{const row=e.target.closest('.st-row[data-team]');if(row&&(e.key==='Enter'||e.key===' ')){e.preventDefault();state.selected=Number(row.dataset.team);renderList();renderDetail();$('dtPanel').classList.add('open')}if(e.key==='Escape'&&state.selected){state.selected=null;renderList();renderDetail();$('dtPanel').classList.remove('open')}});
   render();
 }
 </script>
