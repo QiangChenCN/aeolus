@@ -72,7 +72,7 @@ function mountView() {
 }
 
 async function switchView(w, label) {
-  const idx = ['站点总览', '站点看板', '骑手看板'].indexOf(label);
+  const idx = ['站点看板', '骑手看板'].indexOf(label);
   await w.findAll('.el-segmented__item-input')[idx].trigger('change');
   await flushPromises();
 }
@@ -87,7 +87,7 @@ describe('实时监控 → 标准达成看板（重设计）', () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  it('总览口径、风险排序、站点看板与骑手看板既有功能完整保留', async () => {
+  it('站点看板与骑手看板既有功能完整保留', async () => {
     const w = mountView();
     await flushPromises();
     const text = w.text();
@@ -101,8 +101,8 @@ describe('实时监控 → 标准达成看板（重设计）', () => {
     expect(mocks.fetchStandardStationReport).toHaveBeenCalled();
     expect(mocks.fetchStandardGradeGlobal).toHaveBeenCalled();
 
-    // 站点看板：原 11 列与合计行保留
-    await switchView(w, '站点看板');
+    // 站点看板：原 11 列与合计行保留（默认视图）
+    expect(w.find('.sd-table-panel').exists()).toBe(true);
     const headers = w.findAll('.el-table__header th .cell').map((c) => c.text());
     for (const label of [
       '站点', '天应排', '门槛', '封顶', '排班', '排班满足率', '有单', '达标', '达成率',
@@ -137,10 +137,37 @@ describe('实时监控 → 标准达成看板（重设计）', () => {
     });
     const w = mountView();
     await flushPromises();
-    await switchView(w, '站点看板');
     const cells = w.findAll('td.sd-station-col');
     expect(cells.map((c) => c.text()).join('\n')).toContain(longName);
     expect(w.find('td.sd-station-col .el-tooltip').exists()).toBe(false);
+    w.unmount();
+  });
+
+  it('分段控制器只保留站点看板与骑手看板，不再有「站点总览」', async () => {
+    const w = mountView();
+    await flushPromises();
+    expect(w.findAll('.sd-seg .el-segmented__item-label').map((n) => n.text()))
+      .toEqual(['站点看板', '骑手看板']);
+    expect(w.text()).not.toContain('站点总览');
+    expect(w.find('.sd-board').exists()).toBe(false);
+    expect(w.find('.sd-st-row').exists()).toBe(false);
+    expect(w.find('.sd-detail').exists()).toBe(false);
+    // 默认落在站点看板（站点报表）
+    expect(w.find('.sd-table-panel').exists()).toBe(true);
+    w.unmount();
+  });
+
+  it('站点看板支持「仅看低于门槛」筛选，合计行始终保留', async () => {
+    const w = mountView();
+    await flushPromises();
+    expect(w.find('.sd-chk').exists()).toBe(true);
+    await w.find('.sd-chk input').setValue(true);
+    await flushPromises();
+    const bodyText = w.findAll('.el-table__body tr').map((r) => r.text()).join('\n');
+    // 黄江镇站 70% < 门槛 80% → 保留；松山湖站 90% ≥ 门槛 → 被过滤
+    expect(bodyText).toContain('黄江镇站');
+    expect(bodyText).not.toContain('松山湖站');
+    expect(w.find('tr.sd-total-row').exists()).toBe(true);
     w.unmount();
   });
 

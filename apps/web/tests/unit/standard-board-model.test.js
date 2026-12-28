@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ALL_SENTINEL, apiErrorOf, boundsFor, cmpVal, countBounds, fmtDur, fmtPct,
-  gradientRateColor, humanizeErr, riderSortVal, sortOverview, sortRows, totalRowOf,
+  gradientRateColor, humanizeErr, riderSortVal, sortRows, totalRowOf,
 } from '../../src/features/standard/standard-board-model.js';
 
 const GRADE_CFG = {
@@ -62,11 +62,10 @@ describe('标准达成看板派生模型', () => {
     )).toBe(null);
   });
 
-  it('风险优先排序把低于门槛的站点置顶，并支持其他排序键', () => {
-    expect(sortOverview(ROWS, 'risk', GRADE_CFG).map((r) => r.team_id)).toEqual(['11', '12']);
-    expect(sortOverview(ROWS, 'achieved_desc', GRADE_CFG).map((r) => r.team_id)).toEqual(['12', '11']);
-    expect(sortOverview(ROWS, 'target_desc', GRADE_CFG).map((r) => r.team_id)).toEqual(['11', '12']);
+  it('站点明细排序按列升序/降序生效', () => {
     expect(sortRows(ROWS, 'achieved_rate', 'ascending').map((r) => r.team_id)).toEqual(['11', '12']);
+    expect(sortRows(ROWS, 'achieved_rate', 'descending').map((r) => r.team_id)).toEqual(['12', '11']);
+    expect(sortRows(ROWS, '', '').map((r) => r.team_id)).toEqual(['11', '12']);
   });
 
   it('格式化与骑手排序维持原口径', () => {
