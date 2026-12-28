@@ -104,7 +104,7 @@
 
     <el-dialog
       v-model="formVisible" class="rm-form-dialog"
-      :title="isRehire ? '复职登记' : '新增骑手'"
+      :title="isRehire ? '复职登记' : isEdit ? '编辑骑手' : '新增骑手'"
       top="5vh" destroy-on-close :close-on-click-modal="false"
       :close-on-press-escape="!saving" :show-close="!saving" :before-close="onFormBeforeClose"
     >
@@ -124,7 +124,7 @@
         <el-divider content-position="left" class="rm-group-title">基本信息</el-divider>
         <div class="rm-form-grid">
           <el-form-item label="骑手ID" prop="knightId">
-            <el-input v-model="form.knightId" placeholder="风神 knightId" :readonly="isRehire" />
+            <el-input v-model="form.knightId" placeholder="风神 knightId" :readonly="isRehire || isEdit" />
           </el-form-item>
           <el-form-item label="骑手姓名" prop="staffName">
             <el-input v-model="form.staffName" placeholder="骑手姓名" maxlength="30" />
@@ -170,7 +170,16 @@
             />
           </el-form-item>
           <el-form-item v-if="form.settlementMethod" label="结算单价">
-            <el-input v-model="form.settlementPrice" placeholder="选填" />
+            <el-input
+              v-if="!priceMaskedForEdit" v-model="form.settlementPrice" placeholder="选填"
+            />
+            <div v-else class="rp-price-unlock">
+              <el-button
+                link type="primary" size="small" :loading="editRow ? priceLoading[editRow.knightId] : false"
+                @click="revealEditPrice"
+              >查看真实单价</el-button>
+              <span class="form-tip">未查看前留空不会覆盖原单价</span>
+            </div>
           </el-form-item>
         </div>
 
@@ -182,7 +191,14 @@
             </el-select>
           </el-form-item>
           <el-form-item label="证件号">
-            <el-input v-model="form.idNumber" placeholder="选填" />
+            <el-input v-if="!idNumberMaskedForEdit" v-model="form.idNumber" placeholder="选填" />
+            <div v-else class="rp-price-unlock">
+              <el-button
+                link type="primary" size="small" :loading="editRow ? idNumberLoading[editRow.knightId] : false"
+                @click="revealEditIdNumber"
+              >查看真实证件号</el-button>
+              <span class="form-tip">未查看前留空不会覆盖原证件号</span>
+            </div>
           </el-form-item>
           <el-form-item label="入职日期">
             <el-date-picker v-model="form.entryDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
@@ -204,7 +220,7 @@
           <div class="rm-form-actions">
             <el-button :disabled="saving || !!submitSuccess" @click="requestCloseForm">取消</el-button>
             <el-button type="primary" :loading="saving" :disabled="saving || !!submitSuccess" @click="submitForm">
-              {{ isRehire ? '确认复职' : '新增' }}
+              {{ isRehire ? '确认复职' : isEdit ? '保存' : '新增' }}
             </el-button>
           </div>
         </div>
@@ -241,8 +257,11 @@
         <el-form-item label="删号日期">
           <el-date-picker v-model="leaveForm.deleteAccountDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
         </el-form-item>
-        <el-form-item label="删号操作人" required>
-          <el-input v-model="leaveForm.deleteOperator" placeholder="请输入删号操作人" />
+        <el-form-item label="删号操作人" :required="!!leaveForm.deleteAccountDate">
+          <el-input
+            v-model="leaveForm.deleteOperator"
+            :placeholder="leaveForm.deleteAccountDate ? '请输入删号操作人' : '选填，填写删号日期后必填'"
+          />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -285,9 +304,9 @@
 
     <el-drawer
       v-model="detailVisible" class="rm-profile-drawer" size="min(640px, 100vw)"
-      :title="profileEditMode ? '骑手档案 · 编辑' : '骑手档案'"
+      title="骑手档案"
       :modal="false" modal-penetrable :close-on-click-modal="false" :lock-scroll="false"
-      :close-on-press-escape="!saving" :before-close="onDrawerBeforeClose" @close="onDrawerClosed"
+      @close="onDrawerClosed"
     >
       <div v-if="selected" class="rp-shell">
         <!-- 固定身份区：姓名/状态/ID 为最高视觉优先级，滚动时始终可见 -->
@@ -304,169 +323,11 @@
               <span>骑手ID {{ selected.knightId || '—' }}</span>
             </div>
           </div>
-          <el-segmented
-            :model-value="profileEditMode ? 'edit' : 'view'"
-            size="small"
-            :options="[{ label: '查看', value: 'view' }, { label: '编辑', value: 'edit' }]"
-            :disabled="saving || !canWrite || riderState(selected) === 'leave'"
-            @change="onProfileModeChange"
-          />
-        </div>
-
-        <!-- 错误/编辑提示固定在滚动区外，避免被底部操作栏或折叠内容遮挡 -->
-        <div v-if="submitError || profileEditMode" class="rp-banner">
-          <el-alert
-            v-if="submitError" class="rp-error" type="error" :closable="false" show-icon
-            :title="submitError"
-          />
-          <div v-else-if="profileEditMode" class="rp-edit-tip">
-            <el-icon><EditPen /></el-icon>
-            <span>编辑模式 · 点击底部「保存」后生效，未保存修改不会写入档案</span>
-          </div>
         </div>
 
         <!-- 唯一滚动容器：分组内容与长历史记录都在此区域内滚动 -->
-        <div ref="profileScrollRef" class="rp-scroll">
-          <el-form
-            v-if="profileEditMode" ref="drawerFormRef" :model="form" :rules="formRules"
-            label-position="top" class="rp-form" @submit.prevent="submitDrawerForm"
-          >
-            <el-collapse v-model="profileOpenGroups" class="rp-collapse">
-              <el-collapse-item name="basic">
-                <template #title>
-                  <span class="rp-group-label"><el-icon><User /></el-icon>基本信息<i>身份与归属</i></span>
-                </template>
-                <div class="rp-form-grid">
-                  <el-form-item label="骑手姓名" prop="staffName">
-                    <el-input v-model="form.staffName" placeholder="骑手姓名" maxlength="30" />
-                  </el-form-item>
-                  <el-form-item label="骑手ID" prop="knightId">
-                    <el-input v-model="form.knightId" readonly placeholder="风神 knightId" />
-                  </el-form-item>
-                  <el-form-item label="站点">
-                    <el-select v-model="form.departmentId" placeholder="选择站点" clearable filterable style="width: 100%" @change="onDepartmentChange">
-                      <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="手机号">
-                    <el-input v-model="form.mobile" placeholder="选填，手机号" maxlength="20" />
-                  </el-form-item>
-                  <el-form-item label="骑手属性" class="rp-form-full">
-                    <el-select v-model="form.riderAttribute" placeholder="请选择" clearable style="width: 100%" @change="onRiderAttributeChange">
-                      <el-option v-for="v in RIDER_ATTRIBUTES" :key="v" :label="v" :value="v" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="入职来源">
-                    <el-select v-model="form.entrySource" placeholder="请选择" clearable style="width: 100%">
-                      <el-option v-for="v in ENTRY_SOURCES" :key="v" :label="v" :value="v" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="来源详情">
-                    <el-input v-model="form.sourceDetail" placeholder="选填" />
-                  </el-form-item>
-                  <el-form-item label="备注" class="rp-form-full">
-                    <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="选填" />
-                  </el-form-item>
-                </div>
-              </el-collapse-item>
-
-              <el-collapse-item name="cert">
-                <template #title>
-                  <span class="rp-group-label"><el-icon><Postcard /></el-icon>证件资料<i>实名信息</i></span>
-                </template>
-                <div class="rp-form-grid">
-                  <el-form-item label="证件类型">
-                    <el-select v-model="form.idType" placeholder="请选择" style="width: 100%">
-                      <el-option v-for="v in ID_TYPES" :key="v" :label="v" :value="v" />
-                    </el-select>
-                  </el-form-item>
-                  <el-form-item label="证件号">
-                    <el-input v-model="form.idNumber" placeholder="选填" />
-                  </el-form-item>
-                </div>
-              </el-collapse-item>
-
-              <el-collapse-item name="work">
-                <template #title>
-                  <span class="rp-group-label"><el-icon><Briefcase /></el-icon>工作状态<i>入职 · 结算 · 异动</i></span>
-                </template>
-                <div class="rp-form-grid">
-                  <div class="rp-form-note rp-form-full">
-                    当前状态：<span class="rm-state" :class="'rm-state--' + riderState(selected)">
-                      <i class="rm-state-dot" />{{ stateLabel(riderState(selected)) }}
-                    </span>
-                    <span>（状态变更请通过底部「调站 / 办理离职 / 复职登记」操作）</span>
-                  </div>
-                  <el-form-item label="入职日期">
-                    <el-date-picker v-model="form.entryDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
-                  </el-form-item>
-                  <el-form-item v-if="form.preLeaveDate" label="预离职日期" class="rp-form-full">
-                    <el-date-picker v-model="form.preLeaveDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
-                  </el-form-item>
-                  <template v-if="form.riderAttribute === '兼职'">
-                    <el-form-item label="结算方式">
-                      <el-select v-model="form.settlementMethod" placeholder="请选择" clearable style="width: 100%" @change="onSettlementMethodChange">
-                        <el-option v-for="v in SETTLEMENT_METHODS" :key="v" :label="v" :value="v" />
-                      </el-select>
-                      <el-input
-                        v-if="form.settlementMethod === '其他'" v-model="form.settlementOther"
-                        class="form-gap" placeholder="请输入结算方式"
-                      />
-                    </el-form-item>
-                    <el-form-item label="结算单价">
-                      <el-input
-                        v-if="!priceMasked(selected)" v-model="form.settlementPrice" placeholder="选填"
-                      />
-                      <div v-else class="rp-price-unlock">
-                        <el-button
-                          link type="primary" size="small" :loading="priceLoading[selected.knightId]"
-                          @click="revealProfilePrice"
-                        >查看真实单价</el-button>
-                        <span class="form-tip">未查看前留空不会覆盖原单价</span>
-                      </div>
-                    </el-form-item>
-                  </template>
-                  <div v-else class="rp-form-note rp-form-full">仅「兼职」属性可填写结算方式与结算单价。</div>
-                </div>
-              </el-collapse-item>
-
-              <el-collapse-item name="history">
-                <template #title>
-                  <span class="rp-group-label"><el-icon><Clock /></el-icon>历史记录<i>{{ historyRows.length }} 条事件</i></span>
-                </template>
-                <div class="rp-history-head">
-                  <span>入离职 / 调站 / 补正事件</span>
-                  <el-segmented v-model="historyFilter" size="small" :options="[
-                    { label: '全部', value: 'all' },
-                    { label: '入离职', value: 'life' },
-                    { label: '调站', value: 'transfer' },
-                    { label: '补正', value: 'correction' },
-                  ]" />
-                </div>
-                <div v-loading="historyLoading" class="rm-timeline">
-                  <el-timeline v-if="filteredHistory.length">
-                    <el-timeline-item
-                      v-for="e in filteredHistory" :key="e.id"
-                      :timestamp="e.effectiveFrom || e.recordedAt" placement="top"
-                      :type="eventDot(e.eventType)"
-                    >
-                      <div class="rm-event-title">
-                        {{ eventLabel(e.eventType) }}
-                        <span class="rm-event-source">{{ sourceLabel(e.source) }}</span>
-                      </div>
-                      <div v-for="item in eventItems(e)" :key="item.label" class="rm-event-line">
-                        <span>{{ item.label }}</span><b>{{ item.value }}</b>
-                      </div>
-                      <div class="rm-event-meta">{{ e.recordedAt }} · {{ e.actor || '—' }}</div>
-                    </el-timeline-item>
-                  </el-timeline>
-                  <el-empty v-else description="暂无生命周期记录" :image-size="60" />
-                </div>
-              </el-collapse-item>
-            </el-collapse>
-          </el-form>
-
-          <el-collapse v-else v-model="profileOpenGroups" class="rp-collapse">
+        <div class="rp-scroll">
+          <el-collapse v-model="profileOpenGroups" class="rp-collapse">
             <el-collapse-item name="basic">
               <template #title>
                 <span class="rp-group-label"><el-icon><User /></el-icon>基本信息<i>身份与归属</i></span>
@@ -579,22 +440,13 @@
         </div>
       </div>
 
-      <!-- 固定底部操作栏：查看/编辑两态各自聚合主操作 -->
+      <!-- 固定底部操作栏：聚合档案的编辑与状态变更入口 -->
       <template #footer>
         <div v-if="selected" class="rp-footer">
-          <div class="rp-footer-status" :class="{ 'is-error': !!submitError, 'is-success': !!submitSuccess }">
-            <template v-if="saving"><el-icon class="is-loading"><Loading /></el-icon> 正在保存…</template>
-            <template v-else-if="submitError"><el-icon><WarningFilled /></el-icon> 保存失败，请修改后重试</template>
-            <template v-else-if="submitSuccess"><el-icon><CircleCheck /></el-icon> {{ submitSuccess }}</template>
-            <template v-else-if="profileEditMode">{{ isFormDirty() ? '有未保存的修改' : '编辑资料 · 保存后立即生效' }}</template>
-            <template v-else>更新于 {{ displayCell(selected, 'refreshedAt') }}</template>
-          </div>
+          <div class="rp-footer-status">更新于 {{ displayCell(selected, 'refreshedAt') }}</div>
           <div class="rp-footer-actions">
-            <template v-if="profileEditMode">
-              <el-button :disabled="saving || !!submitSuccess" @click="cancelProfileEdit">取消</el-button>
-              <el-button type="primary" :loading="saving" :disabled="saving || !!submitSuccess" @click="submitDrawerForm">保存</el-button>
-            </template>
-            <template v-else-if="canWrite && riderState(selected) !== 'leave'">
+            <template v-if="canWrite && riderState(selected) !== 'leave'">
+              <el-button size="small" type="primary" plain @click="openEdit(selected)">编辑</el-button>
               <el-button size="small" @click="openTransfer(selected)">调站</el-button>
               <el-button size="small" type="danger" plain @click="openLeave(selected)">办理离职</el-button>
             </template>
@@ -653,7 +505,7 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { Search, Plus, EditPen, Loading, CircleCheck, WarningFilled, User, Postcard, Briefcase, Clock, View, Hide } from '@element-plus/icons-vue';
 import {
@@ -717,9 +569,14 @@ const idNumberLoading = reactive({});
 const formVisible = ref(false);
 const isEdit = ref(false);
 const isRehire = ref(false);
+/** 编辑弹窗打开的原始行，用于判断结算单价/证件号是否需要脱敏解锁。 */
+const editRow = ref(null);
+const priceMaskedForEdit = computed(() => !!(isEdit.value && editRow.value && priceMasked(editRow.value)));
+const idNumberMaskedForEdit = computed(() => !!(isEdit.value && editRow.value
+  && String(editRow.value.idNumber || '').includes('*')
+  && revealedIdNumbers[editRow.value.knightId] === undefined));
 const saving = ref(false);
 const formRef = ref(null);
-const drawerFormRef = ref(null);
 const submitError = ref('');
 const submitSuccess = ref('');
 /** 打开弹窗时的表单快照，用于判断是否有未保存改动。 */
@@ -759,10 +616,7 @@ const transferForm = reactive({
 });
 
 const detailVisible = ref(false);
-const profileEditMode = ref(false);
-const profileScrollRef = ref(null);
 const PROFILE_GROUPS = ['basic', 'cert', 'work', 'history'];
-const PROFILE_EDIT_GROUPS = ['basic', 'cert', 'work'];
 const profileOpenGroups = ref([...PROFILE_GROUPS]);
 
 /** 右侧档案面板：选中骑手 + 该骑手的生命周期事件。 */
@@ -903,8 +757,11 @@ async function revealIdNumber(row) {
       ElMessage.warning('该骑手暂无证件号');
       return;
     }
+    if (value.includes('*')) {
+      ElMessage.warning('上游仅提供脱敏证件号，暂无未脱敏号码');
+      return;
+    }
     revealedIdNumbers[kid] = value;
-    if (value.includes('*')) ElMessage.warning('上游仅提供脱敏证件号，暂无未脱敏号码');
   } catch (e) {
     ElMessage.error(e.message || '查看证件号失败');
   } finally {
@@ -916,6 +773,14 @@ function toggleIdNumber(row) {
   if (!row?.knightId) return;
   if (idNumberRevealed(row)) delete revealedIdNumbers[row.knightId];
   else revealIdNumber(row);
+}
+
+async function revealEditIdNumber() {
+  if (!editRow.value) return;
+  await revealIdNumber(editRow.value);
+  if (revealedIdNumbers[editRow.value.knightId] !== undefined) {
+    form.idNumber = revealedIdNumbers[editRow.value.knightId];
+  }
 }
 
 async function loadTeams() {
@@ -984,10 +849,8 @@ function syncSelection() {
 }
 
 function openDetail(row) {
-  clearRevealTimer();
   selected.value = row;
   detailVisible.value = true;
-  profileEditMode.value = false;
   profileOpenGroups.value = [...PROFILE_GROUPS];
   clearFormFeedback();
   historyFilter.value = 'all';
@@ -998,113 +861,20 @@ function onDocumentClick(event) {
   if (!detailVisible.value) return;
   const target = event.target;
   if (!(target instanceof Element)) return;
-  // 弹窗/确认框/下拉浮层/表格行内的点击都不应关闭抽屉；编辑中有未保存改动时也不让点外部绕过确认。
+  // 弹窗/确认框/下拉浮层/表格行内的点击都不应关闭抽屉。
   if (target.closest('.rm-profile-drawer, .el-dialog, .el-overlay, .el-popper, .el-table__row')) return;
-  if (profileEditMode.value && isFormDirty()) return;
   detailVisible.value = false;
 }
 
-function onDrawerBeforeClose(done) {
-  if (saving.value) { ElMessage.warning('正在保存，请稍候'); return; }
-  if (profileEditMode.value && isFormDirty()) {
-    ElMessageBox.confirm('填写内容尚未保存，确定放弃本次编辑吗？', '放弃编辑', {
-      type: 'warning', confirmButtonText: '放弃', cancelButtonText: '继续填写',
-    }).then(() => {
-      clearFormFeedback();
-      profileEditMode.value = false;
-      done();
-    }).catch(() => {});
-    return;
-  }
-  clearFormFeedback();
-  profileEditMode.value = false;
-  done();
-}
-
 function onDrawerClosed() {
-  clearRevealTimer();
-  profileEditMode.value = false;
   clearFormFeedback();
 }
 
-function onProfileModeChange(mode) {
-  if (mode === 'edit') openProfileEdit();
-  else cancelProfileEdit();
-}
-
-/** 抽屉内联编辑：复用弹窗的 form / 校验规则 / 保存接口，保持业务口径一致。 */
-function openProfileEdit() {
-  if (!selected.value || !canWrite.value || riderState(selected.value) === 'leave') return;
-  isEdit.value = true;
-  isRehire.value = false;
-  fillFormFromRow(selected.value);
-  if (revealedPrices[selected.value.knightId] !== undefined) {
-    form.settlementPrice = revealedPrices[selected.value.knightId] || '';
-  }
-  prepareFormDialog();
-  profileOpenGroups.value = [...PROFILE_EDIT_GROUPS];
-  profileEditMode.value = true;
-  if (profileScrollRef.value) profileScrollRef.value.scrollTop = 0;
-}
-
-function cancelProfileEdit() {
-  if (saving.value) return;
-  if (submitSuccess.value || !isFormDirty()) {
-    profileEditMode.value = false;
-    clearFormFeedback();
-    return;
-  }
-  ElMessageBox.confirm('填写内容尚未保存，确定放弃本次编辑吗？', '放弃编辑', {
-    type: 'warning', confirmButtonText: '放弃', cancelButtonText: '继续填写',
-  }).then(() => {
-    profileEditMode.value = false;
-    clearFormFeedback();
-  }).catch(() => {});
-}
-
-async function submitDrawerForm() {
-  if (saving.value || submitSuccess.value) return;
-  submitError.value = '';
-  if (drawerFormRef.value) {
-    const valid = await new Promise((resolve) => drawerFormRef.value.validate((ok) => resolve(!!ok)));
-    if (!valid) {
-      submitError.value = '请先修正标红的必填项';
-      ElMessage.warning(submitError.value);
-      await revealProfileErrors();
-      return;
-    }
-  }
-  await onSave();
-}
-
-/** 校验失败时展开所有分组并滚到首个错误字段，避免折叠区把错误提示藏起来。 */
-let revealTimer = null;
-async function revealProfileErrors() {
-  profileOpenGroups.value = [...PROFILE_GROUPS];
-  await nextTick();
-  const scrollToFirstError = () => {
-    const box = profileScrollRef.value;
-    if (!box || !box.isConnected) return;
-    const firstError = box.querySelector('.el-form-item.is-error');
-    if (!firstError) return;
-    box.scrollTop = Math.max(0, firstError.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 24);
-  };
-  scrollToFirstError();
-  // 折叠组展开有过渡动画，且错误文案延迟 ~100ms 出现，动画结束后再定位一次。
-  clearTimeout(revealTimer);
-  revealTimer = window.setTimeout(scrollToFirstError, 320);
-}
-
-function clearRevealTimer() {
-  clearTimeout(revealTimer);
-  revealTimer = null;
-}
-
-async function revealProfilePrice() {
-  if (!selected.value) return;
-  await revealPrice(selected.value);
-  if (revealedPrices[selected.value.knightId] !== undefined) {
-    form.settlementPrice = revealedPrices[selected.value.knightId] || '';
+async function revealEditPrice() {
+  if (!editRow.value) return;
+  await revealPrice(editRow.value);
+  if (revealedPrices[editRow.value.knightId] !== undefined) {
+    form.settlementPrice = revealedPrices[editRow.value.knightId] || '';
   }
 }
 
@@ -1129,19 +899,31 @@ function eventDot(t) {
 
 function eventItems(e) {
   const p = e.payload || {};
+  if (e.eventType === 'correction') {
+    const changes = Array.isArray(p.changes)
+      ? p.changes
+      : (p.field ? [{ field: p.field, label: p.field, oldValue: p.oldValue, newValue: p.newValue }] : []);
+    const items = changes.map((c) => {
+      const label = c.label || c.field || '字段';
+      return {
+        label: c.sensitive ? `${label}（脱敏）` : label,
+        value: `${c.oldValue || '—'} → ${c.newValue || '—'}`,
+      };
+    });
+    return items.length ? items : [{ label: '日期', value: e.effectiveFrom || '—' }];
+  }
   const items = [];
   if (p.toDepartmentName || p.departmentName) items.push({ label: '站点', value: p.toDepartmentName || p.departmentName });
   if (p.applyDate) items.push({ label: '离职申请日期', value: p.applyDate });
   if (p.preLeaveDate) items.push({ label: '预离职日期', value: p.preLeaveDate });
   if (e.eventType === 'leave' && p.dimissionMessage) items.push({ label: '离职原因', value: p.dimissionMessage });
-  if (p.field) items.push({ label: '补正', value: `${p.oldValue || '—'} → ${p.newValue || '—'}` });
   if (!items.length) items.push({ label: '日期', value: e.effectiveFrom || '—' });
   return items;
 }
 
 function openRehire(row) {
   if (!row) return;
-  profileEditMode.value = false;
+  editRow.value = null;
   isEdit.value = false;
   isRehire.value = true;
   fillFormFromRow(row);
@@ -1163,7 +945,6 @@ function onKeywordInput() {
 }
 onUnmounted(() => {
   clearTimeout(searchTimer);
-  clearRevealTimer();
   document.removeEventListener('click', onDocumentClick);
 });
 
@@ -1195,7 +976,7 @@ function emptyForm() {
   });
 }
 
-/** 从骑手行填充表单：弹窗编辑、复职登记、抽屉内联编辑共用同一套字段归一化口径。 */
+/** 从骑手行填充表单：编辑弹窗与复职登记共用同一套字段归一化口径。 */
 function fillFormFromRow(row) {
   emptyForm();
   for (const key of EDIT_FIELDS) form[key] = row[key] ?? '';
@@ -1290,7 +1071,7 @@ async function submitForm() {
 }
 
 function openCreate() {
-  profileEditMode.value = false;
+  editRow.value = null;
   isEdit.value = false;
   isRehire.value = false;
   emptyForm();
@@ -1302,10 +1083,22 @@ function openCreate() {
   formVisible.value = true;
 }
 
-/** 列表「编辑」直达档案抽屉编辑态，与抽屉顶部切换共用同一套表单与保存逻辑。 */
+/** 列表「编辑」与档案抽屉「编辑」统一打开表单弹窗，复用新增/复职的表单与保存逻辑。 */
 function openEdit(row) {
-  openDetail(row);
-  openProfileEdit();
+  if (!row || !canWrite.value || riderState(row) === 'leave') return;
+  detailVisible.value = false;
+  editRow.value = row;
+  isEdit.value = true;
+  isRehire.value = false;
+  fillFormFromRow(row);
+  if (revealedPrices[row.knightId] !== undefined) {
+    form.settlementPrice = revealedPrices[row.knightId] || '';
+  }
+  if (revealedIdNumbers[row.knightId] !== undefined) {
+    form.idNumber = revealedIdNumbers[row.knightId];
+  }
+  prepareFormDialog();
+  formVisible.value = true;
 }
 
 function todayStr() {
@@ -1328,9 +1121,13 @@ async function onSave() {
     } else if (payload.settlementMethod === '其他') {
       payload.settlementMethod = payload.settlementOther || '';
     }
-    // 抽屉内联编辑时，未查看真实单价就留空不代表要清空原单价。
-    if (profileEditMode.value && selected.value && priceMasked(selected.value) && !payload.settlementPrice) {
+    // 编辑弹窗中未查看真实单价就留空，不代表要清空原单价。
+    if (priceMaskedForEdit.value && !payload.settlementPrice) {
       delete payload.settlementPrice;
+    }
+    // 脱敏证件号（含 *）不能回写覆盖真实证件号，涵盖编辑与复职场景。
+    if (String(payload.idNumber || '').includes('*')) {
+      delete payload.idNumber;
     }
     delete payload.settlementOther;
     let res;
@@ -1362,8 +1159,7 @@ async function onSave() {
     reload();
     // 成功态停留片刻再退出编辑/关闭弹窗，避免用户感觉不到反馈；期间按钮保持锁定防重复提交。
     window.setTimeout(() => {
-      if (profileEditMode.value) profileEditMode.value = false;
-      else formVisible.value = false;
+      formVisible.value = false;
       clearFormFeedback();
     }, 800);
   } catch (e) {
@@ -1393,7 +1189,11 @@ function openLeave(row) {
 async function onLeaveSave() {
   if (!leaveForm.mobile) { ElMessage.warning('手机号不能为空，无法执行删号操作'); return; }
   if (!/^1[3-9]\d{9}$/.test(leaveForm.mobile)) { ElMessage.warning('手机号格式不正确，无法执行删号操作'); return; }
-  if (!leaveForm.deleteOperator) { ElMessage.warning('请输入删号操作人'); return; }
+  // 仅在填写删号日期时要求填写删号操作人；预离职（未删号）场景可不填。
+  if (leaveForm.deleteAccountDate && !leaveForm.deleteOperator.trim()) {
+    ElMessage.warning('请输入删号操作人');
+    return;
+  }
   // 没填实际离职日期只记录离职申请，骑手仍属于在职。
   const hasLeaveDate = !!leaveForm.leaveDate;
   const confirmText = hasLeaveDate
@@ -1554,7 +1354,7 @@ onMounted(() => {
   .rm-form-dialog .rm-form-actions { margin-left: 0; justify-content: flex-end; }
 }
 
-/* 骑手档案抽屉：固定身份区 + 固定错误/编辑提示 + 单一滚动区 + 固定底部操作栏 */
+/* 骑手档案抽屉（只读）：固定身份区 + 单一滚动区 + 固定底部操作栏 */
 .rm-profile-drawer .el-drawer__header { margin-bottom: 0; padding: var(--sp-16) var(--sp-20); border-bottom: 1px solid var(--el-border-color-lighter); }
 .rm-profile-drawer .el-drawer__title { font-weight: 700; }
 .rm-profile-drawer .el-drawer__body { display: flex; flex: 1; min-height: 0; padding: 0; overflow: hidden; }
@@ -1579,15 +1379,6 @@ onMounted(() => {
 .rp-hero-meta { display: flex; align-items: center; gap: var(--sp-6); margin-top: var(--sp-4); font-size: 12px; color: var(--el-text-color-secondary); min-width: 0; }
 .rp-hero-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.rp-banner { flex: none; padding: 0 var(--sp-20); }
-.rp-error { margin-top: var(--sp-12); }
-.rp-edit-tip {
-  display: flex; align-items: center; gap: var(--sp-6);
-  margin-top: var(--sp-12); padding: var(--sp-8) var(--sp-12);
-  border-radius: var(--el-border-radius-base);
-  background: var(--el-color-primary-light-9); color: var(--el-color-primary);
-  font-size: 12px; line-height: 1.5;
-}
 .rp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--sp-12) var(--sp-20) var(--sp-20); }
 
 .rp-collapse .el-collapse-item {
@@ -1622,17 +1413,6 @@ onMounted(() => {
 .rp-kv-v--inline { display: inline-flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; }
 .rp-id-eye { padding: 0 2px; height: auto; }
 
-.rp-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-16); padding: var(--sp-16) var(--sp-16) var(--sp-4); }
-.rp-form-grid .rp-form-full { grid-column: 1 / -1; }
-.rp-form-grid .el-form-item { margin-bottom: var(--sp-14); }
-.rp-form-grid .el-form-item__label { padding-bottom: var(--sp-4); font-size: 12px; color: var(--el-text-color-secondary); }
-.rp-form-note {
-  display: flex; align-items: center; gap: var(--sp-6); flex-wrap: wrap;
-  margin-bottom: var(--sp-14); padding: var(--sp-8) var(--sp-12);
-  border-radius: var(--el-border-radius-base);
-  background: var(--el-fill-color-light);
-  font-size: 12px; color: var(--el-text-color-secondary);
-}
 .rp-price-unlock { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
 .rp-price-unlock .form-tip { padding-top: 0; }
 
@@ -1650,8 +1430,6 @@ onMounted(() => {
 
 .rp-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
 .rp-footer-status { display: inline-flex; align-items: center; gap: var(--sp-6); font-size: 12px; color: var(--el-text-color-secondary); min-width: 0; }
-.rp-footer-status.is-error { color: var(--el-color-danger); }
-.rp-footer-status.is-success { color: var(--el-color-success); }
 .rp-footer-actions { display: flex; align-items: center; gap: var(--sp-8); margin-left: auto; flex-wrap: wrap; }
 .rm-row-ops { display: flex; align-items: center; gap: var(--sp-8); width: 100%; }
 .rm-more-btn { margin-left: auto; }
@@ -1659,12 +1437,12 @@ onMounted(() => {
 @media (max-width: 640px) {
   .rm-profile-drawer .el-drawer__header,
   .rm-profile-drawer .el-drawer__footer,
-  .rp-hero, .rp-banner, .rp-scroll { padding-left: 14px; padding-right: 14px; }
+  .rp-hero, .rp-scroll { padding-left: 14px; padding-right: 14px; }
   .rp-hero { flex-wrap: wrap; }
   .rp-hero-main { min-width: 160px; }
-  .rp-kv-grid, .rp-form-grid { grid-template-columns: 1fr; }
+  .rp-kv-grid { grid-template-columns: 1fr; }
   .rp-kv:nth-child(2n) { border-right: none; }
-  .rp-kv--full, .rp-form-grid .rp-form-full { grid-column: auto; }
+  .rp-kv--full { grid-column: auto; }
   .rp-history-head { flex-direction: column; align-items: flex-start; }
   .rp-footer { flex-direction: column; align-items: stretch; }
   .rp-footer-actions { margin-left: 0; justify-content: flex-end; }

@@ -7,7 +7,7 @@ import {
   knightDbColumn,
 } from '@aeolus/shared';
 import { BizError } from '../../common/biz.error.js';
-import { beijingNowStr, escapeLike, str } from '../../common/format.util.js';
+import { beijingNowStr, escapeLike, maskIdNumber, str } from '../../common/format.util.js';
 import { PgService } from '../pg/pg.service.js';
 import { readKnownTeams } from '../../infra/fetch/sources/teams-fetch.service.js';
 import { RiderEmploymentHistoryService } from './rider-employment-history.service.js';
@@ -33,6 +33,15 @@ const TABLE_COLS = [...ALL_COLS, ...LOCAL_COLS];
 /** 真正按 PostgreSQL DATE 存储的列。 */
 const DATE_COLS = new Set([
   'entry_date', 'leave_date', 'pre_leave_date', 'apply_date', 'delete_account_date', 'transfer_date',
+]);
+/** 参与字段变更留痕的业务列（排除主键 knight_id 与元数据 updated_at）。 */
+const AUDIT_COLS = [...DETAIL_COLS, ...LOCAL_COLS].filter((c) => c !== 'knight_id');
+/** 敏感字段只记录「有变更」，不把明文写进事件表。 */
+const SENSITIVE_COLS = new Set(['id_number', 'settlement_price']);
+/** DB 列名 → 中文标签，供历史事件面板展示变更字段名。 */
+const COL_LABELS = new Map<string, string>([
+  ...Object.entries(KNIGHT_FIELD_LABELS).map(([k, label]) => [knightDbColumn(k), label] as const),
+  ...LOCAL_FIELDS.map((f) => [f.col, f.label] as const),
 ]);
 const apiKey = (field: string) => KNIGHT_API_KEY_OVERRIDES[field] || field;
 
@@ -62,12 +71,14 @@ COMMENT ON TABLE rider_roster IS '骑手花名册';
 const EFFECTIVE_WORK_STATUS = `CASE WHEN work_status = '2' AND leave_date IS NULL THEN '1' ELSE work_status END`;
 
 const SELECT_COLS = [
-  ...FIELDS.map((k) => {
+  ...FIELDS.flatMap((k) => {
     const col = knightDbColumn(k);
+    // 证件号默认只下发脱敏值；原始值用内部别名取出后即剥离，完整值仅走 /riders/id-number。
+    if (k === 'idNumber') return ['id_number AS "_idNumberRaw"', `'' AS "idNumber"`];
     const expr = k === 'workStatus'
       ? EFFECTIVE_WORK_STATUS
       : DATE_COLS.has(col) ? `${col}::text` : col;
-    return `${expr} AS "${apiKey(k)}"`;
+    return [`${expr} AS "${apiKey(k)}"`];
   }),
   `${REFRESHED} AS "refreshedAt"`,
   ...LOCAL_FIELDS.map((f) => f.key === 'settlementPrice'
@@ -420,7 +431,6 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     };
     const now = beijingNowStr();
     const common = { knightId: kid, actor, source: 'manual' };
-    const isRehireTransition = old.status === '2' && next.status === '1';
 
     if (next.status === '2' && old.status !== '2' && next.leave) {
       await this.history.append(client, {
@@ -442,12 +452,6 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
         payload: { ...base, applyDate: next.apply, preLeaveDate: next.pre },
       });
     }
-    if (!isRehireTransition && next.entry && next.entry !== old.entry) {
-      await this.history.append(client, {
-        ...common, eventType: 'correction', effectiveFrom: next.entry,
-        payload: { ...base, field: 'entry_date', oldValue: old.entry, newValue: next.entry },
-      });
-    }
     if (next.dept && next.dept !== old.dept) {
       await this.history.append(client, {
         ...common, eventType: 'transfer',
@@ -455,10 +459,28 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
         payload: { ...base, fromDepartmentId: old.dept, toDepartmentId: next.dept },
       });
     }
-    if (!isRehireTransition && next.reason !== old.reason && !(next.status === '2' && old.status !== '2')) {
+    // 任何业务字段的实际落库变更都留痕（旧值 → 新值）；敏感字段只标记变更、不记明文。
+    const changes: Array<{
+      field: string; label: string; oldValue: string; newValue: string; sensitive?: boolean;
+    }> = [];
+    for (const col of AUDIT_COLS) {
+      if (fields[col] === undefined) continue;
+      const oldValue = DATE_COLS.has(col) ? ymd(existing[col]) : str(existing[col]);
+      const newValue = DATE_COLS.has(col) ? ymd(fields[col]) : str(fields[col]);
+      if (oldValue === newValue) continue;
+      const sensitive = SENSITIVE_COLS.has(col);
+      changes.push({
+        field: col,
+        label: COL_LABELS.get(col) || col,
+        oldValue: sensitive ? '***' : oldValue,
+        newValue: sensitive ? '***' : newValue,
+        ...(sensitive ? { sensitive: true } : {}),
+      });
+    }
+    if (changes.length) {
       await this.history.append(client, {
         ...common, eventType: 'correction', effectiveFrom: now.slice(0, 10),
-        payload: { ...base, field: 'dimission_message', oldValue: old.reason, newValue: next.reason },
+        payload: { ...base, changes },
       });
     }
   }
@@ -563,6 +585,10 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
         params.slice(0, params.length - 2),
       ),
     ]);
-    return { ok: true as const, total: Number(cnt?.cnt || 0), page, pageSize, rows, columns: COLUMNS };
+    const maskedRows = (rows || []).map(({ _idNumberRaw, ...row }) => ({
+      ...row,
+      idNumber: maskIdNumber(str(_idNumberRaw)),
+    }));
+    return { ok: true as const, total: Number(cnt?.cnt || 0), page, pageSize, rows: maskedRows, columns: COLUMNS };
   }
 }
