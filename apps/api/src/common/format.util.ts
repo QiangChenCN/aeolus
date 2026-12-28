@@ -27,3 +27,11 @@ export function maskMobile(v: string): string {
   if (!s) return '';
   return s.length >= 7 ? `${s.slice(0, 3)}****${s.slice(-4)}` : '****';
 }
+
+/** 证件号脱敏：保留前 6 后 4，短号码退回手机号口径；已含 * 的原样返回，避免二次打码。 */
+export function maskIdNumber(v: string): string {
+  const s = str(v);
+  if (!s || s.includes('*')) return s;
+  if (s.length >= 12) return `${s.slice(0, 6)}${'*'.repeat(s.length - 10)}${s.slice(-4)}`;
+  return maskMobile(s);
+}
