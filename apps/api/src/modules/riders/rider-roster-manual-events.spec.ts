@@ -32,7 +32,7 @@ describe('RiderRosterDetailStoreService.update 字段变更留痕', () => {
     const history = { append: jest.fn(async () => undefined) };
     const service = new RiderRosterDetailStoreService(pg as any, history as any);
     (service as any).tableReady = true;
-    return { service, history };
+    return { service, history, client };
   }
 
   function appendedEvents(history: { append: jest.Mock }) {
@@ -71,14 +71,31 @@ describe('RiderRosterDetailStoreService.update 字段变更留痕', () => {
     expect(json).not.toContain('88.5');
   });
 
-  it('字段值未变化时不多写留痕事件', async () => {
-    const { service, history } = makeStore();
+  it('字段值未变化时既不写库也不写留痕事件', async () => {
+    const { service, history, client } = makeStore();
     await service.update({
       knightId: 'R1001', mobile: '13800138000', remark: '老备注', riderAttribute: '全职',
       idType: '身份证', deleteOperator: '',
     });
 
+    expect(client.query.mock.calls.some(([sql]) => String(sql).startsWith('UPDATE rider_roster'))).toBe(false);
     expect(history.append).not.toHaveBeenCalled();
+  });
+
+  it('落库 UPDATE 与 correction 都只包含实际变化的字段', async () => {
+    const { service, history, client } = makeStore();
+    await service.update({
+      knightId: 'R1001', mobile: '13800138000', remark: '新备注', riderAttribute: '全职',
+      idType: '身份证', entryDate: '2026-01-01',
+    });
+
+    const updateSql = client.query.mock.calls.find(([sql]) => String(sql).startsWith('UPDATE rider_roster'))?.[0];
+    expect(updateSql).toContain('remark = $2');
+    expect(updateSql).toContain('updated_at = $3');
+    expect(updateSql).not.toContain('mobile = ');
+    expect(updateSql).not.toContain('rider_attribute = ');
+    const changes = history.append.mock.calls.map((c) => c[1]).find((e) => e.eventType === 'correction').payload.changes;
+    expect(changes).toEqual([{ field: 'remark', label: '备注', oldValue: '老备注', newValue: '新备注' }]);
   });
 
   it('办理离职时生命周期事件与字段变更留痕并存，且无重复补正', async () => {
