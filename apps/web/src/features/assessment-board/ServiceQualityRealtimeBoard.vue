@@ -123,7 +123,6 @@
       <!-- 工具栏：分段控制器在左，仅看异常 + 排序在右（四视图共用） -->
       <div class="sq-toolbar">
         <el-segmented v-model="view" size="small" class="sq-seg" :options="[
-          { label: '站点总览', value: 'overview' },
           { label: '得分明细', value: 'score' },
           { label: '达成明细', value: 'rate' },
           { label: '违规明细', value: 'order' },
@@ -140,83 +139,14 @@
         </div>
       </div>
 
-      <!-- L2 站点总览 -->
-      <div v-if="view === 'overview'" class="sq-board">
-        <section class="sq-panel" aria-label="站点风险列表">
-          <header class="sq-panel-hd">
-            <h2 class="sq-panel-title">站点风险列表</h2>
-            <span class="sq-chip sq-chip-neutral num">{{ filteredRows.length }} 个站点</span>
-          </header>
-          <div v-if="filteredRows.length" class="sq-st-list">
-            <div
-              v-for="r in filteredRows"
-              :key="r.team_id"
-              class="sq-st-row"
-              :class="{ 'is-risk': num(r.t8_timeout) > 0 || violationOf(r) > 0, 'is-sel': selectedRow && String(selectedRow.team_id) === String(r.team_id) }"
-              role="button" tabindex="0"
-              :aria-selected="selectedRow && String(selectedRow.team_id) === String(r.team_id)"
-              @click="selectRow(r)" @keydown.enter.prevent="selectRow(r)" @keydown.space.prevent="selectRow(r)"
-            >
-              <span class="sq-st-name" :title="r.team_name">{{ r.team_name }}</span>
-              <span class="sq-st-score num" :class="scoreTone(r.total_score)">{{ fmtMin(r.total_score) }}</span>
-              <span>
-                <el-tag v-if="r.weather_level" :type="weatherTagType(r.weather_level)" size="small" effect="light">{{ r.weather_level }}</el-tag>
-                <span v-else class="sq-muted">—</span>
-              </span>
-              <span class="sq-st-meta num">{{ fmtInt(r.pushed_order_volume) }} 单 · T8 <b :class="{ 'is-bad': num(r.t8_timeout) > 0 }">{{ fmtInt(r.t8_timeout) }}</b> · 违规 <b :class="{ 'is-bad': violationOf(r) > 0 }">{{ fmtInt(violationOf(r)) }}</b></span>
-              <span class="sq-st-acts">
-                <button type="button" class="sq-drill" @click.stop="drillTo(r, 'complaint')">违规明细 ↗</button>
-              </span>
-            </div>
-          </div>
-          <div v-else class="sq-empty">当前筛选条件下暂无站点</div>
-        </section>
-
-        <aside v-if="selectedRow && !detailDismissed" class="sq-panel sq-detail" aria-label="站点诊断">
-          <header class="sq-panel-hd">
-            <h2 class="sq-panel-title">站点诊断</h2>
-            <button type="button" class="sq-drill" @click="detailDismissed = true">关闭</button>
-          </header>
-          <div class="sq-dt-body">
-            <div class="sq-dt-top">
-              <div>
-                <div class="sq-dt-name">{{ selectedRow.team_name }}</div>
-                <div class="sq-hint">预估得分 · 按该站目标线计算（日型 × 天气分层）</div>
-              </div>
-              <div class="sq-dt-score num">{{ fmtMin(selectedRow.total_score) }}<small>分</small></div>
-            </div>
-            <div class="sq-dt-grid">
-              <div>
-                <h3 class="sq-dt-sec">预估得分构成</h3>
-                <div v-for="s in detailScores" :key="s.label" class="sq-kv">
-                  <span>{{ s.label }}</span>
-                  <b class="num" :class="scoreTone(s.value)">{{ fmtMin(s.value) }}</b>
-                </div>
-              </div>
-              <div>
-                <h3 class="sq-dt-sec">达成率与目标线</h3>
-                <div v-for="m in detailRates" :key="m.label" class="sq-kv" :title="m.title">
-                  <span>{{ m.label }}</span>
-                  <b class="num" :class="m.tone">{{ m.value }}</b>
-                </div>
-              </div>
-            </div>
-            <div class="sq-hint">得分项：<span v-if="detailMisses.length">{{ detailMisses.join(' · ') }}</span><span v-else>无扣分</span></div>
-            <div class="sq-dt-cta">
-              <el-button size="small" @click="drillTo(selectedRow, 'complaint')">查看违规处罚明细 ↗</el-button>
-              <el-button size="small" @click="drillTimeout(selectedRow, 't8_timeout')">查看超时运单明细 ↗</el-button>
-            </div>
-          </div>
-        </aside>
-      </div>
 
       <!-- 明细表（得分 / 达成 / 违规） -->
-      <section v-else class="sq-panel sq-table-panel">
+      <section class="sq-panel sq-table-panel">
         <header class="sq-panel-hd">
           <h2 class="sq-panel-title">{{ { score: '得分明细', rate: '达成明细', order: '违规明细' }[view] }}</h2>
           <span class="sq-chip sq-chip-neutral num">{{ filteredRows.length }} 个站点</span>
         </header>
-        <el-table :data="filteredRows" size="small" class="sq-table" :empty-text="'暂无实时数据'" :default-sort="{ prop: 'pushed_order_volume', order: 'descending' }">
+        <el-table :data="filteredRows" size="small" class="sq-table" :empty-text="'暂无实时数据'">
           <el-table-column prop="team_name" label="站点" min-width="130" fixed show-overflow-tooltip />
           <el-table-column prop="pushed_order_volume" label="推配送单量" min-width="96" sortable align="center" />
           <el-table-column prop="delivery_completed" label="配送完成单" min-width="96" sortable align="center" />
@@ -275,7 +205,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { ArrowDown, Refresh } from '@element-plus/icons-vue';
 import useServiceQualityData from './use-service-quality-data.js';
 import { fmtMin, fmtRate, num, targetCls, todayYmd, weatherTagType } from './service-quality-helpers.js';
@@ -296,11 +226,9 @@ const {
   refreshPerm, load,
 } = useServiceQualityData({ initialMode: 'today', ...props });
 
-const view = ref('overview');
+const view = ref('score');
 const onlyRisk = ref(false);
 const sortBy = ref('risk');
-const selectedTeamId = ref(null);
-const detailDismissed = ref(false);
 
 const dateTypeText = computed(() => (resolveDateType(todayYmd()) === 'weekend' ? '周末' : '周中'));
 const updatedTime = computed(() => (lastUpdated.value ? String(lastUpdated.value).slice(11, 19) : '—'));
@@ -340,49 +268,12 @@ const filteredRows = computed(() => {
   const list = rows.value.filter((r) => !onlyRisk.value || num(r.t8_timeout) > 0 || violationOf(r) > 0);
   return sortStations(list, sortBy.value);
 });
-const selectedRow = computed(() => rows.value.find((r) => String(r.team_id) === String(selectedTeamId.value)) || filteredRows.value[0] || null);
-watch(() => rows.value, (list) => {
-  if (list.length && !list.some((r) => String(r.team_id) === String(selectedTeamId.value))) {
-    selectedTeamId.value = list[0].team_id;
-  }
-}, { immediate: true });
-
-const detailScores = computed(() => {
-  const r = selectedRow.value;
-  if (!r) return [];
-  return [
-    { label: '总分', value: r.total_score },
-    { label: 'T8准时率得分', value: r.t8_ontime_score },
-    { label: '物流妥投率得分', value: r.fulfillment_score },
-    { label: '不满意得分', value: r.unsat_score },
-    { label: '复合超时时长得分', value: r.compound_overtime_score },
-  ];
-});
-const detailRates = computed(() => {
-  const r = selectedRow.value;
-  if (!r) return [];
-  const tier = (v, t, d, s) => targetCls(v, t, d, s).replace(/^is-/, '');
-  return [
-    { label: 'T8 准时率', value: fmtRate(r.t8_ontime_rate, 2), tone: tier(r.t8_ontime_rate, r.t8_ontime_tiers, 'pos', r.tier_scores && r.tier_scores.ontime_rate), title: '该站目标线' },
-    { label: '物流妥投率', value: fmtRate(r.fulfillment_rate), tone: tier(r.fulfillment_rate, r.fulfillment_tiers, 'pos', r.tier_scores && r.tier_scores.delivery_rate), title: '该站目标线' },
-    { label: '不满意率', value: fmtRate(r.unsat_rate), tone: tier(r.unsat_rate, r.unsat_tiers, 'neg', r.tier_scores && r.tier_scores.unsat_rate), title: '该站目标线' },
-    { label: '复合超时时长', value: r.avg_compound_overtime_sec == null ? '—' : `${fmtMin(r.avg_compound_overtime_sec)} 秒`, tone: tier(r.avg_compound_overtime_sec, r.compound_tiers, 'neg', r.tier_scores && r.tier_scores.compound_overtime), title: '该站目标线' },
-  ];
-});
-const detailMisses = computed(() => detailScores.value.slice(1)
-  .filter((s) => s.value != null && Number(s.value) < 100)
-  .map((s) => `${s.label} ${fmtMin(s.value)}`));
-
 function fmtInt(v) {
   const n = num(v);
   return Number.isFinite(n) ? Math.round(n).toLocaleString('zh-CN') : '0';
 }
 function fmtScore(v) {
   return v == null || !Number.isFinite(Number(v)) ? '—' : Number(v).toFixed(2);
-}
-function selectRow(r) {
-  selectedTeamId.value = r.team_id;
-  detailDismissed.value = false;
 }
 function drillSummary(metric) {
   // 汇总条目按「全站」下钻：不携带站点筛选，避免误跳转到排序首行的单站明细。
@@ -492,46 +383,10 @@ function drillSummary(metric) {
 .sq-chk { display: inline-flex; align-items: center; gap: 5px; font-size: var(--el-font-size-extra-small); color: var(--el-text-color-regular); cursor: pointer; user-select: none; }
 .sq-sort { width: 168px; }
 
-/* L2 */
-.sq-board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(300px, .85fr); gap: var(--sp-12); align-items: start; }
+/* L2 明细表 */
 .sq-panel { border: var(--bw) solid var(--sq-line); border-radius: var(--r-modal); background: var(--el-bg-color); box-shadow: 0 1px 2px rgba(16,24,40,.04); overflow: hidden; }
 .sq-panel-hd { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); padding: var(--sp-12) var(--sp-16); border-bottom: var(--bw) solid var(--el-fill-color-light); }
 .sq-panel-title { margin: 0; font-size: 15px; font-weight: var(--fw-bold); }
-.sq-st-list { display: flex; flex-direction: column; }
-.sq-st-row {
-  display: grid; grid-template-columns: minmax(110px, 1.4fr) 70px 84px 1fr 96px;
-  align-items: center; gap: var(--sp-10); padding: var(--sp-10) var(--sp-16);
-  border-bottom: var(--bw) solid var(--el-fill-color-light); border-left: 3px solid transparent;
-  cursor: pointer; transition: background var(--dur-fast);
-}
-.sq-st-row:last-child { border-bottom: none; }
-.sq-st-row:hover { background: var(--el-fill-color-light); }
-.sq-st-row.is-risk { background: color-mix(in srgb, var(--el-color-danger) 3%, transparent); border-left-color: color-mix(in srgb, var(--el-color-danger) 55%, transparent); }
-.sq-st-row.is-sel { background: var(--c-brand-soft); border-left-color: var(--c-brand); }
-.sq-st-row:focus-visible { outline: 2px solid var(--c-brand); outline-offset: -2px; }
-.sq-st-name { font-weight: var(--fw-semibold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sq-st-score { font-size: 15px; font-weight: var(--fw-bold); text-align: right; }
-.sq-st-meta { font-size: 11px; color: var(--el-text-color-secondary); line-height: 1.45; }
-.sq-st-meta b { color: var(--el-text-color-primary); }
-.sq-st-meta b.is-bad { color: var(--bad); }
-.sq-st-acts { text-align: right; font-size: 11px; }
-.sq-empty { padding: var(--sp-28) var(--sp-16); text-align: center; font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
-
-/* 站点诊断 */
-.sq-dt-body { padding: var(--sp-16); display: flex; flex-direction: column; gap: var(--sp-16); }
-.sq-dt-top { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); padding: var(--sp-12) var(--sp-16); border-radius: var(--el-border-radius-base); background: var(--c-brand-soft); }
-.sq-dt-name { font-size: 16px; font-weight: var(--fw-bold); }
-.sq-dt-score { font-size: 26px; font-weight: var(--fw-bold); color: var(--c-brand); }
-.sq-dt-score small { font-size: 12px; font-weight: var(--fw-regular); margin-left: 2px; }
-.sq-dt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-16); }
-.sq-dt-sec { margin: 0 0 var(--sp-8); font-size: var(--el-font-size-extra-small); font-weight: var(--fw-bold); color: var(--el-text-color-secondary); }
-.sq-kv { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-8); padding: 6px 0; border-bottom: var(--bw) solid var(--el-fill-color-light); font-size: var(--el-font-size-extra-small); }
-.sq-kv:last-child { border-bottom: none; }
-.sq-kv span { color: var(--el-text-color-secondary); }
-.sq-kv b { font-weight: var(--fw-bold); }
-.sq-hint { font-size: 11px; color: var(--el-text-color-secondary); line-height: var(--lh-normal); }
-.sq-dt-cta { display: flex; gap: var(--sp-8); flex-wrap: wrap; padding-top: var(--sp-12); border-top: var(--bw) solid var(--el-fill-color-light); }
-
 /* 明细表 */
 .sq-table-panel { flex: none; }
 .sq-table { width: 100%; font-variant-numeric: tabular-nums; }
@@ -550,24 +405,15 @@ function drillSummary(metric) {
 .sq-sk-panel { height: 240px; border-radius: var(--r-modal); }
 @keyframes sq-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 
-@media (max-width: 1279px) {
-  .sq-board { grid-template-columns: minmax(0, 1fr); }
-}
 @media (max-width: 1080px) {
   .sq-hero { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .sq-st-row { grid-template-columns: minmax(100px, 1.4fr) 70px 84px 1fr; }
-  .sq-st-acts { display: none; }
 }
 @media (max-width: 680px) {
   .sq { padding: var(--sp-12); gap: var(--sp-12); }
   .sq-title { font-size: 19px; }
-  .sq-dt-grid { grid-template-columns: 1fr; }
-  .sq-st-row { grid-template-columns: 1fr auto; }
-  .sq-st-row > :nth-child(3), .sq-st-row > :nth-child(4) { display: none; }
   .sq-sk-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sq-live.is-busy .sq-live-dot, .sq-sk-card, .sq-sk-panel { animation: none; }
-  .sq-st-row { transition: none; }
 }
 </style>
