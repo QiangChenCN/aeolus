@@ -124,6 +124,33 @@ function resolveDeptName(deptId: string, provided: unknown): string {
   return readKnownTeams().find((t) => String(t.id) === deptId)?.name || name || deptId;
 }
 
+interface FieldChange {
+  field: string; label: string; oldValue: string; newValue: string; sensitive?: boolean;
+}
+
+/** 只取实际落库值发生变化的业务列；敏感字段只标记变更、不记明文。 */
+function diffChanges(
+  existing: Record<string, string>,
+  fields: Record<string, string | null>,
+): FieldChange[] {
+  const changes: FieldChange[] = [];
+  for (const col of AUDIT_COLS) {
+    if (fields[col] === undefined) continue;
+    const oldValue = DATE_COLS.has(col) ? ymd(existing[col]) : str(existing[col]);
+    const newValue = DATE_COLS.has(col) ? ymd(fields[col]) : str(fields[col]);
+    if (oldValue === newValue) continue;
+    const sensitive = SENSITIVE_COLS.has(col);
+    changes.push({
+      field: col,
+      label: COL_LABELS.get(col) || col,
+      oldValue: sensitive ? '***' : oldValue,
+      newValue: sensitive ? '***' : newValue,
+      ...(sensitive ? { sensitive: true } : {}),
+    });
+  }
+  return changes;
+}
+
 @Injectable()
 export class RiderRosterDetailStoreService implements OnModuleInit {
   private readonly logger = new Logger(RiderRosterDetailStoreService.name);
@@ -382,15 +409,19 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
       for (const f of LOCAL_FIELDS) {
         if (data[f.key] !== undefined) fields[f.col] = dbVal(f.col, data[f.key]);
       }
+      // 落库更新与变更留痕共用同一份 diff：只写、只记实际发生变化的列。
+      const changes = diffChanges(existing, fields);
+      if (!changes.length) {
+        return { ok: true as const, knightId, workStatus: str(fields.work_status || existing.work_status) };
+      }
       fields[REFRESHED] = beijingNowStr();
-
-      const cols = Object.keys(fields).filter((c) => c !== 'knight_id');
+      const cols = [...changes.map((c) => c.field), REFRESHED];
       await client.query(
         `UPDATE rider_roster SET ${cols.map((c, i) => `${c} = $${i + 2}`).join(', ')}
          WHERE knight_id = $1`,
         [knightId, ...cols.map((c) => fields[c] ?? (DATE_COLS.has(c) ? null : ''))],
       );
-      await this.appendManualEvents(client, existing, fields, data, actor);
+      await this.appendManualEvents(client, existing, fields, data, actor, changes);
       return { ok: true as const, knightId, workStatus: str(fields.work_status || existing.work_status) };
     });
   }
@@ -402,6 +433,7 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
     fields: Record<string, string | null>,
     data: Record<string, unknown>,
     actor: string,
+    changes: FieldChange[],
   ): Promise<void> {
     const kid = str(existing.knight_id);
     const dateVal = (col: string, fallback: string) =>
@@ -457,24 +489,6 @@ export class RiderRosterDetailStoreService implements OnModuleInit {
         ...common, eventType: 'transfer',
         effectiveFrom: str(pickField(data, 'transferDate')).slice(0, 10) || now.slice(0, 10),
         payload: { ...base, fromDepartmentId: old.dept, toDepartmentId: next.dept },
-      });
-    }
-    // 任何业务字段的实际落库变更都留痕（旧值 → 新值）；敏感字段只标记变更、不记明文。
-    const changes: Array<{
-      field: string; label: string; oldValue: string; newValue: string; sensitive?: boolean;
-    }> = [];
-    for (const col of AUDIT_COLS) {
-      if (fields[col] === undefined) continue;
-      const oldValue = DATE_COLS.has(col) ? ymd(existing[col]) : str(existing[col]);
-      const newValue = DATE_COLS.has(col) ? ymd(fields[col]) : str(fields[col]);
-      if (oldValue === newValue) continue;
-      const sensitive = SENSITIVE_COLS.has(col);
-      changes.push({
-        field: col,
-        label: COL_LABELS.get(col) || col,
-        oldValue: sensitive ? '***' : oldValue,
-        newValue: sensitive ? '***' : newValue,
-        ...(sensitive ? { sensitive: true } : {}),
       });
     }
     if (changes.length) {

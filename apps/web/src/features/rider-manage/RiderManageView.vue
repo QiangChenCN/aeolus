@@ -104,111 +104,140 @@
 
     <el-dialog
       v-model="formVisible" class="rm-form-dialog"
-      :title="isRehire ? '复职登记' : isEdit ? '编辑骑手' : '新增骑手'"
-      top="5vh" destroy-on-close :close-on-click-modal="false"
+      destroy-on-close :close-on-click-modal="false"
       :close-on-press-escape="!saving" :show-close="!saving" :before-close="onFormBeforeClose"
     >
-      <div class="rm-form-intro">
-        <div class="rm-form-intro-title">{{ formIntro.title }}</div>
-        <div class="rm-form-intro-desc">{{ formIntro.desc }}</div>
+      <template #header>
+        <div class="rmf-head">
+          <span class="rmf-head-icon" :class="'is-' + dialogMeta.mode">
+            <el-icon><component :is="dialogMeta.icon" /></el-icon>
+          </span>
+          <div class="rmf-head-text">
+            <span class="el-dialog__title">{{ dialogMeta.title }}</span>
+            <div v-if="dialogMeta.desc" class="rmf-head-desc">{{ dialogMeta.desc }}</div>
+          </div>
+        </div>
+      </template>
+      <div class="rmf-scroll">
+        <el-alert
+          v-if="submitError" class="rmf-alert" type="error" :closable="false" show-icon
+          :title="submitError"
+        />
+        <el-form
+          ref="formRef" :model="form" :rules="formRules"
+          label-width="96px" class="rmf-form"
+          @submit.prevent="submitForm"
+        >
+          <section class="rmf-section">
+            <header class="rmf-section-head">
+              <el-icon class="rmf-section-icon"><User /></el-icon>
+              <span class="rmf-section-title">基本信息</span>
+              <span class="rmf-section-rule" />
+            </header>
+            <div class="rmf-grid">
+              <el-form-item label="骑手ID" prop="knightId">
+                <el-input v-model="form.knightId" placeholder="风神 knightId" :readonly="isRehire || isEdit" class="rmf-readonly" />
+              </el-form-item>
+              <el-form-item label="骑手姓名" prop="staffName">
+                <el-input v-model="form.staffName" placeholder="骑手姓名" maxlength="30" />
+              </el-form-item>
+              <el-form-item label="手机号">
+                <el-input v-model="form.mobile" placeholder="选填，手机号" maxlength="20" />
+              </el-form-item>
+              <el-form-item label="骑手属性">
+                <el-select v-model="form.riderAttribute" placeholder="请选择" clearable @change="onRiderAttributeChange">
+                  <el-option v-for="v in RIDER_ATTRIBUTES" :key="v" :label="v" :value="v" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="入职来源">
+                <el-select v-model="form.entrySource" placeholder="请选择" clearable>
+                  <el-option v-for="v in ENTRY_SOURCES" :key="v" :label="v" :value="v" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="来源详情">
+                <el-input v-model="form.sourceDetail" placeholder="选填" />
+              </el-form-item>
+            </div>
+          </section>
+
+          <section class="rmf-section">
+            <header class="rmf-section-head">
+              <el-icon class="rmf-section-icon"><Briefcase /></el-icon>
+              <span class="rmf-section-title">站点</span>
+              <span class="rmf-section-rule" />
+            </header>
+            <div class="rmf-grid">
+              <el-form-item label="站点" class="rmf-span-2">
+                <el-select v-model="form.departmentId" placeholder="选择站点" clearable filterable @change="onDepartmentChange">
+                  <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
+                </el-select>
+                <div v-if="teamSel" class="form-tip">已按当前筛选站点预填，可修改</div>
+              </el-form-item>
+            </div>
+          </section>
+
+          <section v-if="form.riderAttribute === '兼职'" class="rmf-section">
+            <header class="rmf-section-head">
+              <el-icon class="rmf-section-icon"><Postcard /></el-icon>
+              <span class="rmf-section-title">结算</span>
+              <span class="rmf-section-tag">仅兼职</span>
+              <span class="rmf-section-rule" />
+            </header>
+            <div class="rmf-grid">
+              <el-form-item label="结算方式">
+                <el-select v-model="form.settlementMethod" placeholder="请选择" clearable @change="onSettlementMethodChange">
+                  <el-option v-for="v in SETTLEMENT_METHODS" :key="v" :label="v" :value="v" />
+                </el-select>
+                <el-input
+                  v-if="form.settlementMethod === '其他'" v-model="form.settlementOther"
+                  class="form-gap" placeholder="请输入结算方式"
+                />
+              </el-form-item>
+              <el-form-item v-if="form.settlementMethod" label="结算单价">
+                <el-input v-if="!priceMaskedForEdit" v-model="form.settlementPrice" placeholder="选填" />
+                <div v-else class="rmf-unlock">
+                  <el-button
+                    link type="primary" size="small" :loading="editRow ? priceLoading[editRow.knightId] : false"
+                    @click="revealEditPrice"
+                  ><el-icon><View /></el-icon>点击查看</el-button>
+                </div>
+              </el-form-item>
+            </div>
+          </section>
+
+          <section class="rmf-section">
+            <header class="rmf-section-head">
+              <el-icon class="rmf-section-icon"><Clock /></el-icon>
+              <span class="rmf-section-title">证件与日期</span>
+              <span class="rmf-section-rule" />
+            </header>
+            <div class="rmf-grid">
+              <el-form-item label="证件类型">
+                <el-select v-model="form.idType" placeholder="请选择">
+                  <el-option v-for="v in ID_TYPES" :key="v" :label="v" :value="v" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="证件号">
+                <el-input v-if="!idNumberMaskedForEdit" v-model="form.idNumber" placeholder="选填" />
+                <div v-else class="rmf-unlock">
+                  <el-button
+                    link type="primary" size="small" :loading="editRow ? idNumberLoading[editRow.knightId] : false"
+                    @click="revealEditIdNumber"
+                  ><el-icon><View /></el-icon>查看真实证件号</el-button>
+                  <span class="form-tip">未查看前留空不会覆盖原证件号</span>
+                </div>
+              </el-form-item>
+              <el-form-item label="入职日期">
+                <el-date-picker v-model="form.entryDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" />
+                <div v-if="isRehire" class="form-tip">复职按该日期生成事件，原离职记录保留</div>
+              </el-form-item>
+              <el-form-item label="备注" class="rmf-span-2">
+                <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="选填" />
+              </el-form-item>
+            </div>
+          </section>
+        </el-form>
       </div>
-      <el-alert
-        v-if="submitError" class="rm-form-alert" type="error" :closable="false" show-icon
-        :title="submitError"
-      />
-      <el-form
-        ref="formRef" :model="form" :rules="formRules"
-        label-width="96px" class="rm-form-grouped rm-form-responsive"
-        @submit.prevent="submitForm"
-      >
-        <el-divider content-position="left" class="rm-group-title">基本信息</el-divider>
-        <div class="rm-form-grid">
-          <el-form-item label="骑手ID" prop="knightId">
-            <el-input v-model="form.knightId" placeholder="风神 knightId" :readonly="isRehire || isEdit" />
-          </el-form-item>
-          <el-form-item label="骑手姓名" prop="staffName">
-            <el-input v-model="form.staffName" placeholder="骑手姓名" maxlength="30" />
-          </el-form-item>
-          <el-form-item label="手机号">
-            <el-input v-model="form.mobile" placeholder="选填，手机号" maxlength="20" />
-          </el-form-item>
-          <el-form-item label="骑手属性">
-            <el-select v-model="form.riderAttribute" placeholder="请选择" clearable style="width: 100%" @change="onRiderAttributeChange">
-              <el-option v-for="v in RIDER_ATTRIBUTES" :key="v" :label="v" :value="v" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="入职来源">
-            <el-select v-model="form.entrySource" placeholder="请选择" clearable style="width: 100%">
-              <el-option v-for="v in ENTRY_SOURCES" :key="v" :label="v" :value="v" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="来源详情">
-            <el-input v-model="form.sourceDetail" placeholder="选填" />
-          </el-form-item>
-        </div>
-
-        <el-divider content-position="left" class="rm-group-title">站点</el-divider>
-        <div class="rm-form-grid">
-          <el-form-item label="站点" class="rm-span-2">
-            <el-select v-model="form.departmentId" placeholder="选择站点" clearable filterable style="width: 100%" @change="onDepartmentChange">
-              <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="String(t.id)" />
-            </el-select>
-            <div v-if="teamSel" class="form-tip">已按当前筛选站点预填，可修改</div>
-          </el-form-item>
-        </div>
-
-        <el-divider content-position="left" class="rm-group-title">结算</el-divider>
-        <div v-if="form.riderAttribute !== '兼职'" class="form-tip rm-group-empty">选择「兼职」后可填写结算信息，其它属性无需填写。</div>
-        <div v-else class="rm-form-grid">
-          <el-form-item label="结算方式">
-            <el-select v-model="form.settlementMethod" placeholder="请选择" clearable style="width: 100%" @change="onSettlementMethodChange">
-              <el-option v-for="v in SETTLEMENT_METHODS" :key="v" :label="v" :value="v" />
-            </el-select>
-            <el-input
-              v-if="form.settlementMethod === '其他'" v-model="form.settlementOther"
-              class="form-gap" placeholder="请输入结算方式"
-            />
-          </el-form-item>
-          <el-form-item v-if="form.settlementMethod" label="结算单价">
-            <el-input
-              v-if="!priceMaskedForEdit" v-model="form.settlementPrice" placeholder="选填"
-            />
-            <div v-else class="rp-price-unlock">
-              <el-button
-                link type="primary" size="small" :loading="editRow ? priceLoading[editRow.knightId] : false"
-                @click="revealEditPrice"
-              >查看真实单价</el-button>
-              <span class="form-tip">未查看前留空不会覆盖原单价</span>
-            </div>
-          </el-form-item>
-        </div>
-
-        <el-divider content-position="left" class="rm-group-title">证件与日期</el-divider>
-        <div class="rm-form-grid">
-          <el-form-item label="证件类型">
-            <el-select v-model="form.idType" placeholder="请选择" style="width: 100%">
-              <el-option v-for="v in ID_TYPES" :key="v" :label="v" :value="v" />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="证件号">
-            <el-input v-if="!idNumberMaskedForEdit" v-model="form.idNumber" placeholder="选填" />
-            <div v-else class="rp-price-unlock">
-              <el-button
-                link type="primary" size="small" :loading="editRow ? idNumberLoading[editRow.knightId] : false"
-                @click="revealEditIdNumber"
-              >查看真实证件号</el-button>
-              <span class="form-tip">未查看前留空不会覆盖原证件号</span>
-            </div>
-          </el-form-item>
-          <el-form-item label="入职日期">
-            <el-date-picker v-model="form.entryDate" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
-            <div v-if="isRehire" class="form-tip">复职按该日期生成事件，原离职记录保留</div>
-          </el-form-item>
-          <el-form-item label="备注" class="rm-span-2">
-            <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="选填" />
-          </el-form-item>
-        </div>
-      </el-form>
       <template #footer>
         <div class="rm-form-footer">
           <div class="rm-form-status" :class="{ 'is-error': !!submitError, 'is-success': !!submitSuccess }">
@@ -581,6 +610,8 @@ const submitError = ref('');
 const submitSuccess = ref('');
 /** 打开弹窗时的表单快照，用于判断是否有未保存改动。 */
 const formSnapshot = ref('');
+/** 编辑弹窗打开时的字段基线；保存时只提交与基线不同的字段。 */
+const formBaseline = ref({});
 const form = reactive({
   knightId: '', staffName: '', mobile: '', departmentId: '', departmentName: '',
   riderAttribute: '', entrySource: '', sourceDetail: '',
@@ -595,10 +626,16 @@ const formRules = {
     { max: 30, message: '骑手姓名不超过 30 个字符', trigger: ['blur', 'change'] },
   ],
 };
-const formIntro = computed(() => ({
-  title: isRehire.value ? '确认复职信息后提交，原离职记录会保留' : '填写骑手档案，带 * 为必填项',
-  desc: isRehire.value ? '复职日期默认今天，可修改；提交后将生成复职事件' : '其它信息可在骑手档案中随时补充',
-}));
+const dialogMeta = computed(() => {
+  if (isRehire.value) {
+    return {
+      mode: 'rehire', title: '复职登记', icon: View,
+      desc: '复职日期默认今天，可修改；提交后将生成复职事件',
+    };
+  }
+  if (isEdit.value) return { mode: 'edit', title: '编辑骑手', icon: EditPen, desc: '' };
+  return { mode: 'create', title: '新增骑手', icon: Plus, desc: '' };
+});
 
 const leaveVisible = ref(false);
 const leaving = ref(false);
@@ -780,6 +817,8 @@ async function revealEditIdNumber() {
   await revealIdNumber(editRow.value);
   if (revealedIdNumbers[editRow.value.knightId] !== undefined) {
     form.idNumber = revealedIdNumbers[editRow.value.knightId];
+    formBaseline.value.idNumber = form.idNumber;
+    formSnapshot.value = JSON.stringify(form);
   }
 }
 
@@ -875,6 +914,8 @@ async function revealEditPrice() {
   await revealPrice(editRow.value);
   if (revealedPrices[editRow.value.knightId] !== undefined) {
     form.settlementPrice = revealedPrices[editRow.value.knightId] || '';
+    formBaseline.value.settlementPrice = form.settlementPrice;
+    formSnapshot.value = JSON.stringify(form);
   }
 }
 
@@ -1036,6 +1077,7 @@ function prepareFormDialog() {
   submitError.value = '';
   submitSuccess.value = '';
   saving.value = false;
+  formBaseline.value = { ...form };
   formSnapshot.value = JSON.stringify(form);
 }
 function clearFormFeedback() { submitError.value = ''; submitSuccess.value = ''; }
@@ -1107,6 +1149,37 @@ function todayStr() {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/** 表单 → 提交字段：归一化「其他」结算方式，并保留脱敏字段的保护口径。 */
+function normalizeSubmitPayload(src) {
+  const payload = { ...src };
+  if (payload.riderAttribute !== '兼职') {
+    payload.settlementMethod = '';
+    payload.settlementPrice = '';
+  } else if (payload.settlementMethod === '其他') {
+    payload.settlementMethod = payload.settlementOther || '';
+  }
+  // 编辑弹窗中未查看真实单价就留空，不代表要清空原单价。
+  if (priceMaskedForEdit.value && !payload.settlementPrice) {
+    delete payload.settlementPrice;
+  }
+  // 脱敏证件号（含 *）不能回写覆盖真实证件号，涵盖编辑与复职场景。
+  if (String(payload.idNumber || '').includes('*')) {
+    delete payload.idNumber;
+  }
+  delete payload.settlementOther;
+  return payload;
+}
+
+/** 编辑态只提交与打开弹窗时基线不同的字段，避免全字段覆盖与无意义的变更留痕。 */
+function changedEditPayload(payload) {
+  const base = normalizeSubmitPayload(formBaseline.value);
+  const changed = { knightId: payload.knightId };
+  for (const [key, value] of Object.entries(payload)) {
+    if (key !== 'knightId' && value !== base[key]) changed[key] = value;
+  }
+  return changed;
+}
+
 async function onSave() {
   if (saving.value || submitSuccess.value) return;
   if (!form.knightId.trim()) { submitError.value = '请输入骑手ID'; ElMessage.warning('请输入骑手ID'); return; }
@@ -1114,22 +1187,7 @@ async function onSave() {
   submitError.value = '';
   saving.value = true;
   try {
-    const payload = { ...form };
-    if (payload.riderAttribute !== '兼职') {
-      payload.settlementMethod = '';
-      payload.settlementPrice = '';
-    } else if (payload.settlementMethod === '其他') {
-      payload.settlementMethod = payload.settlementOther || '';
-    }
-    // 编辑弹窗中未查看真实单价就留空，不代表要清空原单价。
-    if (priceMaskedForEdit.value && !payload.settlementPrice) {
-      delete payload.settlementPrice;
-    }
-    // 脱敏证件号（含 *）不能回写覆盖真实证件号，涵盖编辑与复职场景。
-    if (String(payload.idNumber || '').includes('*')) {
-      delete payload.idNumber;
-    }
-    delete payload.settlementOther;
+    const payload = normalizeSubmitPayload(form);
     let res;
     if (isRehire.value) {
       res = await updateRider({
@@ -1143,8 +1201,21 @@ async function onSave() {
         deleteAccountDate: '',
         deleteOperator: '',
       });
+    } else if (isEdit.value) {
+      const changed = changedEditPayload(payload);
+      if (Object.keys(changed).length === 1) {
+        submitSuccess.value = '没有需要保存的变更';
+        formSnapshot.value = JSON.stringify(form);
+        ElMessage.info('没有需要保存的变更');
+        window.setTimeout(() => {
+          formVisible.value = false;
+          clearFormFeedback();
+        }, 800);
+        return;
+      }
+      res = await updateRider(changed);
     } else {
-      res = isEdit.value ? await updateRider(payload) : await createRider(payload);
+      res = await createRider(payload);
     }
     if (res && res.ok === false) {
       submitError.value = res.error || '保存失败';
@@ -1311,45 +1382,117 @@ onMounted(() => {
 
 .form-tip { color: var(--el-text-color-secondary); font-size: var(--el-font-size-small); line-height: 1.4; padding-top: var(--sp-4); }
 .form-gap { margin-top: var(--sp-8); }
-.rm-form-grouped :deep(.rm-group-title) { margin: 4px 0 12px; }
-.rm-form-grouped :deep(.rm-group-title .el-divider__text) { color: var(--el-text-color-primary); font-weight: 600; }
-.rm-group-empty { padding: 0 0 12px; }
-.rm-form-intro { margin-bottom: var(--sp-12); }
-.rm-form-intro-title { font-size: 13px; font-weight: 600; color: var(--el-text-color-primary); }
-.rm-form-intro-desc { margin-top: 2px; font-size: var(--el-font-size-small); color: var(--el-text-color-secondary); }
-.rm-form-alert { margin-bottom: var(--sp-12); }
-.rm-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-16); }
-.rm-form-grid .rm-span-2 { grid-column: 1 / -1; }
 </style>
 
 <!-- 抽屉内容默认 teleport 到 body，scoped 样式无法命中，这里用全局样式。 -->
 <style>
-/* 弹窗/抽屉内容默认 teleport 到 body，容器级样式走全局作用域。 */
+/* 骑手表单弹窗：自定义头部 + 分区卡片 + 固定底部操作栏 */
 .rm-form-dialog {
-  width: min(720px, calc(100vw - 32px)) !important;
-  position: absolute !important;
-  left: calc((100vw - min(720px, 100vw - 32px)) / 2) !important;
-  top: 5vh !important; margin: 0 !important; transform: none !important;
+  --rmf-width: min(760px, calc(100vw - 32px));
+  --rmf-gutter: var(--sp-24);
+  width: var(--rmf-width) !important;
+  max-width: none;
+  position: fixed !important;
+  left: 50% !important;
+  top: 5vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  transform: translateX(-50%) !important;
+  border-radius: var(--r-modal);
+  overflow: hidden;
+  animation: rmf-pop var(--dur-slow) var(--ease-apple);
 }
-.rm-form-dialog .el-dialog__header { padding: var(--sp-16) var(--sp-20) var(--sp-12); border-bottom: 1px solid var(--el-border-color-lighter); }
-.rm-form-dialog .el-dialog__title { font-weight: 700; }
-.rm-form-dialog .el-dialog__body { padding: var(--sp-16) var(--sp-20); max-height: min(66vh, 620px); overflow-y: auto; }
-.rm-form-dialog .el-dialog__footer { padding: var(--sp-12) var(--sp-20); border-top: 1px solid var(--el-border-color-lighter); }
+@keyframes rmf-pop {
+  from { opacity: 0; transform: translateX(-50%) translateY(-8px); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rm-form-dialog { animation: none; }
+}
+.rm-form-dialog .el-dialog__header {
+  padding: var(--sp-20) var(--rmf-gutter) var(--sp-16);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+}
+.rm-form-dialog .el-dialog__headerbtn { top: var(--sp-16); right: var(--sp-16); width: 32px; height: 32px; }
+.rmf-head { display: flex; align-items: center; gap: var(--sp-12); padding-right: var(--sp-32); }
+.rmf-head-icon {
+  width: 36px; height: 36px; flex: none; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 18px; background: var(--el-color-primary-light-9); color: var(--el-color-primary);
+}
+.rmf-head-icon.is-rehire { background: var(--el-color-success-light-9); color: var(--el-color-success); }
+.rmf-head-text { min-width: 0; }
+.rm-form-dialog .el-dialog__title {
+  font-size: 16px; font-weight: var(--fw-bold);
+  color: var(--el-text-color-primary); line-height: 1.35;
+}
+.rmf-head-desc { margin-top: 2px; font-size: 12px; color: var(--el-text-color-secondary); line-height: var(--lh-normal); }
+.rm-form-dialog .el-dialog__body {
+  padding: 0 var(--rmf-gutter);
+  max-height: min(70vh, 660px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.rmf-scroll { padding: var(--sp-20) 0; }
+.rmf-alert { margin-bottom: var(--sp-16); }
+.rmf-form { display: flex; flex-direction: column; gap: var(--sp-16); }
+.rmf-section {
+  padding: var(--sp-16) var(--sp-16) 0;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-fill-color-blank);
+}
+.rmf-section-head { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-16); }
+.rmf-section-icon {
+  width: 24px; height: 24px; border-radius: 6px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 13px; background: var(--el-fill-color-lighter); color: var(--el-color-primary);
+}
+.rmf-section-title { font-size: 13px; font-weight: var(--fw-semibold); color: var(--el-text-color-primary); }
+.rmf-section-tag {
+  padding: 1px 6px; border-radius: var(--r-pill); font-size: 11px;
+  background: var(--el-color-primary-light-9); color: var(--el-color-primary);
+}
+.rmf-section-rule { flex: 1; height: 1px; background: var(--el-border-color-lighter); }
+.rmf-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--sp-20); }
+.rmf-grid .el-form-item { margin-bottom: var(--sp-16); }
+/* 多行内容（结算「其他」自定义输入、站点预填提示、复职提示）时，首行控件仍与 label 对齐 */
+.rmf-grid .el-form-item__content { align-items: flex-start; }
+.rmf-span-2 { grid-column: 1 / -1; }
+.rmf-grid .el-select, .rmf-grid .el-date-editor { width: 100%; }
+.rmf-readonly .el-input__wrapper { background: var(--el-fill-color-lighter); }
+.rmf-readonly .el-input__inner { font-family: var(--font-mono); color: var(--el-text-color-secondary); }
+.rmf-unlock {
+  display: flex; flex-direction: column; align-items: flex-start; justify-content: center;
+  gap: 2px; min-height: 24px; padding: 0 var(--sp-8);
+  border: 1px dashed var(--el-border-color); border-radius: 6px;
+  background: var(--el-fill-color-lighter);
+}
+.rmf-unlock .el-button { height: 22px; padding: 0; }
+.rmf-unlock .el-button .el-icon { margin-right: 4px; }
+.rmf-unlock .form-tip { padding-top: 0; font-size: 11px; }
+.rm-form-dialog .el-dialog__footer {
+  padding: var(--sp-12) var(--rmf-gutter);
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+}
 .rm-form-dialog .rm-form-footer { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); flex-wrap: wrap; }
 .rm-form-dialog .rm-form-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--el-text-color-secondary); }
 .rm-form-dialog .rm-form-status.is-error { color: var(--el-color-danger); }
 .rm-form-dialog .rm-form-status.is-success { color: var(--el-color-success); }
 .rm-form-dialog .rm-form-actions { display: flex; gap: var(--sp-8); margin-left: auto; }
 @media (max-width: 640px) {
-  .rm-form-dialog { width: calc(100vw - 24px) !important; left: 12px !important; }
-  .rm-form-dialog .el-dialog__header { padding: 14px 14px 10px; }
-  .rm-form-dialog .el-dialog__body { padding: 14px; max-height: 68vh; }
-  .rm-form-dialog .el-dialog__footer { padding: 12px 14px; }
+  .rm-form-dialog { --rmf-width: calc(100vw - 24px); --rmf-gutter: var(--sp-16); top: 4vh !important; }
+  .rm-form-dialog .el-dialog__header { padding: var(--sp-16) var(--rmf-gutter) var(--sp-12); }
+  .rm-form-dialog .el-dialog__body { max-height: 72vh; }
+  .rmf-scroll { padding: var(--sp-16) 0; }
+  .rmf-section { padding: var(--sp-12) var(--sp-12) 0; }
+  .rmf-grid { grid-template-columns: 1fr; column-gap: 0; }
+  .rmf-span-2 { grid-column: auto; }
   .rm-form-dialog .el-form-item { display: block; }
   .rm-form-dialog .el-form-item__label { display: block; float: none; width: auto !important; text-align: left; padding: 0 0 4px; line-height: 1.4; }
   .rm-form-dialog .el-form-item__content { margin-left: 0 !important; }
-  .rm-form-dialog .rm-form-grid { grid-template-columns: 1fr; }
-  .rm-form-dialog .rm-span-2 { grid-column: auto; }
   .rm-form-dialog .rm-form-footer { flex-direction: column; align-items: stretch; }
   .rm-form-dialog .rm-form-actions { margin-left: 0; justify-content: flex-end; }
 }

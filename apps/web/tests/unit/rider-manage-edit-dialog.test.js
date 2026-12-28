@@ -83,6 +83,9 @@ describe('骑手管理：编辑走表单弹窗', () => {
     await flushPromises();
 
     expect(wrapper.vm.priceMaskedForEdit).toBe(true);
+    expect(wrapper.text()).toContain('点击查看');
+    expect(wrapper.text()).not.toContain('未查看前留空不会覆盖原单价');
+    wrapper.vm.form.remark = '改备注';
     await wrapper.vm.onSave();
 
     expect(api.updateRider).toHaveBeenCalledTimes(1);
@@ -147,7 +150,7 @@ describe('骑手管理：编辑走表单弹窗', () => {
     ]);
   });
 
-  it('编辑脱敏证件号时未解锁不回写，解锁后展示完整号码再提交', async () => {
+  it('编辑脱敏证件号时未解锁不回写，解锁后修改再提交', async () => {
     const maskedRider = { ...rider, idNumber: '110101********1234' };
     const wrapper = await mountView();
     wrapper.vm.openEdit(maskedRider);
@@ -155,19 +158,56 @@ describe('骑手管理：编辑走表单弹窗', () => {
 
     expect(wrapper.vm.idNumberMaskedForEdit).toBe(true);
     expect(wrapper.text()).toContain('查看真实证件号');
+    wrapper.vm.form.remark = '改备注';
     await wrapper.vm.onSave();
     expect(api.updateRider.mock.calls[0][0].idNumber).toBeUndefined();
 
+    api.updateRider.mockClear();
+    wrapper.vm.clearFormFeedback();
     api.fetchRiderIdNumber.mockResolvedValue({ ok: true, idNumber: '110101199001011234' });
     await wrapper.vm.revealEditIdNumber();
     await flushPromises();
     expect(wrapper.vm.form.idNumber).toBe('110101199001011234');
     expect(wrapper.vm.idNumberMaskedForEdit).toBe(false);
 
-    api.updateRider.mockClear();
-    wrapper.vm.prepareFormDialog();
+    wrapper.vm.form.idNumber = '110101199001019999';
     await wrapper.vm.onSave();
-    expect(api.updateRider.mock.calls[0][0].idNumber).toBe('110101199001011234');
+    expect(api.updateRider.mock.calls[0][0].idNumber).toBe('110101199001019999');
+  });
+
+  it('编辑只提交实际变化的字段，未改动时不调用更新接口', async () => {
+    const wrapper = await mountView();
+    wrapper.vm.openEdit(rider);
+    await flushPromises();
+    await wrapper.vm.onSave();
+    expect(api.updateRider).not.toHaveBeenCalled();
+    expect(wrapper.vm.submitSuccess).toBe('没有需要保存的变更');
+
+    wrapper.vm.clearFormFeedback();
+    wrapper.vm.form.remark = '新备注';
+    await wrapper.vm.onSave();
+    expect(api.updateRider).toHaveBeenCalledTimes(1);
+    expect(api.updateRider.mock.calls[0][0]).toEqual({ knightId: 'K100', remark: '新备注' });
+  });
+
+  it('仅解锁查看真实单价与证件号不算字段变更', async () => {
+    const maskedRider = { ...rider, idNumber: '110101********1234' };
+    api.fetchRiderSettlement.mockResolvedValue({ ok: true, settlementPrice: '99.5' });
+    api.fetchRiderIdNumber.mockResolvedValue({ ok: true, idNumber: '110101199001011234' });
+    const wrapper = await mountView();
+    wrapper.vm.openEdit(maskedRider);
+    await flushPromises();
+
+    await wrapper.vm.revealEditPrice();
+    await wrapper.vm.revealEditIdNumber();
+    await flushPromises();
+    await wrapper.vm.onSave();
+    expect(api.updateRider).not.toHaveBeenCalled();
+
+    wrapper.vm.clearFormFeedback();
+    wrapper.vm.form.remark = '仅改备注';
+    await wrapper.vm.onSave();
+    expect(api.updateRider.mock.calls[0][0]).toEqual({ knightId: 'K100', remark: '仅改备注' });
   });
 
   it('上游只提供脱敏证件号时不缓存为已解锁', async () => {
@@ -180,7 +220,50 @@ describe('骑手管理：编辑走表单弹窗', () => {
     await flushPromises();
 
     expect(wrapper.vm.idNumberMaskedForEdit).toBe(true);
+    wrapper.vm.form.remark = '改备注';
     await wrapper.vm.onSave();
     expect(api.updateRider.mock.calls[0][0].idNumber).toBeUndefined();
+  });
+
+  it('弹窗头部随模式切换，结算分区仅兼职显示', async () => {
+    const wrapper = await mountView();
+    wrapper.vm.openCreate();
+    await flushPromises();
+    expect(wrapper.find('.rm-form-dialog .el-dialog__title').text()).toBe('新增骑手');
+    expect(wrapper.find('.rmf-head-icon').classes()).toContain('is-create');
+    expect(wrapper.findAll('.rmf-section')).toHaveLength(3);
+
+    wrapper.vm.form.riderAttribute = '兼职';
+    await flushPromises();
+    expect(wrapper.findAll('.rmf-section')).toHaveLength(4);
+    expect(wrapper.find('.rmf-section-tag').text()).toBe('仅兼职');
+
+    wrapper.vm.openEdit(rider);
+    await flushPromises();
+    expect(wrapper.find('.rm-form-dialog .el-dialog__title').text()).toBe('编辑骑手');
+    expect(wrapper.find('.rmf-head-icon').classes()).toContain('is-edit');
+
+    wrapper.vm.openRehire(rider);
+    await flushPromises();
+    expect(wrapper.find('.rm-form-dialog .el-dialog__title').text()).toBe('复职登记');
+    expect(wrapper.find('.rmf-head-desc').text()).toContain('复职日期默认今天');
+  });
+
+  it('提交失败时展示错误提示且弹窗不关闭，修正后可重试', async () => {
+    const wrapper = await mountView();
+    wrapper.vm.openEdit(rider);
+    await flushPromises();
+    api.updateRider.mockRejectedValueOnce(new Error('网络连接失败'));
+    wrapper.vm.form.remark = '改备注';
+    await wrapper.vm.onSave();
+
+    expect(wrapper.vm.formVisible).toBe(true);
+    expect(wrapper.vm.submitError).toBe('网络连接失败');
+    expect(wrapper.find('.rmf-alert').exists()).toBe(true);
+    expect(wrapper.find('.rm-form-status.is-error').exists()).toBe(true);
+
+    await wrapper.vm.onSave();
+    expect(api.updateRider).toHaveBeenCalledTimes(2);
+    expect(wrapper.vm.submitSuccess).toBe('已保存骑手');
   });
 });
