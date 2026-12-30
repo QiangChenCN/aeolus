@@ -249,10 +249,8 @@ def _aggregate_rider_data(orders, team_id, day_bounds, now_ms=0):
             raw = _order_val(o, CREATE_KEYS)
         ymd = None
         if raw is not None:
-            try:
-                ymd = OR.ms_to_ymd(int(raw))
-            except (ValueError, TypeError):
-                ymd = None
+            _ms = OR.to_ms(raw)
+            ymd = OR.ms_to_ymd(_ms) if _ms is not None else None
         in_day = (ymd in day_set) if ymd else False
         rid = _order_val(o, RIDER_ID_KEYS)
         rs = str(rid) if rid is not None else None
@@ -270,12 +268,9 @@ def _aggregate_rider_data(orders, team_id, day_bounds, now_ms=0):
                 if rs is not None:
                     valid_by_rider[rs] = valid_by_rider.get(rs, 0) + 1
                     # 近窗：归属时间(接单/创建)落在 [now_ms - 窗口, now_ms] 计为近期有效单
-                    try:
-                        _ts = int(raw)
-                        if 0 <= (now_ms - _ts) <= RECENT_WINDOW_MIN * 60000:
-                            recent_by_rider[rs] = recent_by_rider.get(rs, 0) + 1
-                    except (ValueError, TypeError):
-                        pass
+                    _ts = OR.to_ms(raw)
+                    if _ts is not None and 0 <= (now_ms - _ts) <= RECENT_WINDOW_MIN * 60000:
+                        recent_by_rider[rs] = recent_by_rider.get(rs, 0) + 1
         # 完成单 + 类型计数 + 非今日
         if rs is not None and _is_completed(o):
             c_ok = True
@@ -344,9 +339,8 @@ def _aggregate_rider_orders(orders, team_id, today_ymd):
             raw = _order_val(o, CREATE_KEYS)
         if raw is None:
             continue
-        try:
-            ms = int(raw)
-        except (ValueError, TypeError):
+        ms = OR.to_ms(raw)
+        if ms is None:
             continue
         if _std_ymd(_ms_to_bj(ms)) != today_ymd:
             continue  # 非当日接单，不计入当天有效单
@@ -391,9 +385,8 @@ def riders_with_completed_orders_today(orders, team_id, today_ymd):
             raw = _order_val(o, CREATE_KEYS)
         if raw is None:
             continue
-        try:
-            ms = int(raw)
-        except (ValueError, TypeError):
+        ms = OR.to_ms(raw)
+        if ms is None:
             continue
         bj = _ms_to_bj(ms)
         if bj.strftime("%Y-%m-%d") != today_ymd:
@@ -820,8 +813,8 @@ def _build(team_id, start, end, month, riders_raw, orders, target_tc, source):
 
 
 def _empty(team_id, start, end, source, error=None, need_refresh=False,
-           month=None, time_code=None):
-    """统一空 / 错误结构。need_refresh=True 时前端提示「请点查询拉取实时数据」。"""
+           month=None, time_code=None, note=None):
+    """统一空 / 错误结构。need_refresh=True 仅用于当天尚未落盘，提示等后台同步后重读。"""
     tid = str(team_id)
     tc = int(time_code) if time_code else None
     return {
@@ -838,6 +831,7 @@ def _empty(team_id, start, end, source, error=None, need_refresh=False,
         "summary": None,
         "rows": [],
         "need_refresh": need_refresh,
+        "data_note": note,
         "grade_month": month,
     }
 
@@ -866,8 +860,13 @@ def compute(team_id, time_code=None, start=None, end=None, month=None,
         # 不再自行拉取或回写；缺失即视为尚未刷新，返回 need_refresh。
         att_payload = CACHE.load_attendance(team_id, s)
         if att_payload is None:
-            return _empty(team_id, s, e, "none", need_refresh=True,
-                          month=month, time_code=time_code)
+            note, is_today = CACHE.no_source_note(s)
+            return _empty(team_id, s, e, "none", need_refresh=is_today,
+                          month=month, time_code=time_code, note=note)
+        if att_payload.get("backfilled"):
+            return _empty(team_id, s, e, "none", need_refresh=False,
+                          month=month, time_code=time_code,
+                          note=CACHE.BACKFILL_NOTE)
         target_tc = att_payload.get("tc")
         riders_raw = att_payload.get("rows") or []
         # 运单明细：**唯一来源是阶段 0** —— NestJS 一次拉全量（终态时间 trackingFinish）
@@ -908,7 +907,13 @@ def recompute(team_id, time_code=None, start=None, end=None, month=None):
     orders = CACHE.load_raw("orders", team_id, s)
     att = CACHE.load_attendance(team_id, s)
     if orders is None or att is None:
-        return _empty(team_id, s, e, "none", need_refresh=True, month=month)
+        note, is_today = CACHE.no_source_note(s)
+        return _empty(team_id, s, e, "none", need_refresh=is_today, month=month, note=note)
+    if att.get("backfilled"):
+        # 回填快照缺 status / fullDay* 等字段 → 骑手集合与达成判定都会失真。
+        # 明确报「不可用」，不给假数字（排班出勤看板不受影响，它只读 timeCode/workStatus）。
+        return _empty(team_id, s, e, "none", need_refresh=False, month=month,
+                      note=CACHE.BACKFILL_NOTE)
     riders_raw = att.get("rows") or []
     target_tc = att.get("tc")
     _log("本地重算 运单%d条 考勤%d人 时段%s" % (

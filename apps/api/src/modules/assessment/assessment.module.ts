@@ -45,7 +45,9 @@ import { AssessmentInternalController } from './assessment-internal.controller.j
   ],
   exports: [
     AssessmentViolationFetchService,
+    AssessmentViolationHistorySchedulerService,
     AssessmentDeliveryFetchService,
+    AssessmentDeliveryHistorySchedulerService,
     AssessmentCooldownService,
     AssessmentCacheService,
     AssessmentEventBus,

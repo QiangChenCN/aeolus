@@ -3,7 +3,7 @@
   <div class="dv">
     <el-alert v-if="loadErrMsg" type="warning" :closable="false" show-icon class="dv-hint">{{ loadErrMsg }}</el-alert>
     <el-alert v-else-if="needRefresh" type="info" :closable="false" show-icon class="dv-hint">
-      当前站点今日运单明细尚未入库{{ justRefreshed ? '（刚刷新过仍无数据：请确认该站今日确有接单，且运单取数正常）' : '，请点「刷新数据」拉取最新订单明细后查看配送超时' }}。
+      当前站点今日运单明细尚未入库{{ justRefreshed ? '（刚刷新过仍无数据：请确认后台同步正常，或稍后再试）' : '，后台定时同步后点「刷新数据」重试' }}。
     </el-alert>
     <el-alert v-else-if="dataNote" type="warning" :closable="false" show-icon class="dv-hint">{{ dataNote }}</el-alert>
 
@@ -14,13 +14,12 @@
         <el-button
           type="primary"
           :loading="refreshing"
-          :disabled="refreshing || cooldown > 0"
-          :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒` : '拉取今日运单明细后重新计算'"
-          v-perm="'data:refresh'" @click="handleRefresh"
+          :disabled="refreshing"
+          title="刷新数据"
+          @click="handleRefresh"
         >
           <el-icon><Refresh /></el-icon>
           <span v-if="refreshing">刷新中…</span>
-          <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
           <span v-else>刷新数据</span>
         </el-button>
       </div>
@@ -64,7 +63,7 @@ import { useDeliveryTimeout } from './useDeliveryTimeout.js';
 const {
   rows, loading, fetchedAt, loadErrMsg, needRefresh, dataNote, justRefreshed,
   activeTab, orderTypeFilter, bodyRef, bodyH,
-  refreshing, cooldown,
+  refreshing,
   load, onRefresh, init, initMeasure, dispose,
 } = useDeliveryTimeout();
 
@@ -76,23 +75,14 @@ function openStation(row) {
   drawerOpen.value = true;
 }
 
-/** 刷新：拉全站运单入库后重算（与报警文案配合，失败时按冷却提示）。 */
+/** 刷新：只读本地最新落盘明细重新计算，不触发上游取数。 */
 async function handleRefresh() {
   const r = await onRefresh();
   if (!r.ok) {
     ElMessage.error(r.error);
     return;
   }
-  const res = r.data || {};
-  const empty = (res.perTeam || []).filter((p) => !p.rows);
-  if (empty.length) {
-    ElMessage.warning(`刷新完成，但以下站点 0 条：${empty.map((p) => p.team).join('；')}`);
-  } else {
-    ElMessage.success(
-      `刷新完成：导出 ${res.total} 条，入库 ${res.saved} 条，覆盖 ${(res.perTeam || []).length} 个站点`,
-    );
-  }
-  load();
+  ElMessage.success('刷新完成');
 }
 
 onMounted(async () => {

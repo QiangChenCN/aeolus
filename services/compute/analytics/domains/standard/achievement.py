@@ -28,16 +28,16 @@
   partial    区间含今天       → 照算，附提示「数据随当天推进持续增长」
   ok         数据完整         → 正常判定 达成 / 未达成
 
-三源分工（调用方只传业务参数，屏障破关交给各 auth 包）：
-  · 排班目标   → sources.schedule（风神 SSO）  当天不变，一天只拉一次
+三源分工（全部只读**本地原始层**，取数由 NestJS 后台固定周期同步负责）：
+  · 排班目标   → CACHE.load_raw("sched")（apps/api/runtime/raw/sched_*.json）
   · 运单明细   → 阶段 0（NestJS 一次拉全量 → 按 teamId 分组落盘）；本模块只读已落盘数据
-  · 实时考勤   → get_data.attendance（风神 SSO，仅用于「当前排班未上线」快照）
+  · 实时考勤   → CACHE.load_attendance()（PG biz.attendance_realtime 快照）
 
-本模块只做「取数编排 + 关联聚合」，不实现 HTTP 细节（那些在 sources/ 与各 auth 包里）。
+本模块只做「关联聚合」，不发起任何上游请求（不实现 HTTP 细节）。
 
 两条路径（2026-09-09 重构：缓存标的从「聚合结果」下沉到「原始三源」）
-  compute(team_id, start, end)    实时拉取 —— 仅点「查询」按钮时走
-                                  拉三源 → 原始层落盘 → _build 组装
+  compute(team_id, start, end)    实时路径 —— 仅点「查询」按钮时走
+                                  读原始三源 → _build 组装
   recompute(team_id, start, end)  本地重算 —— 切站点 / 切维度时走，零 HTTP 请求
                                   读落盘三源 → _build 组装；缺数据只提示，不自动拉取
 
@@ -53,7 +53,6 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 import sys
 import json
 import datetime
-from sources.attendance import fetch_team as _att_fetch
 from analytics.core import cache as CACHE
 from analytics.core import order_rules as OR
 
@@ -93,35 +92,6 @@ def _ymd_to_ms(s, end_of_day=False):
 
 def _ms_to_bj(ms):
     return datetime.datetime.fromtimestamp(int(ms) / 1000, tz=BJ)
-
-
-def _hm_to_min(s):
-    if not s:
-        return None
-    s = str(s).strip()
-    if ":" in s:
-        try:
-            a, b = s.split(":")
-            return int(a) * 60 + int(b)
-        except ValueError:
-            return None
-    try:
-        return int(s)
-    except ValueError:
-        return None
-
-
-def _in_slot(tod_min, start_min, end_min):
-    """判断当日分钟数 tod_min 是否落在 [start_min, end_min) 时段内。
-    跨午夜时段（如 22:00→00:00，start>end）按 [start,24:00)∪[00:00,end) 处理。
-    休息/全天（00:00-00:00）返回 False（不计入单量归属）。"""
-    if start_min is None or end_min is None:
-        return False
-    if start_min == 0 and end_min == 0:
-        return False
-    if start_min <= end_min:
-        return start_min <= tod_min < end_min
-    return tod_min >= start_min or tod_min < end_min
 
 
 # ===================== 运单聚合（全天口径）=====================
@@ -214,22 +184,6 @@ def _count_valid_orders_by_date(orders, team_id, start, end):
 
 
 # ===================== 考勤快照 =====================
-def _current_slot(sched_rows):
-    """从排班目标里找「今天当前北京时间」所在的时段，返回 (timeCode, timeName) 或 None。"""
-    today = datetime.datetime.now(BJ).strftime("%Y-%m-%d")
-    now_min = datetime.datetime.now(BJ).hour * 60 + datetime.datetime.now(BJ).minute
-    best = None
-    for r in sched_rows:
-        if r.get("shift_date") != today:
-            continue
-        sm = _hm_to_min(r.get("start_time"))
-        em = _hm_to_min(r.get("end_time"))
-        if _in_slot(now_min, sm, em):
-            best = (r.get("time_code"), r.get("time_name"))
-            break
-    return best
-
-
 def _time_name(sched_rows, tc):
     """按 time_code 反查时段名（本地重算时还原「拉取那一刻的时段」用）。"""
     if tc is None:
@@ -238,21 +192,6 @@ def _time_name(sched_rows, tc):
         if str(r.get("time_code")) == str(tc):
             return r.get("time_name")
     return None
-
-
-def fetch_attendance(team_id, sched_rows):
-    """实时拉取「当前时段」考勤，返回落盘用 payload {"tc","time_name","rows","fetched_at"}。
-
-    当前不在任何排班时段内时返回 None（对应前端「不在时段内」提示）。
-    """
-    slot = _current_slot(sched_rows)
-    if not slot:
-        return None
-    tc, tn = slot
-    data = _att_fetch(int(team_id), tc)
-    riders = (data.get("result") or {}).get("data") or []
-    return {"tc": tc, "time_name": tn, "rows": riders,
-            "fetched_at": datetime.datetime.now(BJ).isoformat(timespec="seconds")}
 
 
 def _snapshot_from_rows(sched_rows, att_payload):

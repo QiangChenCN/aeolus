@@ -120,12 +120,23 @@ def build_one(team_id, start, end, month, source="cache"):
     orders = CACHE.load_raw("orders", team_id, date)
     att = CACHE.load_attendance(team_id, date)
     if sched is None or orders is None or att is None:
+        note, is_today = CACHE.no_source_note(date)
         return {
             "team_id": team_id,
             "team_name": TEAM_NAMES.get(team_id, team_id),
-            "need_refresh": True,
+            "need_refresh": is_today,
             "data_status": "no_data",
-            "data_note": "今日尚有站点数据未落盘，请先在「标准达成」点「刷新数据」拉取",
+            "data_note": note,
+        }
+    if att.get("backfilled"):
+        # 回填快照缺 status / fullDay* 等考勤原始字段 → 骑手维度算不出可信的达成率。
+        # 明确报「不可用」，不给失真的数字（排班出勤看板不受影响）。
+        return {
+            "team_id": team_id,
+            "team_name": TEAM_NAMES.get(team_id, team_id),
+            "need_refresh": False,
+            "data_status": "no_data",
+            "data_note": CACHE.BACKFILL_NOTE,
         }
 
     # —— 骑手维度：复用 RD._build 聚合 achieved / grade（口径与骑手维度完全一致）——
@@ -226,15 +237,33 @@ def build_one(team_id, start, end, month, source="cache"):
 
 
 def build_all(teams, start, end, month=None):
-    """teams: [(team_id, team_name), ...]。返回按站点逐行的报表。"""
-    rows, missing = [], []
+    """teams: [(team_id, team_name), ...]。返回按站点逐行的报表。
+
+    口径不可用的站点**不进 rows**，改为在顶层 data_note 点名说明：
+      · need_refresh=True        → 当天三源尚未落盘（等后台同步后重读）
+      · data_status=="no_data"   → 历史无原始层 / 回填口径不可用（点刷新也补不上）
+    两类都排除在合计之外，避免出现「全 0 的空行」或把缺数据当成 0 计入合计。
+    """
+    rows, missing, unavailable = [], [], []
     for tid, tname in teams:
         res = build_one(tid, start, end, month, "cache")
         if res.get("need_refresh"):
             missing.append(tname or str(tid))
             continue
+        if res.get("data_status") == "no_data":
+            unavailable.append((tname or str(tid), res.get("data_note") or "该站点数据口径不可用"))
+            continue
         rows.append(res)
-    note = ("以下站点今日无落盘数据，未计入：%s" % "、".join(missing)) if missing else None
+    notes = []
+    if missing:
+        notes.append("以下站点今日原始层尚未同步，未计入：%s" % "、".join(missing))
+    if unavailable:
+        notes.append("以下站点数据口径不可用，未计入：%s" % "、".join(n for n, _ in unavailable))
+        # 原因文案去重后各列一条（回填说明等）
+        for _, nt in unavailable:
+            if nt not in notes:
+                notes.append(nt)
+    note = "；".join(notes) if notes else None
     return {
         "ok": True,
         "source": "cache",
@@ -244,7 +273,7 @@ def build_all(teams, start, end, month=None):
         "end": end,
         "basis": "day",
         "rows": rows,
-        "data_status": "ok" if not missing else "partial",
+        "data_status": "ok" if not (missing or unavailable) else "partial",
         "data_note": note,
         "missing_teams": missing or None,
     }

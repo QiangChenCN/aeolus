@@ -31,7 +31,7 @@
         </view>
 
         <view v-if="store.error" class="att-notice danger">{{ store.error }}</view>
-        <view v-else-if="store.needRefresh" class="att-notice">{{ canRefresh ? '暂无缓存数据，点右上角刷新拉取实时数据（约 30~120 秒）' : '暂无缓存数据，当前账号无刷新权限' }}</view>
+        <view v-else-if="store.needRefresh" class="att-notice">{{ canRefresh ? '暂无缓存数据，后台定时同步后点右上角「刷新」即可更新' : '暂无缓存数据，当前账号无刷新权限' }}</view>
         <view v-else-if="store.dataNote" class="att-notice info">{{ store.dataNote }}</view>
 
         <AttRealtimeView v-if="store.view === 'realtime'" ref="realtimeRef" />

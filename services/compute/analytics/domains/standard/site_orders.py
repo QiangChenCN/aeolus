@@ -4,9 +4,10 @@
 
 数据来源
 --------
-apps/api/runtime/raw/orders_<teamId>_<date>.json —— 等价于 cache.load_raw("orders", team, date)，
-即 aeolus queryTracking 的运单明细原始行（list[dict]，99+ 个原始键），
-由「标准达成 → 全量刷新」落盘（编排在 Nest：infra/fetch/runners/refresh-runner.service.ts）。
+PG `delivery_realtime`（当天）+ `delivery_history`（历史）的 raw_json —— 等价于
+cache.load_raw("orders", team, date)，即 aeolus queryTracking 的运单明细原始行
+（list[dict]，99+ 个原始键），由「后台定时取数作业 orders / 历史运单滚动」统一落盘；
+这是运单明细的**唯一**落点（2026-12-30 收敛，遗留 `runtime/raw/orders_*.json` 已删除）。
 
 口径（单一来源 analytics/core/order_rules.py，与标准达成 / 时段出勤完全一致）
 ------------------------------------------------------------------------------
@@ -34,14 +35,10 @@ apps/api/runtime/raw/orders_<teamId>_<date>.json —— 等价于 cache.load_raw
 站点清单 = 通用站点表 TEAM_NAMES ∪ 缓存里实际出现过的站点，
 所以「有数据但不在表里」的站点不会被漏掉；反之没有数据的日子会记进 missing，便于前端如实提示。
 """
-import os
-
 from analytics.core.paths import ROOT, PY_HOME, _ROOT, dirs# noqa: E402,F401 <<<
 
 
-import re
 import sys
-import glob
 import datetime
 from analytics.core import cache as CACHE
 from analytics.core import field_dicts as FD
@@ -50,11 +47,6 @@ from sources import TEAM_NAMES
 
 BJ = datetime.timezone(datetime.timedelta(hours=8))
 _RAW_KIND = "orders"
-# 项目根下的共享原始数据目录 —— 必须与 Nest RawCacheService 的写入端一致
-# （见 analytics/core/cache.py 的 _DATA_DIR）。
-# 2026-09-23 修正：原为 PY_HOME/dashboard/data（python 代码目录内），读不到 Nest 刷新的数据。
-_DATA_DIR = dirs.runtime("raw")
-_FNAME_RE = re.compile(r"^orders_(?P<team>[^_]+)_(?P<date>\d{4}-\d{2}-\d{2})\.json$")
 # 取数键的事实源：packages/shared/src/dicts/field-keys.json（与 NestJS 侧共用同一份）。
 NAME_KEYS = FD.SITE_ORDERS_NAME_KEYS
 # 原用途：缓存按生成时间抓时，「接单日在 D」的单生成时间可能落在 D-1，需回读一天。
@@ -79,13 +71,8 @@ def _daterange(start, end):
 
 
 def _cached_teams(date):
-    """该日期在缓存里出现过的站点 id（只解析文件名，不读文件内容）。"""
-    out = []
-    for p in glob.glob(os.path.join(_DATA_DIR, "orders_*_%s.json" % date)):
-        m = _FNAME_RE.match(os.path.basename(p))
-        if m:
-            out.append(m.group("team"))
-    return out
+    """该日期在运单数据源（PG 两表 + 遗留 raw 文件）里出现过的站点 id。"""
+    return CACHE.orders_cached_teams(date)
 
 
 def _count_day(team_id, date):

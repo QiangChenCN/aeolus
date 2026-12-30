@@ -2,7 +2,6 @@ import { Injectable, Logger } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
 import { dirs } from '../../../config/paths.js';
-import { nowStamp } from '../../../common/date.util.js';
 import { CacheGenerationService } from './cache-generation.service.js';
 // 兼容历史深导入（多个看板 controller 从本文件 import todayYmd）：统一由 common/date.util 提供。
 export { todayYmd, nowStamp } from '../../../common/date.util.js';
@@ -18,18 +17,18 @@ export { todayYmd, nowStamp } from '../../../common/date.util.js';
  *   `apps/api/runtime/raw/{kind}_{team}_{date}.json`，`JSON.stringify(payload)`（无缩进、UTF-8 原样），
  *   非空才写（避免把已有数据冲成空）。
  *
- * kind 语义（与 Python `cache.RAW_KINDS` 一致）：
- *   · orders    运单明细原始行        list[dict]
+ * kind 语义（2026-12-30 收敛后只剩 sched 一类文件）：
  *   · sched     排班目标展平行        list[dict]
- *   · violation 违规处罚明细          {date, team_id, fetched_at, fetch_ok, fetch_error, rows}
- *                 （包一层 dict，使「已刷新但 0 条」与「未刷新」可区分）
+ * 运单明细唯一落点是 PG `biz.delivery_realtime`（当天）+ `biz.delivery_history`（历史），
+ * 不再落 JSON；违规处罚明细唯一落点是 PG `biz.violation_realtime` / `biz.violation`，
+ * 不再落 JSON —— 两者的遗留 raw 文件已删除，这里也不再保留对应 kind。
  *
  * 实时考勤不在此列：它只写 `biz.attendance_realtime`，本服务不再具备落该 JSON 的能力。
  *
  * 注意：**结果层**（`dashboard/standard/cache/{rider,ach}_*.json`）已**删除**——
  * 全仓无任何读取方（Python 无 `CACHE.load(` 调用、前端/Nest 亦不读），是 write-only 死物。
  */
-export const RAW_KINDS = ['orders', 'sched', 'violation'] as const;
+export const RAW_KINDS = ['sched'] as const;
 export type RawKind = (typeof RAW_KINDS)[number];
 
 /**
@@ -72,6 +71,23 @@ export class RawCacheService {
   }
 
   /**
+   * 读原始层（与 `saveRaw` 对称）：文件不存在 / 损坏返回 null。
+   *
+   * 供 Nest 侧读取 Python 计算层的同一份输入（如标准达成播报读排班原始层），
+   * 路径与写入方共用 `rawPath`，避免两处路径逻辑分叉。
+   */
+  readRaw<T = unknown>(kind: RawKind, team: string, date: string): T | null {
+    const p = this.rawPath(kind, team, date);
+    if (!fs.existsSync(p)) return null;
+    try {
+      return JSON.parse(fs.readFileSync(p, 'utf-8')) as T;
+    } catch (e) {
+      this.logger.error(`读取原始层失败 ${kind}_${team}_${date}: ${(e as Error).message}`);
+      return null;
+    }
+  }
+
+  /**
    * 写原始层（对应 Python `cache.save_raw`）：非空才写，成功返回 true。
    *
    * 写成功后**默认**递增该 team/date 的共享 cache generation（见 `RawWriteOptions.notify`）：
@@ -106,38 +122,18 @@ export class RawCacheService {
   }
 
   /**
-   * 写站点违规明细（对应 Python `dashboard/realtime/violations.py::save_team`）。
+   * 写站点违规明细 —— **已删除**（2026-12-30 收敛）。
    *
-   * `ok=false` 表示本次拉取失败：**仍然落盘**（保留旧 rows 便于事后回查），但置
-   * `fetch_ok=false`，使读侧 `load_team` 返回 None → 看板显示「—」。
-   * 为什么必须记这个标记：同一天常被反复刷新，若某次失败却什么都不写，盘上留着上次
-   * 成功的旧数据，看板会把它当当天数据继续算 —— 数字照常显示但已失真、全程无报错
-   * （2026-09-22 排查 401 时发现的静默失真风险）。
+   * 违规处罚明细的唯一落点是 PG `biz.violation_realtime`（当天快照）与 `biz.violation`（历史），
+   * 由 `ViolationStoreService` / `RealtimeStoreService` 写入；读侧（Python 计算层）也只认这两张表。
+   * 原先额外落一份 `runtime/raw/violation_*.json`，全仓已无任何读取方（Python 测试
+   * `test_data_scope.py` 明确断言「共享 raw/violation_* 即使落盘存在也读不到」），属死落点。
    */
-  saveViolation(
-    team: string,
-    date: string,
-    rows: unknown[],
-    ok = true,
-    error?: unknown,
-    opts?: RawWriteOptions,
-  ): boolean {
-    const err = ok ? null : String(error ?? '').slice(0, 300) || null;
-    const payload = {
-      date,
-      team_id: String(team),
-      fetched_at: nowStamp(),
-      fetch_ok: !!ok,
-      fetch_error: err,
-      rows: rows ?? [],
-    };
-    return this.saveRaw('violation', String(team), payload, date, opts);
-  }
 
   /**
    * 数据变化后递增共享 generation；Python 命中结果缓存前会自行校验代号。
    *
-   * 调用时机：`saveRaw` / `saveViolation` 写成功后默认自动调用；写 PG 的看板刷新显式调用。
+   * 调用时机：`saveRaw` 写成功后默认自动调用；写 PG 的看板刷新显式调用。
    * 保留 async 签名是为了不改动现有调用点；实际写入是同步的，失败只告警不影响落盘。
    */
   async invalidateResults(teams: string[], date: string): Promise<void> {

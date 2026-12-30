@@ -91,27 +91,11 @@ def _to_min(sec):
 def _int_ms(v):
     """取值 → 毫秒整数（非法返回 None）。
 
-    兼容两类输入：数字 / 数字字符串（毫秒）、以及 'YYYY-MM-DD HH:MM:SS'
-    （或 'YYYY-MM-DD HH:MM'）形式的中文字符串时间——真实落盘数据同时带有
-    「英文毫秒键」与「中文字符串时间键」两套，命中字符串键时也能正确转毫秒。
+    2026-12-30：实现已上收到 `order_rules.to_ms`（本看板原本就有字符串时间解析，
+    而 order_rules / rider_dimension 只认数字 → 同一份数据在不同看板间归属日口径不一致）。
+    这里保留薄封装以维持本模块既有调用点不变。
     """
-    if v is None:
-        return None
-    if isinstance(v, (int, float)):
-        return int(v)
-    s = str(v).strip()
-    if not s:
-        return None
-    try:
-        return int(s)
-    except (ValueError, TypeError):
-        pass
-    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
-        try:
-            return int(datetime.datetime.strptime(s, fmt).replace(tzinfo=BJ).timestamp() * 1000)
-        except ValueError:
-            continue
-    return None
+    return OR.to_ms(v)
 
 
 def _fmt_ms(ms):

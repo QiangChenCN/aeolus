@@ -24,14 +24,13 @@
           <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
         <el-button
-          v-perm="'data:refresh'" type="primary" size="small"
-          :loading="refreshing" :disabled="refreshing || cooldown > 0"
-          :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒（与后端限时一致）` : ''"
+          type="primary" size="small"
+          :loading="refreshing" :disabled="refreshing"
+          title="刷新数据"
           @click="onRefresh"
         >
           <el-icon><Refresh /></el-icon>
           <span v-if="refreshing">刷新中…</span>
-          <span v-else-if="cooldown > 0">请等待 <span class="num">{{ cooldown }}</span>s</span>
           <span v-else>刷新数据</span>
         </el-button>
       </div>
@@ -208,6 +207,7 @@
           <h2 class="sd-panel-title">骑手明细</h2>
           <span class="sd-chip sd-chip-neutral num">{{ riderTotal }} 名骑手</span>
         </header>
+        <p v-if="riderNote" class="sd-note sd-rider-note">{{ riderNote }}</p>
         <div class="sd-table-fill">
           <el-table
             v-loading="riderLoading" :data="riderPagedRows" size="small"
@@ -278,7 +278,7 @@ import { ElMessage } from 'element-plus';
 import { filterRiders } from '@shared/utils/riderFilter.js';
 import {
   fetchTeams, fetchStandardStationReport, fetchStandardRiders,
-  refreshStandard, fetchRefreshStatus, fetchStandardGradeGlobal,
+  fetchRefreshStatus, fetchStandardGradeGlobal,
 } from '@shared/api/dashboards.js';
 import {
   ALL_SENTINEL, RIDER_COLUMNS, COL_GROUPS, DEFAULT_COL_VIS,
@@ -378,29 +378,12 @@ function stopPolling(reason) {
   }
 }
 
-// 刷新按钮冷却倒计时：对齐后端 refresh-all 频控（RATE_LIMIT_SEC=60，全局 REFRESH_ALL_GLOBAL_GAP_SEC=15）
-const cooldown = ref(0);
-let cooldownTimer = null;
-const REFRESH_COOLDOWN_SEC = 60;
 const isNarrow = ref(false);
 let pagerMq = null;
 function onPagerMqChange(e) { isNarrow.value = e.matches; }
 const pagerLayout = computed(() => isNarrow.value
   ? 'total, sizes, prev, pager, next'
   : 'total, sizes, prev, pager, next, jumper');
-function startCooldown(sec) {
-  const s = Math.max(1, Math.ceil(Number(sec) || REFRESH_COOLDOWN_SEC));
-  cooldown.value = s;
-  if (cooldownTimer) clearInterval(cooldownTimer);
-  cooldownTimer = setInterval(() => {
-    cooldown.value -= 1;
-    if (cooldown.value <= 0) {
-      clearInterval(cooldownTimer);
-      cooldownTimer = null;
-      cooldown.value = 0;
-    }
-  }, 1000);
-}
 
 const rows = computed(() => (data.value && Array.isArray(data.value.rows) ? data.value.rows : []));
 const needRefresh = computed(() => rows.value.some((r) => r.need_refresh) || (data.value && data.value.need_refresh));
@@ -440,7 +423,7 @@ const notices = computed(() => {
   if (needRefresh.value) {
     list.push({
       key: 'refresh', type: 'warning',
-      text: '当前数据尚未刷新，可点右上角「刷新数据」拉取最新结果，或重新读取已落盘数据。',
+      text: '今日原始层尚未同步到位，后台定时同步落盘后可点右上角「刷新数据」重新读取。',
       retry: 'stations', retryLabel: '重新读取',
     });
   }
@@ -528,6 +511,8 @@ function stationRowClass({ row }) { return row._isTotal ? 'sd-total-row' : ''; }
 const riderLoading = ref(false);
 const riderRows = ref([]);
 const riderLoaded = ref(false);
+/* 骑手维度的口径说明（如历史回填数据不可用）：空表时必须让用户看到原因 */
+const riderNote = ref('');
 function useAllToggle(options, model) {
   const selected = computed(() => model.value.filter((v) => v !== ALL_SENTINEL));
   function onChange(val) {
@@ -724,8 +709,11 @@ async function loadRiders() {
       setError('riders', '骑手数据加载失败', err);
       ElMessage.error(`骑手数据加载失败：${err}`);
       riderRows.value = [];
+      riderNote.value = '';
     } else {
       riderRows.value = (res && res.rows) || [];
+      // 口径说明只在「没有骑手数据」时露出（正常有数据时不刷屏）
+      riderNote.value = riderRows.value.length ? '' : ((res && res.data_note) || '');
       riderLoaded.value = true;
       clearError('riders');
     }
@@ -733,6 +721,7 @@ async function loadRiders() {
     setError('riders', '骑手数据加载失败', e.message || '网络异常');
     ElMessage.error(`骑手数据加载失败：${e.message || '网络异常'}`);
     riderRows.value = [];
+    riderNote.value = '';
   } finally {
     riderLoading.value = false;
   }
@@ -781,45 +770,22 @@ watch(tab, (v) => {
   if (v === 'rider' && !riderLoaded.value) loadRiders();
 });
 
+/** 刷新：只读本地最新落盘数据并重算，不触发上游取数（后台固定周期同步统一负责）。 */
 async function onRefresh() {
-  if (refreshing.value || cooldown.value > 0) return;
+  if (refreshing.value) return;
   clearError('refresh', 'poll');
   setRefreshState('');
   refreshing.value = true;
-  loading.value = true;
-  riderLoading.value = true;
   try {
-    const body = { start: queryDate, end: queryDate };
-    if (teamSel.value !== '__all__') body.teams = [teamSel.value];
-    const res = await refreshStandard(body);
-    if (res && res.already_running) {
-      ElMessage.info('已有刷新任务在进行');
-      startCooldown(REFRESH_COOLDOWN_SEC);
-      poll();
-      return;
-    }
-    if (!res || !res.ok) {
-      const msg = apiErrorOf(res) || '刷新启动失败';
-      setError('refresh', '刷新启动失败', msg);
-      setRefreshState('error', msg);
-      ElMessage.error(msg);
-      refreshing.value = false;
-      loading.value = false;
-      riderLoading.value = false;
-      return;
-    }
-    startCooldown(REFRESH_COOLDOWN_SEC);
-    poll();
+    await load();
+    await loadRiders();
   } catch (e) {
-    const ra = e && e.data && e.data.retry_after;
-    startCooldown(ra && ra > 0 ? ra : REFRESH_COOLDOWN_SEC);
     const msg = humanizeErr(e.message || '刷新失败');
     setError('refresh', '刷新失败', msg);
     setRefreshState('error', msg);
     ElMessage.error(msg);
+  } finally {
     refreshing.value = false;
-    loading.value = false;
-    riderLoading.value = false;
   }
 }
 
@@ -898,8 +864,6 @@ async function restoreRefreshState() {
       return;
     }
     clearError('status');
-    const sec = st.status.cooldown_sec;
-    if (sec && sec > 0) startCooldown(sec);
     if (st.status.running) {
       refreshing.value = true;
       loading.value = true;
@@ -924,7 +888,6 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  if (cooldownTimer) clearInterval(cooldownTimer);
   if (refreshStateTimer) clearTimeout(refreshStateTimer);
   if (pollTimer) clearInterval(pollTimer);
   if (pagerMq) pagerMq.removeEventListener('change', onPagerMqChange);
@@ -1005,6 +968,7 @@ onUnmounted(() => {
 .sd-tools { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; margin-left: auto; }
 .sd-chk { display: inline-flex; align-items: center; gap: 5px; font-size: var(--el-font-size-extra-small); color: var(--el-text-color-regular); cursor: pointer; user-select: none; }
 .sd-note { font-size: var(--el-font-size-extra-small); color: var(--warn); line-height: var(--lh-normal); }
+.sd-rider-note { margin: 0; padding: var(--sp-8) var(--sp-16); background: var(--warn-bg); }
 
 /* 面板与明细表 */
 .sd-panel {

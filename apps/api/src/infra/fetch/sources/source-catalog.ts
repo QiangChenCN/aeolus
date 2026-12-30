@@ -103,7 +103,6 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
     dependsOn: 'aeolus',
     storage: ['PG violation_realtime', 'PG violation'],
     linked: ['考核看板', '申诉提醒任务'],
-    rawKinds: ['violation'],
   },
   {
     id: 'violation-list',

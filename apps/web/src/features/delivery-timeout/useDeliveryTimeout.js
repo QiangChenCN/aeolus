@@ -3,12 +3,7 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { fetchTeams } from '@shared/api/dashboards.js';
-import {
-  fetchDeliveryTimeout,
-  refreshDeliveryTimeout,
-} from '@shared/api/delivery-timeout.js';
-
-const REFRESH_COOLDOWN_SEC = 60;
+import { fetchDeliveryTimeout } from '@shared/api/delivery-timeout.js';
 
 export function useDeliveryTimeout() {
   const route = useRoute();
@@ -55,23 +50,8 @@ export function useDeliveryTimeout() {
     if (h > 0) bodyH.value = Math.max(240, h - 8);
   }
 
-  /* 刷新冷却 */
+  /* 刷新只读本地最新落盘数据，无需上游取数冷却。 */
   const refreshing = ref(false);
-  const cooldown = ref(0);
-  let cooldownTimer = null;
-  function startCooldown(sec) {
-    const s = Math.max(1, Math.ceil(Number(sec) || REFRESH_COOLDOWN_SEC));
-    cooldown.value = s;
-    if (cooldownTimer) clearInterval(cooldownTimer);
-    cooldownTimer = setInterval(() => {
-      cooldown.value -= 1;
-      if (cooldown.value <= 0) {
-        clearInterval(cooldownTimer);
-        cooldownTimer = null;
-        cooldown.value = 0;
-      }
-    }, 1000);
-  }
 
   /** 拉取下钻站点（无下钻时拉取全部站点）的计算结果；silent 用于刷新后重算不闪 loading。 */
   async function load(silent = false) {
@@ -118,23 +98,15 @@ export function useDeliveryTimeout() {
     }
   }
 
-  /** 刷新：拉全站运单入库（本看板自有 PG 明细表）后重算。同步返回，无需轮询。 */
+  /** 刷新：只读取本地最新落盘明细并重算（上游取数由后台固定周期同步统一负责）。 */
   async function onRefresh() {
-    if (refreshing.value || cooldown.value > 0) return;
+    if (refreshing.value) return { ok: true };
     refreshing.value = true;
-    loading.value = true; // 取数耗时最长，覆盖此等待期让表格全程有 loading 反馈
     justRefreshed.value = true;
     try {
-      const res = await refreshDeliveryTimeout({});
-      startCooldown(REFRESH_COOLDOWN_SEC);
-      if (!res || !res.ok) {
-        loading.value = false;
-        return { ok: false, error: (res && res.error) || '刷新失败' };
-      }
-      return { ok: true, data: res };
+      await load(false);
+      return { ok: !loadErrMsg.value, error: loadErrMsg.value || undefined };
     } catch (e) {
-      startCooldown(e && e.data && e.data.retry_after);
-      loading.value = false;
       return { ok: false, error: e.message || '刷新失败' };
     } finally {
       refreshing.value = false;
@@ -175,7 +147,6 @@ export function useDeliveryTimeout() {
   }
 
   function dispose() {
-    if (cooldownTimer) clearInterval(cooldownTimer);
     if (tabRO) tabRO.disconnect();
   }
 
@@ -184,7 +155,7 @@ export function useDeliveryTimeout() {
     rows, loading, loaded, attempted, fetchedAt, loadErrMsg, justRefreshed,
     needRefresh, dataNote, activeTab, orderTypeFilter,
     bodyRef, bodyH, measureTabs,
-    refreshing, cooldown, startCooldown,
+    refreshing,
     load, onRefresh, init, initMeasure, dispose,
   };
 }

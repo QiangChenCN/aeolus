@@ -17,7 +17,7 @@
         </div>
       </div>
       <div class="sq-ctx-tools">
-        <el-select v-model="teamSel" size="small" filterable class="sq-site-sel" placeholder="全部站点" @change="() => load(false, false, false)">
+        <el-select v-model="teamSel" size="small" filterable class="sq-site-sel" placeholder="全部站点" @change="() => load(false)">
           <el-option label="全部站点" value="__all__" />
           <el-option v-for="t in teamOptions" :key="t.id" :label="t.name" :value="t.id" />
         </el-select>
@@ -34,14 +34,14 @@
               <el-icon class="sq-caret" :class="{ 'is-open': intervalPopoverVisible }"><ArrowDown /></el-icon>
             </el-button>
           </template>
-          <div class="sq-pop-title">自动刷新</div>
+          <div class="sq-pop-title">页面自动更新</div>
           <el-radio-group size="small" v-model="refreshMode" class="sq-pop-opts">
-            <el-radio value="off">关闭自动刷新</el-radio>
+            <el-radio value="off">关闭页面自动更新</el-radio>
             <el-radio value="300">5 分钟</el-radio>
             <el-radio value="600">10 分钟</el-radio>
             <el-radio value="900">15 分钟</el-radio>
           </el-radio-group>
-          <el-text type="info" size="small">关闭后仅可手动刷新；SSE 在线时由服务端调度</el-text>
+          <el-text type="info" size="small">后台全天固定周期同步不受影响；此处仅控制页面自动回读，间隔用于 SSE 断开时的回退轮询</el-text>
         </el-popover>
         <el-button
           size="small"
@@ -49,7 +49,8 @@
           v-perm="refreshPerm"
           :loading="loading"
           :disabled="!autoRefresh && cooldownRemaining > 0"
-          @click="load(false, true, true)"
+          title="刷新数据"
+          @click="load(false)"
         >
           <template v-if="autoRefresh">刷新<span class="num">（{{ countdown }}s）</span></template>
           <template v-else-if="cooldownRemaining > 0">刷新<span class="num">（{{ cooldownRemaining }}s）</span></template>

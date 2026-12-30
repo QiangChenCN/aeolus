@@ -4,12 +4,13 @@
 
 2026-09-23 职责拆分（与「Python 只做大计算」一致）：
 
-  · **读** —— 本进程直接读取输入端口：orders/sched/violation 读本地 JSON，
-        att（实时考勤）只读 PG 专用表 `biz.attendance_realtime`（2026-12-16 起）。
-        load_attendance / latest_cache_time；原始 JSON 层不再包含考勤。
+  · **读** —— 本进程直接读取输入端口：orders 读 PG `delivery_realtime` / `delivery_history`
+        （2026-12-30 收敛后的**唯一**运单源，遗留 raw JSON 已删除，不再有文件回退）；
+        sched 读本地 JSON；att（实时考勤）只读 PG 专用表 `biz.attendance_realtime`（2026-12-16 起）。
+        load_attendance / latest_cache_time；原始 JSON 层不再包含考勤与违规。
 
   · **写** —— 全部在 NestJS（`RawCacheService`）：取数已归 Nest，原始层落盘时机即取数成功
-    瞬间，格式（路径 / 非空判定 / 违规明细的 `fetch_ok` 包装）只写在 Nest 一侧。
+    瞬间，格式（路径 / 非空判定）只写在 Nest 一侧。
     本模块（`analytics/core/cache.py`）只保留**读**（`load_raw` 等，计算的输入端口）与进程内
     结果缓存，**不再写原始层**。
 
@@ -24,8 +25,10 @@
   也不读这些文件），是 write-only 死物。若将来需要结果级快照，应走 Nest 侧并提供读取方。
 
 缓存键：(kind, team_id, date)，date 默认 = 北京时间当天。
-落盘文件：`apps/api/runtime/raw/{kind}_{team}_{date}.json`（orders/sched/violation）。
+运单明细：`delivery_realtime`（当天）+ `delivery_history`（历史），一行一单 `raw_json`。
+落盘文件：`apps/api/runtime/raw/sched_{team}_{date}.json`（仅剩排班一种）。
 实时考勤：`biz.attendance_realtime`，每个 (stat_date, team_id) 一行 payload JSONB（清空重写）。
+违规处罚明细：`biz.violation_realtime`（当天）+ `biz.violation`（历史），由考核域自行读取。
 
 触发约定（2026-09-09 用户明确，仍然有效）：
   · 切站点 / 切维度  → 只读本地原始层重算，绝不实时拉取
@@ -56,10 +59,32 @@ BJ = datetime.timezone(datetime.timedelta(hours=8))
 # 代码目录里那份过期原始层，表现为「刷新显示成功，但看板数字一直停留在某个历史时刻那一版」。
 _DATA_DIR = dirs.runtime("raw")
 
-# 原始数据种类（落盘到 apps/api/runtime/raw）。
+# 原始数据种类（读侧支持的 kind）。
 # 2026-09-19 增加 violation：实时看板的「违规处罚明细」（投诉/差评/索赔口径数据源）。
+# 2026-12-30 收敛：violation 读侧改为考核域直读 PG 表 violation_realtime / violation，
+# 不再走原始 JSON —— 本模块不再支持该 kind。orders 是 PG 源（非文件），保留在列表里
+# 表示「读侧认这个 kind」，它的数据来自 delivery_realtime / delivery_history 两张表。
 # 实时考勤不在此列：它只读 biz.attendance_realtime，不走原始 JSON。
-RAW_KINDS = ("orders", "sched", "violation")
+RAW_KINDS = ("orders", "sched")
+
+# 回填标记：历史派生数据集（attend_ds_v2）反推出的考勤快照带 backfilled=true。
+# 它只保留了「排班出勤看板」需要的字段（timeCode / workStatus / timeAttendanceVos），
+# 缺 status(排班状态) / fullDayOnlineTime / fullDayDeliveryTime(背单时长) 等原始字段 ——
+# 标准达成（骑手维度 / 站点报告）依赖这些字段，强行计算会给出**失真的达成率**，
+# 因此读到该标记一律按「不可用」处理，明确报无数据，不给假数字。
+BACKFILL_NOTE = ("该日期为历史回填数据（由旧派生数据集反推，缺排班状态 / 背单时长等考勤原始字段），"
+                 "标准达成口径不可用；排班出勤看板可正常使用。")
+
+# 原始层缺失说明：区分「当天后台同步尚未落盘」与「历史日期无上游接口」。
+# 刷新只读本地，历史考勤没有上游历史接口 —— 历史缺源时不能提示用户点刷新。
+TODAY_NO_SOURCE_NOTE = "今日原始层尚未同步到位，后台定时同步落盘后点「刷新数据」即可更新"
+HISTORY_NO_SOURCE_NOTE = "该日期无考勤/运单原始层落盘（历史考勤无上游接口），不展示数据"
+
+
+def no_source_note(date):
+    """按日期返回原始层缺失说明，并给出是否应当提示刷新。"""
+    is_today = (str(date) == today_ymd())
+    return (TODAY_NO_SOURCE_NOTE if is_today else HISTORY_NO_SOURCE_NOTE), is_today
 
 
 def today_ymd():
@@ -75,16 +100,14 @@ def _path(kind, team, date):
 
 # ===================== 原始数据层：读（计算的输入端口）=====================
 # kind 取值：
-#   orders  运单明细原始行            list[dict]
-#   sched   排班目标展平行            list[dict]   （当天不变，每天只拉一次）
-#   violation 违规处罚明细            dict {"date":..., "team_id":..., "fetched_at":...,
-#                                            "fetch_ok":..., "fetch_error":..., "rows": [...]}
-#                                     （包一层 dict 使「已刷新但 0 条」与「未刷新」可区分）
+#   orders  运单明细原始行            list[dict]（来源：PG delivery_realtime / delivery_history）
+#   sched   排班目标展平行            list[dict]（来源：apps/api/runtime/raw/sched_*.json，当天不变，每天只拉一次）
+# 违规处罚明细不再属于原始层：读侧见 analytics.domains.assessment.violations（直读 PG 表）。
 # 实时考勤单独走 load_attendance() → PG 专用表，不属于这里的 kind。
 
 
 def _load_raw_file(kind, team, date):
-    """读取原始 JSON（orders/sched/violation）。"""
+    """读取原始 JSON（当前只有 sched）。"""
     p = _path(kind, team, date)
     if not os.path.exists(p):
         return None
@@ -125,19 +148,103 @@ def load_attendance(team, date=None):
         con.close()
 
 
-def load_raw(kind, team, date=None):
-    """读取原始 JSON（仅 orders/sched/violation）；不存在 / 损坏返回 None。
+def _orders_db_rows(team, date):
+    """从 PG `delivery_realtime` + `delivery_history` 读运单原始行。
 
-    实时考勤请直接用 load_attendance()，本函数不再接受 att kind。
+    team 为 None 时读全站（当前无调用方，保留以便枚举）；返回 list[dict] 或 None
+    （无记录 / DB 不可用），与旧 raw JSON 的「缺源返回 None」语义一致。
+    """
+    con = connect()
+    if con is None:
+        return None
+    try:
+        with con.cursor() as cur:
+            if team is None:
+                cur.execute(
+                    "SELECT raw_json FROM delivery_realtime WHERE stat_date = %s"
+                    " UNION ALL SELECT raw_json FROM delivery_history WHERE stat_date = %s",
+                    (str(date), str(date)),
+                )
+            else:
+                cur.execute(
+                    "SELECT raw_json FROM delivery_realtime WHERE stat_date = %s AND team_id = %s"
+                    " UNION ALL SELECT raw_json FROM delivery_history WHERE stat_date = %s AND team_id = %s",
+                    (str(date), str(team), str(date), str(team)),
+                )
+            db_rows = cur.fetchall()
+        out = []
+        for (txt,) in db_rows:
+            try:
+                row = json.loads(txt)
+            except Exception:
+                continue
+            if isinstance(row, dict):
+                out.append(row)
+        return out or None
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
+def _orders_db_exists(team, date):
+    """PG 两表是否有该 (date, team) 的运单；DB 不可用返回 None。"""
+    con = connect()
+    if con is None:
+        return None
+    try:
+        with con.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM delivery_realtime WHERE stat_date = %s AND team_id = %s"
+                " UNION ALL SELECT 1 FROM delivery_history WHERE stat_date = %s AND team_id = %s"
+                " LIMIT 1",
+                (str(date), str(team), str(date), str(team)),
+            )
+            return cur.fetchone() is not None
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
+def orders_cached_teams(date):
+    """该日期在运单唯一数据源（PG delivery_realtime + delivery_history）出现过的站点 id。"""
+    out = set()
+    con = connect()
+    if con is not None:
+        try:
+            with con.cursor() as cur:
+                cur.execute(
+                    "SELECT team_id FROM delivery_realtime WHERE stat_date = %s"
+                    " UNION SELECT team_id FROM delivery_history WHERE stat_date = %s",
+                    (str(date), str(date)),
+                )
+                out.update(str(r[0]) for r in cur.fetchall() if r[0])
+        except Exception:
+            pass
+        finally:
+            con.close()
+    return sorted(out)
+
+
+def load_raw(kind, team, date=None):
+    """读取原始数据（orders/sched）；不存在 / 损坏返回 None。
+
+    orders 只读 PG `delivery_realtime` / `delivery_history`（唯一运单源，2026-12-30 收敛后
+    不再有 JSON 文件回退）；sched 读本地 JSON。实时考勤请直接用 load_attendance()。
     """
     if date is None:
         date = today_ymd()
+    if kind == "orders":
+        return _orders_db_rows(team, date)
     return _load_raw_file(kind, team, date)
 
 
 def raw_exists(kind, team, date=None):
     if date is None:
         date = today_ymd()
+    if kind == "orders":
+        return bool(_orders_db_exists(team, date))
     return os.path.exists(_path(kind, team, date))
 
 
@@ -146,7 +253,7 @@ def _parse_db_fetched_at(value):
     if not value:
         return None
     try:
-        return datetime.datetime.strptime(str(value)[:19], "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ)
+        return datetime.datetime.strptime(str(value)[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S").replace(tzinfo=BJ)
     except Exception:
         return None
 
@@ -177,39 +284,78 @@ def _att_db_time(team, date, all_teams=False):
         con.close()
 
 
+def _orders_db_time(team, date, all_teams=False):
+    """运单两表里的写入时间（实时表 created_at / 历史表 captured_at）；无记录返回 None。"""
+    con = connect()
+    if con is None:
+        return None
+    try:
+        with con.cursor() as cur:
+            if all_teams:
+                cur.execute(
+                    "SELECT MAX(t) FROM ("
+                    " SELECT MAX(created_at) AS t FROM delivery_realtime WHERE stat_date = %s"
+                    " UNION ALL SELECT MAX(captured_at) AS t FROM delivery_history WHERE stat_date = %s"
+                    " ) s",
+                    (str(date), str(date)),
+                )
+            else:
+                cur.execute(
+                    "SELECT MAX(t) FROM ("
+                    " SELECT MAX(created_at) AS t FROM delivery_realtime WHERE stat_date = %s AND team_id = %s"
+                    " UNION ALL SELECT MAX(captured_at) AS t FROM delivery_history WHERE stat_date = %s AND team_id = %s"
+                    " ) s",
+                    (str(date), str(team), str(date), str(team)),
+                )
+            row = cur.fetchone()
+        return _parse_db_fetched_at(row[0] if row else None)
+    except Exception:
+        return None
+    finally:
+        con.close()
+
+
+def _file_mtime(kind, team, date):
+    p = _path(kind, team, date)
+    if not os.path.exists(p):
+        return None
+    try:
+        return datetime.datetime.fromtimestamp(os.path.getmtime(p), BJ).replace(microsecond=0)
+    except Exception:
+        return None
+
+
 def latest_cache_time(team, date=None):
     """各源最近一次取数时间（北京 `YYYY-MM-DD HH:MM:SS`）：att 取专用表 fetched_at，
-    其余源取 JSON mtime；全无返回 None。
+    orders 取 PG 两表写入时间，sched 取 JSON mtime；全无返回 None。
     """
     if date is None:
         date = today_ymd()
     latest = _att_db_time(team, date)
-    for kind in ("orders", "sched", "violation"):
-        p = _path(kind, team, date)
-        if not os.path.exists(p):
-            continue
-        try:
-            mt = os.path.getmtime(p)
-            dt = datetime.datetime.fromtimestamp(mt, BJ).replace(microsecond=0)
-            if latest is None or dt > latest:
-                latest = dt
-        except Exception:
-            pass
+    orders_dt = _orders_db_time(team, date)
+    if orders_dt is not None and (latest is None or orders_dt > latest):
+        latest = orders_dt
+    sched_dt = _file_mtime("sched", team, date)
+    if sched_dt is not None and (latest is None or sched_dt > latest):
+        latest = sched_dt
     return latest.strftime("%Y-%m-%d %H:%M:%S") if latest else None
 
 
 def latest_cache_time_all(date=None):
     """所有站点最近一次取数时间（北京 `YYYY-MM-DD HH:MM:SS`）：att 取专用表，
-    其余源取 JSON mtime；全无返回 None。
+    orders 取 PG 两表写入时间，sched 取 JSON mtime；全无返回 None。
     """
     if date is None:
         date = today_ymd()
     latest = _att_db_time(None, date, all_teams=True)
+    orders_dt = _orders_db_time(None, date, all_teams=True)
+    if orders_dt is not None and (latest is None or orders_dt > latest):
+        latest = orders_dt
     if os.path.isdir(_DATA_DIR):
         suffix = "_%s.json" % date
         try:
             for fn in os.listdir(_DATA_DIR):
-                if not fn.endswith(suffix):
+                if not fn.startswith("sched_") or not fn.endswith(suffix):
                     continue
                 mt = os.path.getmtime(os.path.join(_DATA_DIR, fn))
                 dt = datetime.datetime.fromtimestamp(mt, BJ).replace(microsecond=0)
@@ -221,7 +367,8 @@ def latest_cache_time_all(date=None):
 
 
 # ===================== 原始数据层：写 —— 已迁 NestJS（RawCacheService）=====================
-# Python 不再写原始层；落盘由 Nest 的刷新编排统一完成：运单/排班写 JSON，
+# Python 不再写原始层；落盘由 Nest 的刷新编排统一完成：只有排班还写 JSON
+# （runtime/raw/sched_*.json），运单写 PG delivery_realtime / delivery_history，
 # 实时考勤写 `attendance_realtime`（RefreshAllService.fetchAttendance），本模块只保留读。
 
 

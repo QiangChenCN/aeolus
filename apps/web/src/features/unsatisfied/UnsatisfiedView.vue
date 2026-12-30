@@ -230,7 +230,7 @@
         <el-button
           type="primary"
           :loading="loadingRealtime"
-          v-perm="'data:refresh'"
+          title="刷新数据"
           style="margin-left: auto"
           @click="refreshRealtime"
         >
@@ -280,10 +280,8 @@ import { ref, watch, onMounted, computed, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import {
-  fetchViolationRange,
   fetchViolationMonthRange,
   fetchViolationRangeDb,
-  saveViolationRows,
 } from '@shared/api/unsatisfied.js';
 import { VIOLATION_CN2EN, VIOLATION_CODE_LABELS } from '@aeolus/shared';
 
@@ -332,7 +330,7 @@ const monthRangeShortcuts = [
     },
   },
 ];
-// 实时标签只盯今天：默认查当天；打开即从落盘读取，无缓存时自动拉取最新并落盘。点刷新才拉风神最新。
+// 实时标签只盯今天：默认查当天；打开与点刷新均只读本地落盘数据，上游取数由后台固定周期同步负责。
 const realtimeRange = ref([todayStr(), todayStr()]);
 const realtimeRangeText = computed(() => realtimeRange.value.join(' ~ '));
 const isToday = computed(() => {
@@ -496,8 +494,6 @@ const onRealtimeSiteChange = (sel) => handleSelectAll(realtimeSites, realtimeSit
 const onRealtimeAppealStatusChange = (sel) =>
   handleSelectAll(realtimeAppealStatus, realtimeAppealStatusOptions, sel);
 
-const toMs = (d) => Date.parse(`${d}T00:00:00+08:00`);
-const toMsEnd = (d) => Date.parse(`${d}T23:59:59.999+08:00`);
 // 违规时间：上游返回 ISO（含 T / 可能带 Z），展示为普通日期时间 "2026-10-07 23:41:28"
 function fmtDateTime(_row, _col, value) {
   if (!value) return '';
@@ -720,9 +716,8 @@ function renderRealtime(rows) {
   applyDrillQuery();
 }
 
-// 读本地已落盘缓存（不请求风神）：切换标签/改区间时调用。
-// allowAutoFetch=false 供刷新后的回读使用，避免「回读为空 → 再刷新」的递归。
-async function loadRealtimeCache(allowAutoFetch = true) {
+// 读本地已落盘缓存（不请求风神）：切换标签、改区间、点刷新都走这条路径。
+async function loadRealtimeCache() {
   const [s, e] = realtimeRange.value;
   if (!s || !e) return;
   loadingRealtime.value = true;
@@ -735,11 +730,6 @@ async function loadRealtimeCache(allowAutoFetch = true) {
     renderRealtime(r.rows || []);
     // 取数时间 = 该区间最近一次落盘时间
     fetchedAt.value = r.fetchedAt || '—';
-    if (allowAutoFetch && (r.rows || []).length === 0) {
-      // 本地该区间无缓存，自动拉取最新并落盘，避免打开即空白
-      ElMessage.info('本地暂无缓存，正在拉取最新数据并落盘…');
-      await refreshRealtime();
-    }
   } catch (err) {
     ElMessage.error(err?.message || '读取缓存失败');
   } finally {
@@ -747,31 +737,10 @@ async function loadRealtimeCache(allowAutoFetch = true) {
   }
 }
 
-// 实时拉取最新并落盘（刷新按钮）：取数基座取数 → 落库 → 回读本地库 → 展示。
-// 落盘失败即报错并停止，不用未落盘的内存行兜底展示。
+// 刷新按钮：只读本地最新落盘数据（上游取数由后台固定周期同步负责）。
 async function refreshRealtime() {
-  const [s, e] = realtimeRange.value;
-  if (!s || !e) return;
-  loadingRealtime.value = true;
-  try {
-    const r = await fetchViolationRange({ start_ms: toMs(s), end_ms: toMsEnd(e), page_size: 200 });
-    if (!r.ok) {
-      ElMessage.error(r.error || '查询失败');
-      return;
-    }
-    try {
-      await saveViolationRows(r.rows || []);
-    } catch (err) {
-      ElMessage.error(`落盘失败：${err?.message || '未知错误'}，本次不展示未落盘数据`);
-      return;
-    }
-    // 与页面加载走同一条读库展示路径；取数时间取库内落盘时间
-    await loadRealtimeCache(false);
-  } catch (err) {
-    ElMessage.error(err?.message || '查询失败');
-  } finally {
-    loadingRealtime.value = false;
-  }
+  await loadRealtimeCache();
+  ElMessage.success('刷新完成');
 }
 
 function backToToday() {

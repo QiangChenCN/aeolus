@@ -1,8 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DeliveryFetchService } from '../sources/delivery-fetch.service.js';
 import { parseXlsxBytes, OrderRow } from '../../../common/delivery-xlsx-parse.js';
+import { DeliveryRealtimeWriterService } from '../storage/delivery-realtime-writer.service.js';
 import { RawCacheService } from '../storage/raw-cache.service.js';
-import { StandardRawStoreService } from '../storage/standard-raw-store.service.js';
 import {
   AttendanceRealtimeStoreService,
   buildAttendancePayload,
@@ -17,8 +17,8 @@ import { AttendanceFetchService } from '../sources/attendance-fetch.service.js';
  * 再按 teamId 分组逐站落盘。不传站点时仍导出当前账号可见的全站数据。
  * 导出是异步生成 xlsx，比分页拉全量（约 125 页）省请求、避开分钟配额限流。
  *
- * 落盘本身（路径 / 格式 / 非空判定 / 结果缓存失效通知）在 `RawCacheService` —— 它是原始层
- * 的唯一写入方；本服务只负责「运单」这一类数据的生产与分组。
+ * 运单的唯一落点是 PG `delivery_realtime`（不再写 raw JSON / standard_raw）；
+ * 排班仍落 `RawCacheService`（唯一落点，播报与 Python 计算读同一份），考勤落 `attendance_realtime`。
  *
  * 时间维度固定 trackingFinish（运单终态时间），与 Python 侧口径一致 ——
  * 用 trackingCreated 会漏「生成早于当天、当天接单完成」的改派/跨日单（实测少 34 行）。
@@ -88,14 +88,14 @@ export class RefreshAllService {
 
   constructor(
     private readonly orders: DeliveryFetchService,
+    private readonly deliveryStore: DeliveryRealtimeWriterService,
     private readonly raw: RawCacheService,
-    private readonly stdStore: StandardRawStoreService,
     private readonly attStore: AttendanceRealtimeStoreService,
     private readonly sched: ScheduleFetchService,
     private readonly att: AttendanceFetchService,
   ) {}
 
-  /** 阶段 0：按指定站点导出运单 → 按 teamId 分组 → 逐站落盘 → 递增共享 generation。 */
+  /** 阶段 0：按指定站点导出运单 → 覆盖写 PG `delivery_realtime` → 递增共享 generation。 */
   async refreshOrders(
     teams: string[],
     date: string,
@@ -122,29 +122,25 @@ export class RefreshAllService {
       else grouped.set(tid, [r]);
     }
 
+    // 只落本批站点，且按 teamScope 覆盖，避免子集刷新抹掉其它站点的实时明细。
+    const scope = teams.map(String);
+    const scoped = scope.length
+      ? rows.filter((r) => scope.includes(String(r['teamId'] ?? '').trim()))
+      : rows.filter((r) => String(r['teamId'] ?? '').trim() !== '');
+    await this.deliveryStore.replaceDay(date, scoped, scope);
+
     const perTeam: { team: string; rows: number; saved: boolean }[] = [];
     let hit = 0;
     for (const t of teams) {
       const list = grouped.get(String(t)) || [];
       hit += list.length;
-      const saved = this.raw.saveRaw('orders', String(t), list, date);
-      // 同一份运单写入 PG（复用现有 cron_kv 表），供播报任务从库读回；PG 失败不影响看板原流程。
-      if (saved) {
-        try {
-          await this.stdStore.saveRaw('orders', String(t), date, list);
-        } catch (e) {
-          this.logger.warn(`运单落库失败（不影响看板）站点 ${t}：${(e as Error).message}`);
-        }
-      }
-      perTeam.push({ team: String(t), rows: list.length, saved });
+      perTeam.push({ team: String(t), rows: list.length, saved: list.length > 0 });
     }
     const unknown = grouped.get('_unknown')?.length || 0;
     if (unknown) this.logger.warn(`${unknown} 行缺少 teamId，归入 _unknown 不落盘`);
 
-    // 结果缓存失效不用在这里操心：`this.raw.saveRaw(...)` 写成功后会按站点自动递增
-    // 共享 generation（详见 RawWriteOptions.notify 的注释）。原先这里是整批通知一次，
-    // 机制下沉后每行都会写代号，省掉「新增写入点却忘了失效」的隐蔽坑。
-    this.logger.log(`阶段 0 完成：全量 ${rows.length} 条，本批站点命中 ${hit} 条`);
+    await this.raw.invalidateResults(scope, date);
+    this.logger.log(`阶段 0 完成：全量 ${rows.length} 条，本批站点命中 ${hit} 条，实时表入库 ${scoped.length} 条`);
     return {
       ok: true,
       total: rows.length,
@@ -154,7 +150,12 @@ export class RefreshAllService {
     };
   }
 
-  /** 排班目标取数 + 展平 + 落盘（原 Python `achievement.compute` 内 `_sched_query`+`_sched_flatten`+`save_raw`，现迁 Nest）。 */
+  /**
+   * 排班目标取数 + 展平 + 落盘（原 Python `achievement.compute` 内 `_sched_query`+`_sched_flatten`+`save_raw`，现迁 Nest）。
+   *
+   * 唯一落点是原始层文件 `runtime/raw/sched_{team}_{date}.json`：Python 计算层与标准达成
+   * 播报读同一份数据（2026-12-30 收敛，原先另写一份 `cron_kv std_raw:sched`）。
+   */
   async fetchSchedule(
     team: string,
     date: string,
@@ -163,13 +164,6 @@ export class RefreshAllService {
       const data = await this.sched.query(team, date, date);
       const rows = flattenSchedule(data || []);
       const saved = this.raw.saveRaw('sched', team, rows, date);
-      if (saved) {
-        try {
-          await this.stdStore.saveRaw('sched', team, date, rows);
-        } catch (e) {
-          this.logger.warn(`排班落库失败（不影响看板）站点 ${team}：${(e as Error).message}`);
-        }
-      }
       this.logger.log(`排班目标 站点 ${team} 展平 ${rows.length} 行`);
       return { ok: saved, rows: rows.length };
     } catch (e) {

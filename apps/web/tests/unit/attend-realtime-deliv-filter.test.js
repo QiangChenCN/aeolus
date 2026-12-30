@@ -117,7 +117,8 @@ describe('实时看板配送中单量筛选', () => {
 
     const wrapper = mount(AttendRealtimeBoard, { global: { plugins: [pinia] } });
     expect(wrapper.find('.rt-empty-board').exists()).toBe(true);
-    expect(wrapper.text()).toContain('当前暂无缓存数据，请点「刷新」拉取实时数据');
+    // 上游取数已归后台定时同步，看板只读本地原始层 —— 空态不能再让用户去拉实时数据
+    expect(wrapper.text()).toContain('当前暂无缓存数据，后台定时同步后点「刷新」即可更新');
     wrapper.unmount();
   });
 });

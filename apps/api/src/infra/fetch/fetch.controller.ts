@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { requestAllowedTeamIds } from '../../common/perm-request.util.js';
+import { UpstreamFetchGateService } from '../../common/upstream-fetch-gate.service.js';
 import { AuthService } from '../../modules/auth/auth.service.js';
 import { DataPermService } from '../../modules/auth/data-perm.service.js';
 import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service.js';
@@ -74,6 +75,7 @@ export class FetchController {
     private readonly auth: AuthService,
     private readonly dataPerm: DataPermService,
     private readonly coordinator: FetchCoordinatorService,
+    private readonly gate: UpstreamFetchGateService,
   ) {}
 
   /** 当前请求可见的站点集合；null 表示不受限（管理员/系统）。 */
@@ -228,9 +230,8 @@ export class FetchController {
   }
 
   /**
-   * 刷新「阶段 0」：按 teams 指定站点导出运单 → 逐站写 apps/api/runtime/raw/orders_*.json。
-   * 后续阶段（sched 排班 / att 考勤 / violation 违规 / 结果计算）仍在 Python，
-   * 通过保留的委托接口调用 —— 见 FetchModule 头部说明。
+   * 刷新「阶段 0」：按 teams 指定站点导出运单 → 覆盖写 PG `delivery_realtime`（唯一落点）。
+   * 日常上游取数已由后台固定周期同步统一负责，本端点仅作手动诊断/回填。
    */
   @RequirePerm('view')
   @Post('refresh-orders')
@@ -343,10 +344,16 @@ export class FetchController {
     if (!ids.length || !b?.start || !b?.end) {
       return { ok: false, error: 'team_ids（或 team_id）/ start / end 必填' };
     }
+    const start = b.start;
+    const end = b.end;
+    const cookie = b.cookie;
     try {
-      const raw = await this.scheduleExport.fetchStats(ids, b.start, b.end, b.cookie);
-      const r = parseScheduleXlsx(raw.buf, raw.fileUrl);
-      return { ok: true, rows: r.rows, periods: r.periods, file_url: r.file_url };
+      const out = await this.gate.runExclusive('fetch:sched-export', async () => {
+        const raw = await this.scheduleExport.fetchStats(ids, start, end, cookie);
+        const r = parseScheduleXlsx(raw.buf, raw.fileUrl);
+        return { ok: true, rows: r.rows, periods: r.periods, file_url: r.file_url };
+      });
+      return out || { ok: false, error: '上游取数繁忙（后台同步或日补在途），请稍后重试' };
     } catch (e) {
       return this.fail(e);
     }

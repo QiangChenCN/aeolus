@@ -285,14 +285,12 @@ export class AssessmentController {
   }
 
   /**
-   * 写入服务端自动取数配置：前端「自动/手动」开关与间隔选择落在这里（多端共享，末次写入生效）。
-   * 自动 = 服务端按 intervalSec 定时取数并推送；手动 = 关闭服务端定时，仅手动刷新按钮取数。
-   * 写操作比读操作敏感，单独用 data:auto-refresh 管控；自动调度走内部 service，不受此码影响。
+   * 兼容旧端点：后台同步已改为全天固定周期（BackgroundSyncSchedulerService），
+   * 前端「自动刷新」开关不再控制服务端调度，这里只返回当前固定周期与下次执行时钟。
    */
   @RequirePerm('data:auto-refresh')
   @Post('auto')
-  setAuto(@Body() b: { enabled?: boolean; intervalSec?: number }) {
-    this.auto.setConfig(b.enabled === true, b.intervalSec);
+  setAuto() {
     return this.auto.getConfig();
   }
 

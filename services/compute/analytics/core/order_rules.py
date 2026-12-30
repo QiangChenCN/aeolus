@@ -43,6 +43,7 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
   is_completed(o)         仅「是否配送完成」（用于「今日有单」补齐未排班骑手）
   accept_ms(o)            归属时间戳：接单时间优先，缺失兜底创建时间
   ms_to_ymd(ms)           毫秒 → 北京时间 'YYYY-MM-DD'
+  to_ms(v)                取值 → 毫秒（数字 / 'YYYY-MM-DD HH:MM:SS' 中文时间串）
   norm_team(v)            站点 ID 归一化（比较用）
 """
 import datetime
@@ -188,18 +189,44 @@ def is_valid_order(o, exclude_cheat=True):
     return True
 
 
+def to_ms(v):
+    """取值 → 毫秒整数（非法返回 None）。
+
+    兼容两类输入（真实落盘数据同时带有「英文毫秒键」与「中文字符串时间键」两套，
+    命中字符串键时也要能正确转毫秒）：
+      · 数字 / 数字字符串（毫秒时间戳）
+      · 'YYYY-MM-DD HH:MM:SS'（或 'YYYY-MM-DD HH:MM'）形式的中文字符串时间（北京时间）
+
+    2026-12-30 提取为共享函数：配送超时看板（delivery_timeout/timeout.py::_int_ms）
+    早已支持字符串解析，而标准达成 / 站点维度 / 考核大屏走的 order_rules.accept_ms 只认
+    数字 —— 同一份数据在不同看板间归属日口径不一致。现在统一到这一处。
+    """
+    if v is None:
+        return None
+    if isinstance(v, (int, float)):
+        return int(v)
+    s = str(v).strip()
+    if not s:
+        return None
+    try:
+        return int(s)
+    except (ValueError, TypeError):
+        pass
+    for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+        try:
+            return int(datetime.datetime.strptime(s, fmt).replace(tzinfo=BJ).timestamp() * 1000)
+        except ValueError:
+            continue
+    return None
+
+
 def accept_ms(o):
     """订单归属时间戳（毫秒）：骑手接单时间优先，缺失时兜底用创建时间。
     返回 None 表示无法归属（调用方应跳过，避免算到错误的日期）。"""
     raw = order_val(o, ACCEPT_KEYS)
     if raw is None:
         raw = order_val(o, CREATE_KEYS)
-    if raw is None:
-        return None
-    try:
-        return int(raw)
-    except (ValueError, TypeError):
-        return None
+    return to_ms(raw)
 
 
 def ms_to_ymd(ms):
@@ -242,9 +269,8 @@ def over_expect_seconds(o):
     expect = order_val(o, PLATFORM_EXPECT_KEYS)
     if deliver is None or expect is None:
         return None
-    try:
-        d_ms, e_ms = int(deliver), int(expect)
-    except (ValueError, TypeError):
+    d_ms, e_ms = to_ms(deliver), to_ms(expect)
+    if d_ms is None or e_ms is None:
         return None
     return int((d_ms - e_ms) / 1000)
 
@@ -313,7 +339,7 @@ __all__ = [
     "PLATFORM_EXPECT_KEYS", "DELIVER_KEYS", "OVER_EXPECT_KEYS", "T8_TIMEOUT_MIN",
     "order_val", "norm_team", "filter_by_team", "is_excluded_type", "is_completed",
     "is_valid_order", "is_reverse_order", "is_reassign_order",
-    "accept_ms", "ms_to_ymd", "parse_hms_seconds",
+    "accept_ms", "ms_to_ymd", "parse_hms_seconds", "to_ms",
     "over_expect_seconds", "is_t8_timeout", "count_pushed_orders",
     "HIGH_VALUE_KEYS", "is_high_value_order",
 ]

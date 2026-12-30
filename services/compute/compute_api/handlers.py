@@ -389,13 +389,16 @@ def _get_std_station_report(self, qs):
         row = SR.build_one(team, start, end, month, "cache")
         miss = bool(row.get("need_refresh"))
         hidden = (row.get("data_status") == "not_enabled")
+        # 「口径不可用」（如历史回填快照）也不进 rows：这类行没有可展示的数字，
+        # 留在表里会变成一整行「—」并把合计算成 0%。改为顶层报 no_data + 说明。
+        unusable = (row.get("data_status") == "no_data")
         self._json({
             "ok": True,
             "team": team,
             "teamName": row.get("team_name"),
             "start": start, "end": end, "basis": "day",
-            "rows": [] if (miss or hidden) else [row],
-            "data_status": ("not_enabled" if hidden else ("no_data" if miss else "ok")),
+            "rows": [] if (miss or hidden or unusable) else [row],
+            "data_status": ("not_enabled" if hidden else ("no_data" if (miss or unusable) else "ok")),
             "data_note": row.get("data_note"),
             "need_refresh": miss,
             "data_time": CACHE.latest_cache_time(team, start),
@@ -420,6 +423,12 @@ def _get_std_station_report(self, qs):
 
 
 def _get_ap_valid(self, qs):
+    """时段有效出勤（跨站合并）：**只读本地原始层**按需现算。
+
+    2026-12-30 起不再走「拉上游 → 现算」的旧路径：上游取数已归 Nest 后台固定周期同步，
+    计算侧一律读本地 sched 原始层 + 考勤快照。口径与旧的 attend_period_all.valid_all 一致
+    （attend_period_source.to_time_period 就是它的本地版实现）。
+    """
     from analytics.core import cache as CACHE
     team = (qs.get("team") or ["917521136"])[0]
     date = (qs.get("start") or [""])[0] or CACHE.today_ymd()
@@ -436,28 +445,29 @@ def _get_ap_valid(self, qs):
                     "configured": False, "data_status": "not_configured",
                     "data_note": PC.unconfigured_note(date, configured=_cfg.get("configured", False))})
         return
-    if not refresh:
-        self._json({"ok": True, "need_refresh": True, "rows": [],
-                    "summary": None, "team": team, "date": date,
-                    "source": "none",
-                    "data_note": "请点「查询」拉取实时数据"})
-        return
-    _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
-    if not _ok:
-        _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
-        return
+    if refresh:
+        _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
+        if not _ok:
+            _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
+            return
     try:
-        if team == "__all__":
-            from analytics.domains.attend_period import attend_period_all as APA
-            _ids = _attend_period_visible_teams(mode, val)
-            data = APA.valid_all(_ids, date)
-        else:
-            from analytics.domains.attend_period import attend_period as AP
-            data = AP.compute_valid(team, date)
-        self._json(data)
+        from analytics.domains.attend_period import attend_period_source as APSRC
+        ids = _attend_period_scope_teams(mode, val, team)
+        ds = APSRC.get_dataset(team, date, refresh=refresh, teams=ids)
+        self._json(APSRC.to_time_period(ds))
     except Exception as e:
         self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e),
                     "team": team, "date": date, "rows": [], "summary": None})
+
+
+def _attend_period_scope_teams(mode, val, team):
+    """排班出勤看板本次请求可见的站点 id 列表（数据权限裁剪）。
+
+    「全部站点」按 scope 过滤；单站请求 _enforce_team_scope 已判定有权，这里直接取该站。
+    """
+    if str(team) == "__all__":
+        return _attend_period_visible_teams(mode, val)
+    return [str(team)]
 
 
 def _get_ap_rider_detail(self, qs):
@@ -468,23 +478,15 @@ def _get_ap_rider_detail(self, qs):
     mode, val = self._enforce_team_scope(team)
     if mode == "deny":
         return
-    if not refresh:
-        self._json({"ok": True, "need_refresh": True, "rows": [], "periods": [],
-                    "summary": None, "team": team, "date": date,
-                    "source": "none",
-                    "data_note": "请点「查询」拉取实时数据"})
-        return
-    _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
-    if not _ok:
-        _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
-        return
+    if refresh:
+        _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
+        if not _ok:
+            _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
+            return
     try:
         from analytics.domains.attend_period import attend_period_source as APSRC
-        if team == "__all__":
-            _ids = _attend_period_visible_teams(mode, val)
-            ds = APSRC.get_dataset("__all__", date, refresh=True, teams=_ids)
-        else:
-            ds = APSRC.get_dataset(team, date, refresh=True)
+        ids = _attend_period_scope_teams(mode, val, team)
+        ds = APSRC.get_dataset(team, date, refresh=refresh, teams=ids)
         self._json(APSRC.to_rider_detail(ds))
     except Exception as e:
         self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e),
@@ -500,22 +502,15 @@ def _get_ap_station_data(self, qs):
     mode, val = self._enforce_team_scope(team)
     if mode == "deny":
         return
-    if not refresh:
-        self._json({"ok": True, "need_refresh": True, "rows": [], "periods": [],
-                    "team": team, "date": date, "source": "none",
-                    "data_note": "请点「查询」拉取实时数据"})
-        return
-    _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
-    if not _ok:
-        _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
-        return
+    if refresh:
+        _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
+        if not _ok:
+            _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
+            return
     try:
         from analytics.domains.attend_period import attend_period_source as APSRC
-        if team == "__all__":
-            _ids = _attend_period_visible_teams(mode, val)
-            ds = APSRC.get_dataset("__all__", date, refresh=True, teams=_ids)
-        else:
-            ds = APSRC.get_dataset(team, date, refresh=True)
+        ids = _attend_period_scope_teams(mode, val, team)
+        ds = APSRC.get_dataset(team, date, refresh=refresh, teams=ids)
         self._json(APSRC.to_station_data(ds))
     except Exception as e:
         self._json({"ok": False, "error": "%s: %s" % (type(e).__name__, e),
@@ -531,31 +526,17 @@ def _get_ap_dataset(self, qs):
     mode, val = self._enforce_team_scope(team)
     if mode == "deny":
         return
-    ds = None
-    if not refresh:
-        # 只读缓存（进程内 / 落盘），绝不实时拉取；未命中返回 need_refresh 提示点刷新。
-        # 例外：未保存月份直接给出完整空 dataset + 「未配置」提示（build_dataset 会短路，
-        # 不拉取实时数据也不落缓存），让用户进页面就知道需要先保存时段设置。
-        from analytics.core import period_config as PC
-        if not PC.load(month=str(date)[:7]).get("periods"):
-            ds = APSRC.get_dataset(team, date, refresh=True)
-        else:
-            ds = APSRC.get_dataset(team, date, refresh=False)
-        if ds is None:
-            self._json({"ok": True, "need_refresh": True, "dataset": None,
-                        "team": team, "date": date, "source": "none",
-                        "data_note": "请点「刷新数据」拉取实时数据"})
-            return
-    else:
+    if refresh:
         _ok, _wait = _rate_check(self, "attend_period", window=ATTEND_PERIOD_RATE_LIMIT_SEC)
         if not _ok:
             _rate_limited_json(self, "attend_period", _wait, window=ATTEND_PERIOD_RATE_LIMIT_SEC)
             return
-        if team == "__all__":
-            _ids = _attend_period_visible_teams(mode, val)
-            ds = APSRC.get_dataset("__all__", date, refresh=True, teams=_ids)
-        else:
-            ds = APSRC.get_dataset(team, date, refresh=True)
+    # 数据权限裁剪：受限用户只能看到自己的站点。**读路径也必须裁** ——
+    # 此前读的是一份全站共享的落盘快照，不区分用户，受限用户会读到全量数据。
+    ids = _attend_period_scope_teams(mode, val, team)
+    # 只读本地原始层按需现算（后台固定周期同步负责落原始层）；refresh=1 仅表示
+    # 跳过进程内 memo 重算，绝不触达上游。
+    ds = APSRC.get_dataset(team, date, refresh=refresh, teams=ids)
     if ds is None:
         self._json({"ok": True, "need_refresh": True, "dataset": None,
                     "team": team, "date": date, "source": "none",
@@ -568,6 +549,8 @@ def _get_ap_dataset(self, qs):
                 "configured": ds.get("configured", True),
                 "data_status": ds.get("data_status", "ok"),
                 "data_note": ds.get("data_note") or "",
+                # 本地原始层还没同步到这一天 → 前端提示「等后台同步」，而不是让用户去点刷新
+                "need_refresh": ds.get("data_status") == "no_local_data",
                 "dataset": {"rider_detail": APSRC.to_rider_detail(ds),
                             "station_data": APSRC.to_station_data(ds),
                             "time_period": APSRC.to_time_period(ds)}})
@@ -611,7 +594,6 @@ def _get_assessment_station(self, qs):
     is_realtime = (start == end == today and not group_by)
     basis = "day" if is_realtime else "period"
     mode = "realtime" if is_realtime else "period"
-    key = today if is_realtime else "%s~%s" % (start, end)
     # 支持批量：teams=id1,id2,id3（逗号分隔）一次性取回多站；单站 team=id 保持向后兼容。
     team_param = (qs.get("team") or [None])[0]
     teams_param = (qs.get("teams") or [None])[0]
@@ -724,7 +706,7 @@ def _get_ov_site_orders(self, qs):
     """数据大屏 —— 站点维度「接单量 / 配送完成量」。
 
     归属口径：骑手接单时间（acceptAtLast）的北京时间自然日，跨午夜归接单当天；
-    数据来自本地运单缓存 apps/api/runtime/raw/orders_<team>_<date>.json（口径单一来源 order_rules）。
+    数据来自 PG delivery_realtime / delivery_history（运单唯一落点，口径单一来源 order_rules）。
     默认区间：end（默认今天）往前 7 天。
     """
     import datetime as _dt
