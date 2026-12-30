@@ -43,9 +43,12 @@ export class RefreshController {
   }
 
   /**
-   * 标准达成看板原始层写端点（Nest 调用方直接落盘，不再经 Python 回调）。
-   * `kind=att` 走实时考勤专用表（清空重写，不经 RawCacheService），其余 kind 落 JSON；
-   * violation 的 rows 形态由 `RawCacheService.saveViolation` 组装 `fetch_ok` 包装。
+   * 原始层写端点（手动回填用）。
+   *
+   * `kind=att` 走实时考勤专用表（清空重写，不经 RawCacheService），
+   * 其余 kind（当前只有 sched）落 `runtime/raw/sched_*.json`。
+   *
+   * 运单（orders）与违规（violation）已收敛到 PG 表，不再有 JSON 原始层 kind。
    */
   @RequirePerm('view')
   @Post('standard/raw')
@@ -56,9 +59,6 @@ export class RefreshController {
       team?: string;
       date?: string;
       payload?: unknown;
-      rows?: unknown[];
-      ok?: boolean;
-      error?: unknown;
     },
   ) {
     const kind = String(body?.kind || '');
@@ -73,11 +73,8 @@ export class RefreshController {
     try {
       let saved: boolean;
       if (kind === ATTENDANCE_KIND) {
-        // 考勤手动回填走专用表（清空重写），不经过 RawCacheService。
         saved = await this.attStore.replaceSnapshot(team, date, body?.payload);
         if (saved) await this.raw.invalidateResults([team], date);
-      } else if (kind === 'violation' && body?.rows !== undefined) {
-        saved = this.raw.saveViolation(team, date, body.rows ?? [], body.ok !== false, body.error);
       } else {
         saved = this.raw.saveRaw(kind as RawKind, team, body?.payload, date);
       }

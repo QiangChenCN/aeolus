@@ -61,13 +61,12 @@
         type="primary"
         class="od-refresh"
         :loading="refreshing"
-        :disabled="!rangeIncludesToday || refreshing || cooldown > 0"
-        :title="!rangeIncludesToday ? '所选区间不含今天，无法刷新（历史数据由每日 04:00 滚动任务维护）' : (cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒` : '拉取当天全站运单明细入库')"
-        v-perm="'data:refresh'" @click="handleRefresh"
+        :disabled="!rangeIncludesToday || refreshing"
+        :title="!rangeIncludesToday ? '所选区间不含今天，无法刷新（历史数据由每日 04:00 滚动任务维护）' : '刷新数据'"
+        @click="handleRefresh"
       >
         <el-icon><Refresh /></el-icon>
-        <span v-if="refreshing">刷新中…</span>
-        <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
+        <span v-if="refreshing">读取中…</span>
         <span v-else>刷新</span>
       </el-button>
     </div>
@@ -76,7 +75,7 @@
       {{ loadErrMsg }}
     </el-alert>
     <el-alert v-else-if="needRefresh" type="info" :closable="false" show-icon class="od-hint">
-      该区间暂无运单明细入库，点「刷新」拉取后即可查看（明细按运单完成时间统计当天全站运单）。
+      该区间暂无运单明细入库，后台同步后点「刷新」即可（明细按运单完成时间统计当天全站运单）。
     </el-alert>
     <el-alert v-else-if="isHistoryView" type="success" :closable="false" show-icon class="od-hint">
       历史数据（T-1~T-7 滚动留档） · 历史数据最新：{{ historyLatestDate || '—' }} · 共 {{ historyTotal }} 条 · 最近回补：{{ lastRun?.finished_at || '—' }}
@@ -159,7 +158,7 @@ const {
   total, page, pageSize, fetchedAt,
   historyDays, historyTotal, lastRun,
   teamOptions, loading, loadErrMsg, needRefresh,
-  refreshing, cooldown, exporting, onExport,
+  refreshing, exporting, onExport,
   bodyRef, bodyH, initMeasure,
   changeDate, changeTeam, changeState, onPageChange, onPageSizeChange,
   onRefresh, onRollupHistory, init, dispose, defaultVisibleKeys,
@@ -289,23 +288,14 @@ const shortcuts = [
   { text: '最近 30 天', value: () => [shiftDay(-30), shiftDay(-1)] },
 ];
 
-/** 刷新：拉全站运单入库后重载明细。 */
+/** 刷新：只读本地最新落盘数据（上游取数由后台固定周期同步负责）。 */
 async function handleRefresh() {
   const r = await onRefresh();
   if (!r.ok) {
     ElMessage.error(r.error);
     return;
   }
-  const res = r.data || {};
-  const empty = (res.perTeam || []).filter((p) => !p.rows);
-  if (empty.length) {
-    ElMessage.warning(`刷新完成，但以下站点 0 条：${empty.map((p) => p.team).join('；')}`);
-  } else {
-    ElMessage.success(
-      `刷新完成：导出 ${res.total} 条，入库 ${res.saved} 条，覆盖 ${(res.perTeam || []).length} 个站点`,
-    );
-  }
-  await changeDate(); // 回到第 1 页并重载
+  ElMessage.success('刷新完成');
 }
 
 onMounted(async () => {

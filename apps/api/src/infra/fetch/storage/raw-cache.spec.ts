@@ -8,9 +8,12 @@ import { RawCacheService, todayYmd, nowStamp } from './raw-cache.service.js';
  * 原始层落盘的跨语言契约测试。
  *
  * `RawCacheService` 是 `apps/api/runtime/raw/*.json` 的**唯一写入方**，读侧是 Python
- * （`dashboard/standard/cache.load_raw` 与 `dashboard/realtime/violations.load_team_raw`）。
- * 格式一错，Python 计算会静默读到 None（表现为「看板没数据」而不是报错），所以这里把
- * 字节级形状钉住；Python 侧对同一形状的消费行为见 `tests/test_data_scope.py`。
+ * （`dashboard/standard/cache.load_raw`）。格式一错，Python 计算会静默读到 None
+ * （表现为「看板没数据」而不是报错），所以这里把字节级形状钉住；
+ * Python 侧对同一形状的消费行为见 `tests/test_data_scope.py`。
+ *
+ * 2026-12-30 收敛：原始层只剩 `sched` 一种 kind —— 运单落 PG `delivery_realtime` /
+ * `delivery_history`，违规落 PG `violation_realtime` / `violation`，都不再有 JSON 落点。
  */
 describe('RawCacheService（原始层唯一写入方）', () => {
   let root: string;
@@ -47,11 +50,11 @@ describe('RawCacheService（原始层唯一写入方）', () => {
   });
 
   it('空 payload 不写（避免把已有数据冲成空）', () => {
-    expect(svc.saveRaw('orders', 't', [], '2026-09-21')).toBe(false);
-    expect(svc.saveRaw('orders', 't', {}, '2026-09-21')).toBe(false);
-    expect(svc.saveRaw('orders', 't', '', '2026-09-21')).toBe(false);
-    expect(svc.saveRaw('orders', 't', null, '2026-09-21')).toBe(false);
-    expect(fs.existsSync(file('orders', 't', '2026-09-21'))).toBe(false);
+    expect(svc.saveRaw('sched', 't', [], '2026-09-21')).toBe(false);
+    expect(svc.saveRaw('sched', 't', {}, '2026-09-21')).toBe(false);
+    expect(svc.saveRaw('sched', 't', '', '2026-09-21')).toBe(false);
+    expect(svc.saveRaw('sched', 't', null, '2026-09-21')).toBe(false);
+    expect(fs.existsSync(file('sched', 't', '2026-09-21'))).toBe(false);
   });
 
   it('非空 payload 会覆盖旧文件', () => {
@@ -62,7 +65,7 @@ describe('RawCacheService（原始层唯一写入方）', () => {
 
   it('落盘会递增共享 cache generation（替代旧的 HTTP 失效回调）', async () => {
     const genFile = path.join(root, 'apps', 'api', 'runtime', 'cache-generation.json');
-    svc.saveRaw('orders', 't', [{ a: 1 }], '2026-09-21');
+    svc.saveRaw('sched', 't', [{ a: 1 }], '2026-09-21');
     await svc.invalidateResults(['t'], '2026-09-21');
     expect(JSON.parse(fs.readFileSync(genFile, 'utf-8')).teams['t:2026-09-21']).toBe(2);
 
@@ -76,41 +79,13 @@ describe('RawCacheService（原始层唯一写入方）', () => {
     );
   });
 
-  describe('违规明细包装（与 Python load_team_raw 的跨语言契约）', () => {
-    it('成功：fetch_ok=true、fetch_error=null、字段集与格式固定', () => {
-      expect(svc.saveViolation('917521136', '2026-09-21', [{ a: 1 }])).toBe(true);
-
-      const j = read('violation', '917521136', '2026-09-21');
-      // 字段集固定：Python 读侧按这些键判断，多/少一个都会让「未刷新」与「已刷新」混淆
-      expect(Object.keys(j).sort()).toEqual(
-        ['date', 'fetch_error', 'fetch_ok', 'fetched_at', 'rows', 'team_id'].sort(),
-      );
-      expect(j).toMatchObject({
-        date: '2026-09-21',
-        team_id: '917521136', // 必须是字符串（Python 侧按 str 比对）
-        fetch_ok: true,
-        fetch_error: null,
-        rows: [{ a: 1 }],
-      });
-      // fetched_at 是 Python 侧展示用的北京时间戳
-      expect(j.fetched_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-    });
-
-    it('失败：fetch_ok=false、错误截断 300 字符、旧 rows 保留、0 条也落盘', () => {
-      svc.saveViolation('t', '2026-09-21', [], false, 'x'.repeat(500));
-
-      const j = read('violation', 't', '2026-09-21');
-      expect(j.fetch_ok).toBe(false);
-      expect(j.fetch_error).toHaveLength(300); // 与 Python save_team 的 [:300] 一致
-      // payload 是包装 dict（非空），所以「已刷新但 0 条」也必须落盘
-      expect(fs.existsSync(file('violation', 't', '2026-09-21'))).toBe(true);
-      expect(j.rows).toEqual([]);
-    });
-
-    it('失败但 error 为空时不写 null 以外的值', () => {
-      svc.saveViolation('t', '2026-09-21', [{ a: 1 }], false, '');
-      expect(read('violation', 't', '2026-09-21').fetch_error).toBeNull();
-    });
+  it('运单 / 违规已无 JSON 原始层 kind（收敛后只接受 sched）', () => {
+    expect(() => svc.saveRaw('orders' as never, 't', [{ a: 1 }], '2026-09-21')).toThrow(
+      /未知原始数据类型/,
+    );
+    expect(() => svc.saveRaw('violation' as never, 't', [{ a: 1 }], '2026-09-21')).toThrow(
+      /未知原始数据类型/,
+    );
   });
 
   it('todayYmd / nowStamp 用北京时间（UTC+8）', () => {

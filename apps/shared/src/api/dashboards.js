@@ -32,6 +32,18 @@ export function importCron(lists, items) {
 export function fetchCronRuns(itemId, limit = 20) {
   return request('/cron/runs?item_id=' + enc(itemId) + '&limit=' + limit);
 }
+/* ============ 后台固定周期同步 ============ */
+export function fetchBackgroundSync() { return request('/background-sync'); }
+export function runBackgroundSync(jobKey) { return request('/background-sync/run', j({ job_key: jobKey })); }
+/** intervalSec 传 null 恢复默认周期。 */
+export function saveBackgroundSyncInterval(jobKey, intervalSec) {
+  return request('/background-sync/interval', j({ job_key: jobKey, intervalSec }));
+}
+/** startTime 为北京时间 HH:MM，传 null 恢复默认开始时间。 */
+export function saveBackgroundSyncStartTime(jobKey, startTime) {
+  return request('/background-sync/start-time', j({ job_key: jobKey, startTime }));
+}
+
 /* 自动任务页：调度触发的运行记录 + 今日统计 + 下次执行 */
 export function fetchCronAutoRuns(status = '', limit = 100) {
   const p = [];

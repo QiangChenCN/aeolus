@@ -15,7 +15,7 @@ from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
 边界：
   · 某站当天没数据（从未刷新）→ 跳过并在 note 里点名，其它站照常展示；
-    只有**全部**站点都没数据时才置 need_refresh=True 让前端提示去点刷新。
+    只有**全部**站点都没数据时才置 need_refresh=True 让前端提示等后台同步后重读。
   · 各站达成门槛（标准1）不同 → 合并视图不显示门槛（置 None），不硬造一个值。
   · cache_time 取各站中**最早**的落盘时间：一次全量刷新理论上同时刻完成，
     取最早能暴露掉队的站点，不会用最新时间掩盖陈旧数据。
@@ -160,7 +160,7 @@ def achievement_all(teams, start, end):
 
     note = None
     if missing:
-        note = "以下站点今日无落盘数据，未计入：%s" % "、".join(missing)
+        note = "以下站点原始层无落盘数据，未计入：%s" % "、".join(missing)
     return {
         "ok": True,
         "source": "cache",
@@ -183,9 +183,16 @@ def achievement_all(teams, start, end):
 # ===================== 骑手维度 =====================
 def riders_all(teams, start, end, time_code=None, month=None):
     """teams: [(team_id, team_name), ...]。返回与 rider_dimension.recompute 同结构的结果。"""
-    rows, per, missing = [], [], []
+    rows, per, missing, unavailable, reason_notes = [], [], [], [], []
     for tid, tname in teams:
         res = RD.recompute(tid, time_code=time_code, start=start, end=end, month=month)
+        note = res.get("data_note")
+        if note in (CACHE.BACKFILL_NOTE, CACHE.HISTORY_NO_SOURCE_NOTE):
+            # 回填快照 / 历史无原始层：考勤原始字段不全或无源 → 口径不可用（不是「没刷新」）
+            unavailable.append(tname or str(tid))
+            if note not in reason_notes:
+                reason_notes.append(note)
+            continue
         if res.get("need_refresh") or not (res.get("rows") or []):
             missing.append(tname or str(tid))
             continue
@@ -193,8 +200,11 @@ def riders_all(teams, start, end, time_code=None, month=None):
         rows.extend(res.get("rows") or [])
 
     if not per:
-        return RD._empty(ALL_TEAM_ID, start, end, "none", need_refresh=True,
-                         month=month, time_code=time_code)
+        # 全部站点都不可用时，**不**把历史无源报成 need_refresh —— 点刷新也不会变好。
+        all_notes = ([CACHE.TODAY_NO_SOURCE_NOTE] if missing else []) + reason_notes
+        return RD._empty(ALL_TEAM_ID, start, end, "none", need_refresh=bool(missing),
+                         month=month, time_code=time_code,
+                         note="；".join(all_notes) if all_notes else None)
 
     s = {
         "rider_count": sum(len(r.get("rows") or []) for r in per),
@@ -222,6 +232,13 @@ def riders_all(teams, start, end, time_code=None, month=None):
             tc, tn = sm.get("att_time_code"), sm.get("att_time_name")
             break
 
+    notes = []
+    if missing:
+        notes.append("以下站点今日原始层尚未同步，未计入：%s" % "、".join(missing))
+    if unavailable:
+        notes.append("以下站点数据口径不可用，未计入：%s" % "、".join(unavailable))
+        notes.extend(reason_notes)
+
     return {
         "ok": True,
         "source": "cache",
@@ -234,8 +251,8 @@ def riders_all(teams, start, end, time_code=None, month=None):
         "summary": s,
         "need_refresh": False,
         "month": month,
-        "data_status": "ok" if not missing else "partial",
-        "data_note": ("以下站点今日无落盘数据，未计入：%s" % "、".join(missing)) if missing else None,
+        "data_status": "ok" if not (missing or unavailable) else "partial",
+        "data_note": "；".join(notes) if notes else None,
         "cache_time": _earliest([r.get("cache_time") for r in per]),
         "att_time_code": tc,
         "att_time_name": tn,

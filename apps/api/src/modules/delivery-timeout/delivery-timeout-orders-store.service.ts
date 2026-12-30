@@ -6,21 +6,14 @@ import { DDL_DELIVERY_REALTIME } from '../pg/ddl.js';
 /**
  * 配送超时看板 —— 实时运单明细持久层（PostgreSQL only）。
  *
- * 背景（2026-10-21）：本看板的计算源原先是**落盘文件** —— 要么是标准达成那份
- * `apps/api/runtime/raw/orders_{team}_{date}.json`，要么实际被读的是考核看板的
- * `apps/api/runtime/运单明细-实时.json`。两条路都是文件，且跨看板耦合：
- *  · 文件被两个看板读写，改抓取/清洗口径会同时影响两边；
- *  · 全站单文件覆盖写没有并发保护，也没有历史留存。
+ * 背景：本看板的计算源原先是**落盘文件**（`apps/api/runtime/raw/orders_*.json` 等），
+ * 多份文件跨看板读写、覆盖写无并发保护。2026-10-23 统一收敛到 PG 表 `delivery_realtime`；
+ * 2026-12-30 进一步收敛为全项目运单明细的唯一落点（当天），历史在 `delivery_history`。
  *
- * 现在改为**本看板自己的一张 PG 表**作为实时运单明细的计算源：
- *  写 —— `DeliveryTimeoutRefreshService`（本看板自有刷新，全站一次拉全）；
- *  读 —— `DeliveryTimeoutInternalController`（内部端点，机器令牌）→ Python 计算。
- * 这样页面上「配送超时刷新」与 Standard 链路彻底解耦，与其他看板零共享面。
+ * 写入统一走 `DeliveryRealtimeWriterService`（后台定时同步与各看板手动刷新共用），
+ * 读 —— `DeliveryTimeoutInternalController`（内部端点，机器令牌）→ Python 计算。
  *
- * 语义：一天一份「实时快照」（同 date 整表覆盖），行=一条运单原始行，整体 JSON 存 raw_json。
- *
- * 表名 `delivery_realtime`（2026-10-23 由 `delivery_timeout_orders` 更名，统一「运单明细」命名；
- * 写入方仍是本看板的 DeliveryTimeoutRefreshService）。
+ * 语义：一天一份「实时快照」（同 date 覆盖写），行=一条运单原始行，整体 JSON 存 raw_json。
  * 表发现 deploy/DEPLOY.md 第 9 节：DATABASE_URL 就绪即自动建表，无需手工 DDL。
  */
 const PG_DDL = DDL_DELIVERY_REALTIME;

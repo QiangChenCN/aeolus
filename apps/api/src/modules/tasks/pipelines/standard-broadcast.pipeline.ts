@@ -9,7 +9,8 @@ import { ReportRenderService } from '../../render/report-render.service.js';
 import { MinioService } from '../../media/minio.service.js';
 import { DingtalkService } from '../../dingtalk/dingtalk.service.js';
 import { RefreshAllService } from '../../../infra/fetch/runners/refresh-all.service.js';
-import { StandardRawStoreService } from '../../../infra/fetch/storage/standard-raw-store.service.js';
+import { DeliveryStoreService } from '../../delivery/delivery-store.service.js';
+import { RawCacheService } from '../../../infra/fetch/storage/raw-cache.service.js';
 import { AttendanceRealtimeStoreService } from '../../../infra/fetch/storage/attendance-realtime-store.service.js';
 import { StationManagersService } from '../../notify/station-managers.service.js';
 import { DingtalkIdBaseService } from '../../dingtalk-id/dingtalk-id-base.service.js';
@@ -106,7 +107,8 @@ export class StandardBroadcastPipeline implements TaskHandler {
     private readonly minio: MinioService,
     private readonly dingtalk: DingtalkService,
     private readonly refresh: RefreshAllService,
-    private readonly stdStore: StandardRawStoreService,
+    private readonly deliveryStore: DeliveryStoreService,
+    private readonly rawCache: RawCacheService,
     private readonly attStore: AttendanceRealtimeStoreService,
     private readonly stationManagers: StationManagersService,
     private readonly dingtalkIds: DingtalkIdBaseService,
@@ -181,18 +183,18 @@ export class StandardBroadcastPipeline implements TaskHandler {
         teams = configuredTeams(cfgText, month).map((id) => [id, names.get(id) || id]);
       }
       if (!teams.length) throw new Error(`月份 ${month} 未配置任何参与考核站点，也没有通过 --teams 指定站点`);
-      if (!this.stdStore.ready || !this.attStore.ready) {
+      if (!this.deliveryStore.ready || !this.attStore.ready) {
         throw new Error('数据库未启用（DATABASE_URL 缺失），无法拉新数据落库');
       }
 
       const ids = teams.map(([id]) => id);
       ctx.log(`  拉取最新三源并落库：${date} · ${ids.length} 个站点`);
 
-      // 1) 运单：一次导出全部站点 → RefreshAllService 内部已写 raw JSON + PG(cron_kv)
+      // 1) 运单：一次导出全部站点 → 覆盖写 PG delivery_realtime（唯一运单落点）
       const ord = await this.refresh.refreshOrders(ids, date);
-      ctx.log(`  运单：全量 ${ord.total} 条，命中 ${ord.hit} 条，落库 ${ord.perTeam.filter((x) => x.saved).length}/${ids.length} 站`);
+      ctx.log(`  运单：全量 ${ord.total} 条，命中 ${ord.hit} 条，写实时表 ${ord.perTeam.filter((x) => x.saved).length}/${ids.length} 站`);
 
-      // 2) 排班 + 考勤：逐站拉取（排班写 raw JSON + cron_kv；考勤清空重写入专用表）
+      // 2) 排班 + 考勤：逐站拉取（排班只写原始层文件；考勤清空重写入专用表）
       for (const [tid, tname] of teams) {
         if (ctx.isStopped()) throw new TaskStop('已请求终止');
         const sc = await this.refresh.fetchSchedule(tid, date);
@@ -200,9 +202,15 @@ export class StandardBroadcastPipeline implements TaskHandler {
         ctx.log(`  · ${tname}：排班 ${sc.rows} 行 / 考勤 ${at.rows} 人（时段码 ${at.tc}）`);
       }
 
-      // 3) 从 PG 读回三源（与看板刷新共用同一份落库数据），交给「计算」节点
-      const ordersMap = await this.stdStore.loadMany<Record<string, any>[]>('orders', ids, date);
-      const schedMap = await this.stdStore.loadMany<Record<string, any>[]>('sched', ids, date);
+      // 3) 读回三源（与看板/计算层共用同一份落库数据），交给「计算」节点
+      const ordersMap = await this.deliveryStore.getDayGrouped(date, ids);
+      // 排班唯一落点是原始层文件（runtime/raw/sched_{team}_{date}.json），
+      // 与 Python 计算层读的是同一份，播报不再另存一份 cron_kv 副本。
+      const schedMap = new Map<string, Record<string, any>[]>();
+      for (const tid of ids) {
+        const rows = this.rawCache.readRaw<Record<string, any>[]>('sched', tid, date);
+        if (rows) schedMap.set(tid, rows);
+      }
       const attMap = new Map<string, any>();
       for (const tid of ids) attMap.set(tid, await this.attStore.loadSnapshot(tid, date));
       ctx.log(`  读回三源：运单 ${ordersMap.size}/${ids.length} 站 · 排班 ${schedMap.size}/${ids.length} 站 · 考勤 ${[...attMap.values()].filter(Boolean).length}/${ids.length} 站`);

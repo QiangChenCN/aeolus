@@ -34,16 +34,16 @@
               <el-icon class="dv-filter-caret" :class="{ 'is-open': intervalPopoverVisible }"><ArrowDown /></el-icon>
             </el-button>
           </template>
-          <div class="dv-interval-title">自动刷新</div>
+          <div class="dv-interval-title">页面自动更新</div>
           <el-radio-group size="small" v-model="refreshMode" class="dv-interval-options">
-            <el-radio value="off" class="dv-interval-off">关闭自动刷新</el-radio>
+            <el-radio value="off" class="dv-interval-off">关闭页面自动更新</el-radio>
             <el-radio value="300">5 分钟</el-radio>
             <el-radio value="600">10 分钟</el-radio>
             <el-radio value="900">15 分钟</el-radio>
           </el-radio-group>
-          <el-text type="info" size="small" class="dv-interval-hint">关闭后仅可手动刷新；SSE 在线时由服务端调度</el-text>
+          <el-text type="info" size="small" class="dv-interval-hint">后台全天固定周期同步不受影响；此处仅控制页面自动回读，间隔用于 SSE 断开时的回退轮询</el-text>
         </el-popover>
-        <el-button size="small" v-perm="refreshPerm" :loading="loading" :disabled="isHistory || (!autoRefresh && cooldownRemaining > 0)" class="dv-refresh-btn" @click="load(false, true, true)">
+        <el-button size="small" v-perm="refreshPerm" :loading="loading" :disabled="isHistory" title="刷新数据" class="dv-refresh-btn" @click="load(false)">
           <template v-if="isHistory">
             历史只读
           </template>

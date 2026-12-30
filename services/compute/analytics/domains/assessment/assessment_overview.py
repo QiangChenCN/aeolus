@@ -3,8 +3,8 @@
 """考核结算大屏 —— 跨源聚合（运力达标 / 大网质量 / 时段出勤 / 历史对比 / 红黄灯）。
 
 单一数据来源 = apps/api/runtime/raw 三源缓存（orders / sched / att），与「标准达成」「时段出勤」
-共用同一份落盘数据，口径零漂移；大屏只读缓存、零额外 HTTP（时段出勤复用 attend_period_source
-的进程内数据集缓存，若用户尚未在「时段出勤」点查询则留空并提示，不主动打接口）。
+共用同一份落盘数据，口径零漂移；大屏只读缓存、零额外 HTTP（时段出勤按需读本地原始层现算，
+按当前用户的数据权限裁剪站点，不读任何全站共享快照）。
 
 口径（与现有看板一致）：
   · 运力达标  = station_report.build_one（达标人数 / 规模门槛 / 标准1~5 分布）
@@ -162,10 +162,10 @@ def _team_block(team_id, team_name, date):
                 "need_refresh": True, "station": None, "quality": None, "period": None}
     station = SR.build_one(team_id, date, date, None, "cache")
     quality = compute_quality(orders)
-    # 时段出勤：只读 attend_period_source 进程内缓存（不主动打接口）
+    # 时段出勤：按需读本地原始层现算（不主动打接口、不读任何共享快照）
     period = None
     try:
-        ds = APS.get_dataset(team_id, date, refresh=False)
+        ds = APS.get_dataset(team_id, date, refresh=False, teams=[str(team_id)])
         if ds:
             srow = next((r for r in (ds.get("station_rows") or [])
                          if str(r.get("team_id")) == str(team_id)), None)
@@ -175,7 +175,10 @@ def _team_block(team_id, team_name, date):
         period = None
     return {"team_id": team_id, "team_name": team_name,
             "need_refresh": bool(station.get("need_refresh")),
-            "station": (station if not station.get("need_refresh") else None),
+            # 「口径不可用」（如历史回填快照）→ 不进运力达标聚合，避免把空行算成 0 达成率
+            "station": (station if (not station.get("need_refresh")
+                                   and station.get("data_status") != "no_data") else None),
+            "unusable": (station.get("data_status") == "no_data"),
             "quality": quality, "period": period}
 
 
@@ -267,6 +270,9 @@ def _station_achieved_for_date(team_id, date):
     orders = CACHE.load_raw("orders", team_id, date)
     att = CACHE.load_attendance(team_id, date)
     if sched is None or orders is None or att is None:
+        return None
+    if att.get("backfilled"):
+        # 回填快照缺 status / fullDay* → 骑手集合算不准，达标人数会失真 → 按缺源处理。
         return None
     day_rows = AC._day_target_rows(sched)
     scale_target = int(day_rows[0]["predict_num"]) if day_rows else 0
@@ -394,18 +400,23 @@ def _alerts(blocks):
 # ============================================================
 # 主入口
 # ============================================================
-_CACHE = {}   # (date) -> 结果；refresh 时清
+_CACHE = {}   # (date, 站点集合签名) -> 结果；refresh 时清
 
 
 def build_assessment(date, teams, refresh=False):
     """聚合考核结算大屏所需全部数据。
 
-    teams: [(team_id, name)]；date: 'YYYY-MM-DD'；refresh: 清除模块级缓存重算。
+    teams: [(team_id, name)]（已按用户数据权限裁剪）；date: 'YYYY-MM-DD'；
+           refresh: 清除模块级缓存重算。
     """
+    teams = [(str(t), n) for t, n in (teams or [])]
+    # 缓存键必须带上站点集合：大屏按用户数据权限裁剪站点，若只按日期缓存，
+    # 先到的全量用户会把结果共享给受限用户（跨用户数据泄露）。
+    cache_key = (date, tuple(t for t, _ in teams))
     if refresh:
-        _CACHE.pop(date, None)
-    if date in _CACHE:
-        return _CACHE[date]
+        _CACHE.pop(cache_key, None)
+    if cache_key in _CACHE:
+        return _CACHE[cache_key]
 
     blocks = [_team_block(tid, name, date) for tid, name in teams]
     valid = [b for b in blocks if b.get("station")]
@@ -413,26 +424,14 @@ def build_assessment(date, teams, refresh=False):
     quality_all = _agg_quality([b for b in blocks if b.get("quality")])
     period_all = None
     try:
-        ds = APS.get_dataset(ALL_TEAM_ID, date, refresh=False)
+        # 全市时段出勤热力：按**本次可见站点**现算（不读全站共享快照，
+        # 否则受限用户会在大屏上看到别人的站点）。
+        ds = APS.get_dataset(ALL_TEAM_ID, date, refresh=refresh,
+                             teams=[tid for tid, _ in teams])
         if ds:
             period_all = {"periods": ds.get("periods") or [],
                           "station_rows": ds.get("station_rows") or [],
                           "source": ds.get("source")}
-        else:
-            # 「时段出勤」看板按站点点查询后，进程内会按 team 缓存数据集；
-            # 这里把各站缓存汇总成「全市」热力（避免大屏主动打接口）。
-            srows = []
-            periods_by_code = {}
-            for tid, _ in teams:
-                d2 = APS.get_dataset(tid, date, refresh=False)
-                if not d2:
-                    continue
-                srows.extend(d2.get("station_rows") or [])
-                for p in (d2.get("periods") or []):
-                    periods_by_code.setdefault(str(p.get("time_code")), p)
-            if srows:
-                period_all = {"periods": [periods_by_code[k] for k in sorted(periods_by_code)],
-                              "station_rows": srows, "source": "per-team cache"}
     except Exception:
         period_all = None
 
@@ -441,9 +440,13 @@ def build_assessment(date, teams, refresh=False):
     alerts = _alerts(blocks)
 
     missing = [b.get("team_name") for b in blocks if b.get("need_refresh")]
+    unusable = [b.get("team_name") for b in blocks if b.get("unusable")]
     notes = []
+    if unusable:
+        notes.append("以下站点标准达成口径不可用，未计入运力达标：%s（%s）"
+                     % ("、".join(unusable), CACHE.BACKFILL_NOTE))
     if not period_all:
-        notes.append("时段出勤需在「时段出勤」看板点一次「查询」拉取实时数据后，本大屏才会显示（复用其进程内缓存，不重复打接口）。")
+        notes.append("本地排班/考勤原始层尚未同步到该日期，时段出勤热力暂缺（后台定时同步后自动补上）。")
     if quality_all is None:
         notes.append("今日运单缓存缺失，无法计算大网质量；请先在「标准达成」点「刷新数据」。")
 
@@ -470,7 +473,7 @@ def build_assessment(date, teams, refresh=False):
             {"key": "fee_amount", "label": "预估服务费(金额)", "reason": "各档定价/单均/膨胀系数在风神后台，未接入"},
         ],
     }
-    _CACHE[date] = payload
+    _CACHE[cache_key] = payload
     return payload
 
 

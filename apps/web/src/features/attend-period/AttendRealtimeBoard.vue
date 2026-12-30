@@ -291,7 +291,7 @@ onMounted(() => { timer = setInterval(() => { nowTick.value = Date.now(); }, 300
 onBeforeUnmount(() => { if (timer) clearInterval(timer); });
 
 const emptyDescription = computed(() => needRefresh.value
-  ? '当前暂无缓存数据，请点「刷新」拉取实时数据'
+  ? '当前暂无缓存数据，后台定时同步后点「刷新」即可更新'
   : '暂无可展示的时段达成数据');
 
 /* 口径实现统一在 @shared/attend-period/derive.js，这里只保留组件层适配。 */

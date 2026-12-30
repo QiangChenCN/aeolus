@@ -91,7 +91,13 @@ export const useAttendPeriodStore = defineStore('attendPeriod', {
     },
     fetchedAt(state) { return (state.resp && state.resp.fetched_at) || this.tp.fetched_at || ''; },
     isCache(state) { return (state.resp && state.resp.source) === 'cache' || this.tp.source === 'cache'; },
-    dataNote(state) { return state.resp?.data_note || ''; },
+    dataNote(state) {
+      const note = state.resp?.data_note || '';
+      // 后端缓存未命中时仍沿用旧文案，这里按「前端只读本地」口径改写。
+      return note.includes('请点「刷新数据」拉取实时数据')
+        ? '后台同步后点「刷新」即可更新'
+        : note;
+    },
     needRefresh(state) { return !!state.resp && state.resp.need_refresh === true; },
     hasData() { return this.tpRows.length > 0 || this.stationRows.length > 0 || this.riderRows.length > 0; },
   },
@@ -157,25 +163,16 @@ export const useAttendPeriodStore = defineStore('attendPeriod', {
         this.loading = false;
       }
     },
+    // 刷新只读本地已落盘原始层；上游取数由后台固定周期同步负责，
+    // 看板不再有「派生数据集」这一步（2026-12-30 已删）。
     async refresh() {
-      this.loading = true;
-      this.dataError = '';
-      try {
-        const res = await fetchAttendDataset({ team: '__all__', date: this.date, refresh: true });
-        if (res && res.dataset) {
-          this.resp = res;
-          this.datasetKey = this.date;
-          this.syncTeamSelection();
-          await this.loadFeedback();
-          ElMessage.success('数据已刷新');
-        } else {
-          this.dataError = (res && res.error) || '刷新失败';
-        }
-      } catch (e) {
-        this.dataError = e.message || '刷新失败';
-      } finally {
-        this.loading = false;
+      await this.loadCached(true);
+      if (this.dataError) {
+        ElMessage.error(this.dataError);
+        return;
       }
+      if (this.needRefresh) ElMessage.info('后台尚未同步到该日期的数据');
+      else ElMessage.success('刷新完成');
     },
     invalidatePre() {
       this.preLoaded = false;
@@ -193,7 +190,7 @@ export const useAttendPeriodStore = defineStore('attendPeriod', {
         if (!start || !end) throw new Error('请选择日期范围');
         const ids = this.filterTeamIds === null ? this.allTeamIds : this.filterTeamIds;
         if (!ids.length) {
-          if (this.resp?.need_refresh) throw new Error('请先点顶部「刷新」加载排班数据');
+          if (this.resp?.need_refresh) throw new Error('后台尚未同步排班数据，请稍后点顶部「刷新」重试');
           if (this.dataError) throw new Error(`排班数据加载失败：${this.dataError}`);
           throw new Error('没有可导出的站点，请先在顶部选择站点');
         }

@@ -1,25 +1,21 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { DELIVERY_STORE_ORDER_NO_KEYS, DELIVERY_STORE_TEAM_KEYS } from '@aeolus/shared';
 import { PgService } from '../pg/pg.service.js';
-import { DDL_DELIVERY_REALTIME } from '../pg/ddl.js';
-import { beijingNowStr } from '../../common/date.util.js';
+import { DeliveryRealtimeWriterService, pickCell } from '../../infra/fetch/storage/delivery-realtime-writer.service.js';
 export { beijingNowStr } from '../../common/date.util.js';
+export { pickCell } from '../../infra/fetch/storage/delivery-realtime-writer.service.js';
 
 /**
  * 运单明细看板 —— 明细持久层（PostgreSQL only）。
  *
- * 表 `delivery_realtime`（实时运单明细，行 = 一条运单原始行，整日覆盖写）由多个看板写入：
- *   · 配送超时刷新 `DeliveryTimeoutRefreshService`
- *   · 考核看板取数 `AssessmentDeliveryFetchService`
- *   · 本看板刷新   `DeliveryRefreshService`
- * 三方的写入语义一致（全站全天快照，时间维度固定 trackingFinish），落同一张表即
- * 「运单明细只有一份」。本服务是**运单明细看板侧唯一的读写方**：与其它看板不共享代码
- * （见 `scripts/check-arch.mjs` 的看板隔离约定），只共享表。
+ * 表 `delivery_realtime`（实时运单明细，行 = 一条运单原始行，整日覆盖写）是全项目运单明细的
+ * **唯一落点**：后台定时同步、配送超时、考核看板与本看板共用同一个写入器
+ * `DeliveryRealtimeWriterService`，不再有 JSON 原始层副本或按看板分表的多份落盘。
+ * 本服务是**运单明细看板侧的读写方**：与其它看板不共享看板代码
+ * （见 `apps/api/scripts/check-arch.mjs` 的看板隔离约定），只共享表与底层写入器。
  *
- * 建表语句取自共享契约 `modules/pg/ddl.ts` 的 DDL_DELIVERY_REALTIME，与其它写入方同源且幂等。
+ * 建表语句取自共享契约 `modules/pg/ddl.ts` 的 DDL_DELIVERY_REALTIME，幂等。
  */
-const PG_DDL = DDL_DELIVERY_REALTIME;
-
 /** 运单号取值键（与 Python order_rules 同口径），用于行去重键 `UNIQUE(stat_date, order_no)`。
  * 风神真名 platformTrackingId / trackingId；旧数据可能带 orderNo / merchantOrderSerial。
  * 唯一事实源 = @aeolus/shared（packages/shared/src/dicts/field-keys.json）。 */
@@ -27,27 +23,21 @@ export const ORDER_NO_KEYS = DELIVERY_STORE_ORDER_NO_KEYS;
 /** 站点 id 取值键。 */
 export const TEAM_KEYS = DELIVERY_STORE_TEAM_KEYS;
 
-/** 按给定键序取第一个非空值（trim 后）；全空返回 ''。 */
-export function pickCell(r: Record<string, unknown>, keys: readonly string[]): string {
-  for (const k of keys) {
-    const v = r?.[k];
-    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
-  }
-  return '';
-}
-
 @Injectable()
 export class DeliveryStoreService implements OnModuleInit {
   private readonly logger = new Logger(DeliveryStoreService.name);
 
-  constructor(private readonly pg: PgService) {}
+  constructor(
+    private readonly pg: PgService,
+    private readonly writer: DeliveryRealtimeWriterService,
+  ) {}
 
   async onModuleInit(): Promise<void> {
     if (!this.pg.isEnabled) {
       this.logger.warn('DATABASE_URL 未配置，运单明细表不可用（页面将提示 PG 未启用）');
       return;
     }
-    await this.pg.query(PG_DDL);
+    // 建表由 DeliveryRealtimeWriterService.onModuleInit 统一完成（依赖先于本服务初始化）。
     this.logger.log('运单明细·实时运单明细 PG 表已就绪（delivery_realtime）');
   }
 
@@ -80,45 +70,29 @@ export class DeliveryStoreService implements OnModuleInit {
     return out;
   }
 
-  /** 整日覆盖写（先删当天再插，事务内完成）。返回写入行数。 */
-  async replaceDay(date: string, rows: Record<string, unknown>[]): Promise<number> {
-    if (!this.pg.isEnabled) throw new Error('PG 未启用：无法写入实时运单明细');
-    const now = beijingNowStr();
-    const cols = 5;
-    return this.pg.tx(async (c) => {
-      await c.query('DELETE FROM delivery_realtime WHERE stat_date = $1', [date]);
-      let n = 0;
-      const chunk: Record<string, unknown>[] = [];
-      const flush = async () => {
-        if (!chunk.length) return;
-        const vals: unknown[] = [];
-        const ph: string[] = [];
-        chunk.forEach((r, i) => {
-          const base = i * cols;
-          ph.push(`($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5})`);
-          vals.push(
-            date,
-            pickCell(r, TEAM_KEYS) || '_unknown',
-            pickCell(r, ORDER_NO_KEYS) || `row_${n + i}`,
-            JSON.stringify(r),
-            now,
-          );
-        });
-        await c.query(
-          'INSERT INTO delivery_realtime (stat_date, team_id, order_no, raw_json, created_at) ' +
-            `VALUES ${ph.join(',')} ON CONFLICT (stat_date, order_no) DO NOTHING`,
-          vals,
-        );
-        n += chunk.length;
-        chunk.length = 0;
-      };
-      for (const r of rows || []) {
-        chunk.push(r);
-        if (chunk.length >= 200) await flush();
-      }
-      await flush();
-      return n;
-    });
+  /** 按站点分组读某天运单原始行（只含库里实际有数据的站点）。 */
+  async getDayGrouped(date: string, team?: string[]): Promise<Map<string, Record<string, unknown>[]>> {
+    const rows = await this.getDay(date, team);
+    const out = new Map<string, Record<string, unknown>[]>();
+    for (const r of rows) {
+      const tid = pickCell(r, TEAM_KEYS) || '_unknown';
+      const list = out.get(tid);
+      if (list) list.push(r);
+      else out.set(tid, [r]);
+    }
+    return out;
+  }
+
+  /**
+   * 整日覆盖写（先删当天再插，事务内完成）。返回写入行数。
+   * 传 teamScope 时只覆盖指定站点，避免「站点子集刷新」误删其它站点的实时明细。
+   */
+  async replaceDay(
+    date: string,
+    rows: Record<string, unknown>[],
+    teamScope?: string[],
+  ): Promise<number> {
+    return this.writer.replaceDay(date, rows, teamScope);
   }
 
   /** 该天各站点的行数（用于「有数据站点」提示与站点下拉）。 */

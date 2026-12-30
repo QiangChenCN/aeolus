@@ -6,6 +6,7 @@ import { AeolusCredentialsService } from './creds/aeolus-credentials.service.js'
 import { CredentialVaultService } from './creds/credential-vault.service.js';
 import { UserCredentialStoreService } from './creds/user-credential-store.service.js';
 import { TeamsFetchService } from './sources/teams-fetch.service.js';
+import { DeliveryRealtimeWriterService } from './storage/delivery-realtime-writer.service.js';
 
 /**
  * 取数基座的最低层模块（破解 AuthModule ↔ FetchModule 循环依赖）。
@@ -27,6 +28,7 @@ const PROVIDERS = [
   CredentialVaultService,
   UserCredentialStoreService,
   TeamsFetchService,
+  DeliveryRealtimeWriterService,
 ];
 
 @Module({

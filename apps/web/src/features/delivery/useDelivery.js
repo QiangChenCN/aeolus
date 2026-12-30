@@ -2,9 +2,8 @@
 // 只有本看板使用，改这里的请求编排不会波及别的看板。
 import { computed, ref, watch } from 'vue';
 import { fetchTeams } from '@shared/api/dashboards.js';
-import { fetchDelivery, refreshDelivery, fetchDeliveryHistoryStatus, exportDelivery } from '@shared/api/delivery.js';
+import { fetchDelivery, fetchDeliveryHistoryStatus, exportDelivery } from '@shared/api/delivery.js';
 
-const REFRESH_COOLDOWN_SEC = 60;
 /** 关键字输入防抖：每个按键都打一次全量过滤请求太浪费。 */
 const KEYWORD_DEBOUNCE_MS = 350;
 
@@ -98,7 +97,6 @@ export function useDelivery() {
   const loaded = ref(false);
   const loadErrMsg = ref('');
   const refreshing = ref(false);
-  const cooldown = ref(0);
   const exporting = ref(false);
 
   /* 列显隐：优先读取 localStorage 持久化；无存储（null）则首次加载默认全列。
@@ -144,21 +142,6 @@ export function useDelivery() {
   });
 
   const needRefresh = computed(() => loaded.value && total.value === 0 && rangeIncludesToday.value);
-
-  let cooldownTimer = null;
-  function startCooldown(sec) {
-    const s = Math.max(1, Math.ceil(Number(sec) || REFRESH_COOLDOWN_SEC));
-    cooldown.value = s;
-    if (cooldownTimer) clearInterval(cooldownTimer);
-    cooldownTimer = setInterval(() => {
-      cooldown.value -= 1;
-      if (cooldown.value <= 0) {
-        clearInterval(cooldownTimer);
-        cooldownTimer = null;
-        cooldown.value = 0;
-      }
-    }, 1000);
-  }
 
   async function load() {
     // 多选团队规整：空 / 含「全部站点」→ []（全站）；否则传具体站点数组
@@ -260,30 +243,24 @@ export function useDelivery() {
   });
 
   /**
-   * 刷新：只拉「当天」全站运单入库（实时表仅保留当天，历史日由每日滚动任务维护）。
+   * 刷新：只读本地已落盘的最新运单明细（后台固定周期同步负责上游取数）。
    * 若当前在查历史日，刷新后切回今天最新快照（避免「在历史日点刷新却无变化」的困惑）。
    */
   async function onRefresh() {
-    if (refreshing.value || cooldown.value > 0) { odLog('refresh 跳过（刷新中或冷却）'); return { ok: false, error: '刷新中或处于冷却' }; }
+    if (refreshing.value) { odLog('refresh 跳过（读取中）'); return { ok: false, error: '读取中' }; }
     const t = odNow();
-    odLog('refresh ▶ 请求', { date: todayYmd() });
+    odLog('refresh ▶ 刷新');
     refreshing.value = true;
-    loading.value = true; // 取数耗时最长，覆盖此等待期让表格全程有 loading 反馈
     try {
-      const res = await refreshDelivery({ date: todayYmd() });
-      startCooldown(REFRESH_COOLDOWN_SEC);
-      if (!res || !res.ok) {
-        odLog('refresh ✗ 失败', `${odNow() - t}ms`, (res && res.error) || '刷新失败');
-        loading.value = false;
-        return { ok: false, error: (res && res.error) || '刷新失败' };
-      }
-      // 实时表只存当天：若当前在查历史日，刷新后切回今天最新快照（重载交给 handleRefresh）
       if (dateRange.value[0] !== todayYmd()) dateRange.value = [todayYmd(), todayYmd()];
+      const ok = await load();
+      if (!ok) {
+        odLog('refresh ✗ 失败', `${odNow() - t}ms`, loadErrMsg.value);
+        return { ok: false, error: loadErrMsg.value || '刷新失败' };
+      }
       odLog(`refresh ✓ 完成 ${odNow() - t}ms`);
-      return { ok: true, data: res };
+      return { ok: true };
     } catch (e) {
-      startCooldown(e && e.data && e.data.retry_after);
-      loading.value = false;
       odLog('refresh ✗ 异常', e && e.message ? e.message : e);
       return { ok: false, error: e.message || '刷新失败' };
     } finally {
@@ -375,7 +352,6 @@ export function useDelivery() {
   }
 
   function dispose() {
-    if (cooldownTimer) clearInterval(cooldownTimer);
     if (kwTimer) clearTimeout(kwTimer);
     if (tabRO) tabRO.disconnect();
   }
@@ -385,7 +361,7 @@ export function useDelivery() {
     total, page, pageSize, fetchedAt,
     historyDays, historyTotal, lastRun, loadHistory,
     teams, teamOptions, loading, loaded, loadErrMsg, needRefresh,
-    refreshing, cooldown, startCooldown, exporting,
+    refreshing, exporting,
     bodyRef, bodyH, initMeasure,
     load, changeDate, changeTeam, changeState, onPageChange, onPageSizeChange,
     onRefresh, onExport, init, dispose, selectAll, defaultVisibleKeys,

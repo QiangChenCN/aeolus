@@ -42,6 +42,6 @@ import { DeliveryTimeoutProxyController } from './delivery-timeout-proxy.control
     DeliveryTimeoutOrdersStoreService,
     DeliveryTimeoutRefreshService,
   ],
-  exports: [DeliveryTimeoutConfigService],
+  exports: [DeliveryTimeoutConfigService, DeliveryTimeoutRefreshService],
 })
 export class DeliveryTimeoutModule {}

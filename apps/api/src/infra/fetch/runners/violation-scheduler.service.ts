@@ -1,14 +1,15 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
 import { normalizeViolationRow } from '@aeolus/shared';
 import { ViolationStoreService } from '../storage/violation-store.service.js';
 import { ViolationListFetchService } from '../sources/violation-list-fetch.service.js';
+import { UpstreamFetchGateService } from '../../../common/upstream-fetch-gate.service.js';
+import { DailyBackfillStatusService } from '../../../common/daily-backfill-status.service.js';
 
 /**
  * 违规处罚明细定时同步。
  *
- *  · 每日 03:00（北京时间）回补当月 1 号至 T-1（昨天）的全量明细，写入 PG 表 `violation`；
- *    跨天/漏抓/会话失效后次日会自动补齐整月缺失日期。
+ *  · 默认每日 03:00（北京时间）回补当月 1 号至 T-1（昨天）的全量明细，写入 PG 表 `violation`；
+ *    由定时取数调度器按可配置周期触发，跨天/漏抓/会话失效后下次会自动补齐整月缺失日期。
  * 取数复用 `ViolationListFetchService.queryRange`，会话失效时由 AeolusCookieService 自动重登。
  */
 @Injectable()
@@ -19,10 +20,12 @@ export class ViolationSchedulerService implements OnModuleInit {
   constructor(
     private readonly store: ViolationStoreService,
     private readonly violation: ViolationListFetchService,
+    private readonly gate: UpstreamFetchGateService,
+    private readonly dailyStatus: DailyBackfillStatusService,
   ) {}
 
   onModuleInit(): void {
-    this.logger.log('违规记录定时同步已就绪（每日 03:00 北京时间回补当月 1 号至 T-1 → PG violation）');
+    this.logger.log('违规记录定时同步已就绪（按配置周期回补当月 1 号至 T-1 → PG violation）');
   }
 
   /** 北京时间 YYYY-MM-DD（默认入参为 T-1）。 */
@@ -49,9 +52,9 @@ export class ViolationSchedulerService implements OnModuleInit {
     }
   }
 
-  /** 每天 03:00（北京时间）回补当月 1 号至 T-1（昨天）写入数据库。 */
-  @Cron('0 3 * * *', { timeZone: 'Asia/Shanghai' })
+  /** 回补当月 1 号至 T-1（昨天）写入数据库（由定时取数调度器按周期触发）。 */
   async dailyTMinus1(): Promise<void> {
+    const started = Date.now();
     const now = new Date();
     const y = now.getFullYear();
     const m = now.getMonth() + 1; // 1-12
@@ -62,14 +65,33 @@ export class ViolationSchedulerService implements OnModuleInit {
     const td = t1.getDate();
     // 只回补与当前同月的日期（跨年时 T-1 可能落在去年 12 月，跳过）
     if (ty !== y || tm !== m) {
-      this.logger.log('今日 T-1 不在当前月份，跳过本月回补');
+      const msg = '今日 T-1 不在当前月份，跳过本月回补';
+      this.logger.log(msg);
+      await this.dailyStatus.record('violation-daily', 'skipped', msg, 0, Date.now() - started);
       return;
     }
-    let total = 0;
-    for (let d = 1; d <= td; d++) {
-      const ds = `${y}-${this.pad(m)}-${this.pad(d)}`;
-      total += await this.syncDay(ds);
+    try {
+      const total = await this.gate.runExclusive('cron:violation-daily', async () => {
+        let n = 0;
+        for (let d = 1; d <= td; d++) {
+          const ds = `${y}-${this.pad(m)}-${this.pad(d)}`;
+          n += await this.syncDay(ds);
+        }
+        return n;
+      });
+      if (total === null) {
+        await this.dailyStatus.record(
+          'violation-daily', 'skipped', '上游取数闸门忙，本轮跳过', null, Date.now() - started,
+        );
+        return;
+      }
+      const msg = `本月回补（1 号 ~ T-1）完成：共入库 ${total} 条`;
+      this.logger.log(msg);
+      await this.dailyStatus.record('violation-daily', 'success', msg, total, Date.now() - started);
+    } catch (e) {
+      const msg = (e as Error).message;
+      this.logger.error(`本月回补失败：${msg}`);
+      await this.dailyStatus.record('violation-daily', 'failed', msg, null, Date.now() - started);
     }
-    this.logger.log(`本月回补（1 号 ~ T-1）完成：共入库 ${total} 条`);
   }
 }

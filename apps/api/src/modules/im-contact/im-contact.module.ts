@@ -27,6 +27,6 @@ import { ImContactStoreService } from './im-contact-store.service.js';
   imports: [ConfigModule, FetchModule],
   controllers: [ImContactController],
   providers: [ImContactFetchService, ImContactConfigService, ImContactStoreService],
-  exports: [ImContactConfigService, ImContactStoreService],
+  exports: [ImContactConfigService, ImContactStoreService, ImContactFetchService],
 })
 export class ImContactModule {}

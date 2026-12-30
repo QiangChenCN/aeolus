@@ -25,13 +25,12 @@
       <el-button
         type="primary"
         :loading="refreshing"
-        :disabled="refreshing || cooldown > 0"
-        :title="cooldown > 0 ? `刷新过于频繁，请等待 ${cooldown} 秒` : '拉取 T-1 所在月 IM 电联数据（累计入库）后重新计算'"
-        v-perm="'data:refresh'" @click="refresh"
+        :disabled="refreshing"
+        title="刷新数据"
+        @click="refresh"
       >
         <el-icon><Refresh /></el-icon>
         <span v-if="refreshing">刷新中…</span>
-        <span v-else-if="cooldown > 0">请等待 {{ cooldown }}s</span>
         <span v-else>刷新数据</span>
       </el-button>
     </div>
@@ -237,7 +236,7 @@ import { ElMessage } from 'element-plus';
 import { fetchTeams } from '@shared/api/dashboards.js';
 // 本看板自有接口（/im-contact/* 数据 + /im-contact-fetch/* 取数）
 import {
-  fetchImContact, refreshImContact, fetchImContactStatus,
+  fetchImContact, fetchImContactStatus,
   fetchImContactTeams, saveImContactTeams,
 } from '@shared/api/im-contact.js';
 
@@ -329,14 +328,13 @@ const attempted = ref(0);
 const needRefresh = computed(() => loaded.value && attempted.value > 0 && rows.value.length === 0);
 const needRefreshNote = computed(() => {
   const n = rows.value.find((x) => x.data_status === 'no_data');
-  return (n && n.data_note) || '当前站点该区间 IM 电联数据尚未落盘，请点「刷新数据」拉取';
+  return (n && n.data_note) || '当前站点该区间 IM 电联数据暂无，请等待后台定时同步后点「刷新数据」重试';
 });
-/* 数据已落盘但滞后（结束日早于所选区间结束日 T-1）：提示用户点刷新获取近 7 天，
-   不自动取数（报表 T-1 才出数，按用户要求「不用每次都取数」）。 */
+/* 数据已落盘但滞后（结束日早于所选区间结束日 T-1）：提示后台同步后点刷新读取本地。 */
 const staleHint = computed(() => {
   if (!loaded.value || !landed.value.end || !range.value || !range.value[1]) return '';
   if (range.value[1] && landed.value.end < range.value[1]) {
-    return `当前落盘数据截至 ${landed.value.end}（非最新），点「刷新数据」拉取近 7 天`;
+    return `当前数据截至 ${landed.value.end}（非最新），后台同步后点「刷新数据」即可`;
   }
   return '';
 });
@@ -388,37 +386,15 @@ async function load(silent = false) {
   }
 }
 
-/* 刷新：拉取 T-1 所在月整月 → 累计落库 → 重算（Quark 报表较慢，按钮 loading 期间禁用）。
-   展示区间（默认 T-1）由选择器决定，只影响计算，不影响取数范围。 */
+/* 刷新：只读取本地最新落盘数据并重算，不触发上游取数（后台固定周期同步统一负责）。 */
 const refreshing = ref(false);
-const cooldown = ref(0);
-let cooldownTimer = null;
-const REFRESH_COOLDOWN_SEC = 60;
-function startCooldown(sec) {
-  const s = Math.max(1, Math.ceil(Number(sec) || REFRESH_COOLDOWN_SEC));
-  cooldown.value = s;
-  if (cooldownTimer) clearInterval(cooldownTimer);
-  cooldownTimer = setInterval(() => {
-    cooldown.value -= 1;
-    if (cooldown.value <= 0) { clearInterval(cooldownTimer); cooldownTimer = null; cooldown.value = 0; }
-  }, 1000);
-}
 async function refresh() {
   refreshing.value = true;
   try {
-    // 取数默认 T-1 所在月总数据，累计落库；展示区间（近 7 天）只用于计算。
-    const res = await refreshImContact({});
-    if (res && res.ok) {
-      ElMessage.success(res.msg || '拉取成功');
-      startCooldown(REFRESH_COOLDOWN_SEC);
-    } else {
-      ElMessage.error((res && (res.error || res.msg)) || '拉取失败');
-      refreshNote.value = `本次拉取失败：${(res && (res.error || res.msg)) || '未知错误'}（看板不展示旧数据，请重试）`;
-    }
     await load(true);
+    if (!refreshNote.value) ElMessage.success('刷新完成');
   } catch (err) {
-    ElMessage.error(err?.message || '拉取失败');
-    refreshNote.value = `本次拉取失败：${err?.message || '未知错误'}（看板不展示旧数据，请重试）`;
+    ElMessage.error(err?.message || '读取失败');
   } finally {
     refreshing.value = false;
   }
@@ -574,7 +550,6 @@ onMounted(async () => {
 });
 
 onUnmounted(() => {
-  if (cooldownTimer) clearInterval(cooldownTimer);
   if (bodyRO) bodyRO.disconnect();
 });
 </script>

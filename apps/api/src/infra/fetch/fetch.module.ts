@@ -31,10 +31,10 @@ import { CookieStatusService } from './runners/cookie-status.service.js';
 import { ScheduleFetchService } from './sources/schedule-fetch.service.js';
 import { ScheduleExportFetchService } from './sources/schedule-export.service.js';
 import { RawCacheService } from './storage/raw-cache.service.js';
-import { StandardRawStoreService } from './storage/standard-raw-store.service.js';
 import { AttendanceRealtimeStoreService } from './storage/attendance-realtime-store.service.js';
 import { CacheGenerationService } from './storage/cache-generation.service.js';
 import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service.js';
+import { UpstreamFetchGateModule } from '../../common/upstream-fetch-gate.module.js';
 
 /**
  * 取数模块（原属 Python：get_data.* + dashboard/standard/orders_fetch）。
@@ -44,8 +44,9 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
  *     → 本模块（Node）
  *   · 风神 SSO 登录 / 重登 → 本模块（AeolusLoginService + AeolusCookieService）——
  *     2026-09-23 已从 Python `aeolus_sdk` 迁来，取数不再依赖 Python 运行时
- *   · 原始层落盘 → 本模块（RawCacheService 负责 orders/sched/violation；att 由
- *     AttendanceRealtimeStoreService 清空重写入专用表）
+ *   · 原始层落盘 → 本模块（运单唯一落点 PG delivery_realtime，由 DeliveryRealtimeWriterService 写；
+ *     RawCacheService 只负责 sched JSON；att 由 AttendanceRealtimeStoreService 清空重写入专用表；
+ *     违规处罚明细走 PG violation_realtime / violation）
  *   · 大数据计算 → 仍走 Python（ComputePort 委托接口保留）
  *
  * 对外出口：
@@ -60,7 +61,7 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
  *     提供前端用的 `GET /api/teams` / `GET /api/cookies/status`
  */
 @Module({
-  imports: [AuthModule, ComputeModule, FetchInfraModule],
+  imports: [AuthModule, ComputeModule, FetchInfraModule, UpstreamFetchGateModule],
   controllers: [FetchController, SourceRegistryController],
   providers: [
     FetchCoordinatorService,
@@ -88,7 +89,6 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ViolationStoreService,
     RealtimeStoreService,
     ViolationSchedulerService,
-    StandardRawStoreService,
     AttendanceRealtimeStoreService,
   ],
   exports: [
@@ -118,7 +118,6 @@ import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service
     ViolationStoreService,
     RealtimeStoreService,
     ViolationSchedulerService,
-    StandardRawStoreService,
     AttendanceRealtimeStoreService,
   ],
 })

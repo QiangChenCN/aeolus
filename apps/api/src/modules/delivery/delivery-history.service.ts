@@ -1,10 +1,11 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
 import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service.js';
 import { parseXlsxBytes } from '../../common/delivery-xlsx-parse.js';
 import { DeliveryHistoryStoreService } from './delivery-history-store.service.js';
 import { beijingNowStr } from './delivery-store.service.js';
 import { OperationLogService } from '../operation-log/operation-log.service.js';
+import { UpstreamFetchGateService } from '../../common/upstream-fetch-gate.service.js';
+import { DailyBackfillStatusService } from '../../common/daily-backfill-status.service.js';
 
 /** 滚动窗口天数：T-1 ~ T-7。 */
 export const HISTORY_WINDOW_DAYS = 7;
@@ -42,7 +43,7 @@ export interface DeliveryRollupResult {
 }
 
 /**
- * 历史运单明细滚动更新（每天 04:00 北京时间，T-1 ~ T-7）。
+ * 历史运单明细滚动更新（默认每日 04:00 北京时间，T-1 ~ T-7，周期可配置）。
  *
  * 为什么是「滚动」而不是「只补昨天」：风神侧前几天的数据会持续变动（运单状态流转、
  * 申诉改判、迟到补录），单次抓取不是终态。每天把最近 7 天重刷一遍，历史表始终等于
@@ -63,10 +64,12 @@ export class DeliveryHistoryService implements OnModuleInit {
     private readonly orders: DeliveryFetchService,
     private readonly store: DeliveryHistoryStoreService,
     private readonly opLog: OperationLogService,
+    private readonly gate: UpstreamFetchGateService,
+    private readonly dailyStatus: DailyBackfillStatusService,
   ) {}
 
   onModuleInit(): void {
-    this.logger.log(`历史运单明细滚动更新已就绪（每日 04:00 北京时间刷新 T-1 ~ T-${HISTORY_WINDOW_DAYS}）`);
+    this.logger.log(`历史运单明细滚动更新已就绪（按配置周期刷新 T-1 ~ T-${HISTORY_WINDOW_DAYS}）`);
   }
 
   /** 滚动窗口日期（北京时间，最近的在前）：T-1 ... T-7。 */
@@ -79,20 +82,34 @@ export class DeliveryHistoryService implements OnModuleInit {
     return out;
   }
 
-  /** 每天 04:00（北京时间）滚动更新 T-1 ~ T-7 到 `delivery_history`。 */
-  @Cron('0 4 * * *', { timeZone: 'Asia/Shanghai' })
+  /** 滚动更新 T-1 ~ T-7 到 `delivery_history`（由定时取数调度器按周期触发）。 */
   async dailyRollup(): Promise<void> {
+    const started = Date.now();
     try {
-      const r = await this.rollup(undefined, {
-        source: 'DeliveryHistoryService.dailyRollup[@Cron 0 4 * * *]',
-        operator: 'system',
-      });
-      this.logger.log(
+      const r = await this.gate.runExclusive('cron:delivery-history', async () =>
+        this.rollup(undefined, {
+          source: 'DeliveryHistoryService.dailyRollup[background-sync]',
+          operator: 'system',
+        }),
+      );
+      if (r === null) {
+        await this.dailyStatus.record(
+          'delivery-history', 'skipped', '上游取数闸门忙，本轮跳过', null, Date.now() - started,
+        );
+        return;
+      }
+      const msg = r.error || (
         `历史运单明细滚动完成：${r.dates[0]} ~ ${r.dates[r.dates.length - 1]}，` +
-          `共入库 ${r.saved_total} 条（${r.days.filter((d) => d.status === 'ok').length}/${r.days.length} 天成功）`,
+        `共入库 ${r.saved_total} 条（${r.days.filter((d) => d.status === 'ok').length}/${r.days.length} 天成功）`
+      );
+      this.logger.log(msg);
+      await this.dailyStatus.record(
+        'delivery-history', r.ok ? 'success' : 'failed', msg, r.saved_total, Date.now() - started,
       );
     } catch (e) {
-      this.logger.error(`历史运单明细滚动失败：${(e as Error).message}`);
+      const msg = (e as Error).message;
+      this.logger.error(`历史运单明细滚动失败：${msg}`);
+      await this.dailyStatus.record('delivery-history', 'failed', msg, null, Date.now() - started);
     }
   }
 

@@ -1,6 +1,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
-import { fetchTeams, fetchAssessmentStation, fetchAssessmentRefresh, fetchRefreshCooldown, markRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig, saveAssessmentAutoConfig } from '@shared/api/dashboards.js';
+import { fetchTeams, fetchAssessmentStation, fetchRefreshCooldown, fetchAssessmentTeams, fetchServiceQualityTargets, fetchAssessmentAutoConfig } from '@shared/api/dashboards.js';
 import { useAuthStore } from '@shared/stores/auth.js';
 import { WEATHER_KEY_BY_NAME } from '@shared/dicts/weather.js';
 import { useRouter } from 'vue-router';
@@ -103,10 +103,17 @@ export default function useServiceQualityData(props) {
   const attempted = ref(0);      // 本次实际请求的站点数
   const lastUpdated = ref('');   // 最近一次成功取数时间（YYYY-MM-DD HH:MM:SS，北京时间）
 
-  /* —— 自动刷新：SSE 推送优先，断开时回退前端定时取数 —— */
-  // 初始安全默认值；页面加载时会读服务端持久化配置（fetchAssessmentAutoConfig）覆盖为「上次设置」。
-  const autoRefresh = ref(true);
-  const intervalSec = ref(600);
+  /* —— 页面自动更新：只控制前端回读 / SSE 断开时的回退轮询 ——
+     服务端由后台同步调度器全天固定周期取数，前端开关绝不写入服务端、也不影响后台同步。 */
+  const AUTO_PREF_KEY = 'aeolus:sq-auto-refresh';
+  function loadAutoPref() {
+    try { return localStorage.getItem(AUTO_PREF_KEY) !== 'off'; } catch { return true; }
+  }
+  function saveAutoPref(on) {
+    try { localStorage.setItem(AUTO_PREF_KEY, on ? 'on' : 'off'); } catch { /* ignore */ }
+  }
+  const autoRefresh = ref(loadAutoPref());
+  const intervalSec = ref(600); // 页面加载后由服务端后台同步周期（fetchAssessmentAutoConfig）校准
   const intervalPopoverVisible = ref(false);
   const refreshChipText = computed(() => (
     autoRefresh.value ? `自动 · ${intervalSec.value / 60} 分钟` : '手动 · 已关闭'
@@ -135,7 +142,6 @@ export default function useServiceQualityData(props) {
   let es = null;                 // EventSource 实例
   let rbTimer = null;            // SSE「updated」防抖回读
   let rbPendingAt = 0;           // 待消费的 updated 服务端时戳（取其中最新的一条）
-  let refreshCycleActive = false; // fetch 从发起到读盘结束：期间 SSE 回读不另起循环，时戳留给当前循环消费
   let refreshing = false;        // waitForFresh 循环进行中
 
   /** 'YYYY-MM-DD HH:MM:SS'（北京时间）→ epoch ms；无法解析返回 NaN。
@@ -173,8 +179,8 @@ export default function useServiceQualityData(props) {
     if (rbTimer) clearTimeout(rbTimer);
     rbTimer = setTimeout(() => {
       rbTimer = null;
-      // 刷新循环或取数周期进行中：时戳留在 rbPendingAt，由 waitForFresh 每轮读取并消费。
-      if (refreshing || refreshCycleActive) return;
+      // 刷新循环进行中：时戳留在 rbPendingAt，由 waitForFresh 每轮读取并消费。
+      if (refreshing) return;
       const sinceMs = rbPendingAt;
       // 时戳已被本次刷新自己消费（见 clearSseReadback）：别再起一个没有事件可等的空循环。
       if (!sinceMs) return;
@@ -238,7 +244,7 @@ export default function useServiceQualityData(props) {
   function applyAutoStatus(ac) {
     if (!ac) return;
     syncServerClock(ac.server_time_ms);
-    if (typeof ac.enabled === 'boolean') autoRefresh.value = ac.enabled;
+    // 服务端固定周期只用于校准倒计时；前端开关状态由本地偏好维护，互不覆盖。
     if (ac.intervalSec) intervalSec.value = ac.intervalSec;
     nextFetchAt = Number.isFinite(Number(ac.next_fetch_at)) && Number(ac.next_fetch_at) > 0
       ? Number(ac.next_fetch_at) - serverClockSkew
@@ -287,31 +293,19 @@ export default function useServiceQualityData(props) {
     schedule();
     pollTimer = setInterval(() => {
       schedule();
-      void load(true, true, false);
+      void load(true); // 只读本地最新落盘数据，不触发上游取数
     }, intervalSec.value * 1000);
   }
 
-  // 把当前开关 + 间隔显式推到服务端（服务端持久化，重启不丢；单一真相源，前端不再用 localStorage）。
-  function pushConfig() {
-    return saveAssessmentAutoConfig({
-      enabled: autoRefresh.value,
-      intervalSec: intervalSec.value,
-    }).then((ac) => {
-      // setConfig 会把 lastFetch 归零并立即触发一轮取数，用响应里的 next_fetch_at 校准读秒
-      applyAutoStatus(ac);
-    }).catch(() => {
-      ElMessage.warning('自动刷新配置保存失败，刷新页面后可能恢复旧设置');
-    });
-  }
   /**
-   * 统一调度自动刷新：
-   *   · SSE 在线 → 服务端按服务端配置定时取数并推送「updated」，前端按 next_fetch_at 跑 ETA；
-   *   · SSE 断开 → 回退前端定时取数（旧行为），保证仍有数据。
-   * 注意：本函数只管定时器，不向服务端回写配置（避免在重连时用前端可能过期的旧值覆盖服务端持久化值）。
+   * 统一调度页面自动更新（只管前端，不向服务端回写任何配置）：
+   *   · SSE 在线 → 后台固定周期同步取数并推送「updated」，前端按 next_fetch_at 显示 ETA；
+   *   · SSE 断开 → 回退前端按后台周期定时取数，保证仍有数据。
    */
   function applyPoll() {
     stopPoll();
-    // 关闭自动刷新后，无论 SSE 在线与否都不得再起定时器/取数循环（冷却读秒由常驻 tick 维持）。
+    // 关闭页面自动更新后，前端不起定时器/取数循环（冷却读秒由常驻 tick 维持）；
+    // 后台同步仍全天固定周期运行，不受此开关影响。
     if (!autoRefresh.value) return;
     if (sseConnected.value) {
       // 权威 ETA 由 syncStatus / SSE updated 下发；未就绪前显示 0，不盲显 intervalSec
@@ -320,18 +314,9 @@ export default function useServiceQualityData(props) {
       startLegacyPoll();
     }
   }
-  async function onAutoToggle(on) {
-    autoRefresh.value = on; // 开关已移除，这里自行维护状态（原先由 el-switch 的 v-model 更新）
-    if (!on) {
-      // 从自动切回手动：默认进入 1 分钟冷却，避免刚切回就手动重算；后端落盘保证刷新页面也不失效
-      try {
-        const s = await markRefreshCooldown();
-        applyCooldownStatus(s && s.remaining_sec != null ? s : { remaining_sec: 60 });
-      } catch (e) {
-        applyCooldownStatus({ remaining_sec: 60 });
-      }
-    }
-    await pushConfig(); // 等 POST 返回后端最新调度状态再起定时器，避免 GET/POST 竞态覆盖
+  function onAutoToggle(on) {
+    autoRefresh.value = on;
+    saveAutoPref(on); // 仅存本地偏好，不触碰服务端后台同步
     applyPoll();
   }
 
@@ -479,8 +464,8 @@ export default function useServiceQualityData(props) {
   }
   /* 实时模式：选中区间末日==今天且为单日；其余（历史区间 / 过去单日）为历史模式。 */
   const isHistory = computed(() => !(rangeStart() === rangeEnd() && rangeEnd() === todayYmd()));
-  // 历史模式的按钮只是只读提示，不要求 data:refresh；实时刷新才受该权限码约束。
-  const refreshPerm = computed(() => (isHistory.value ? 'view' : 'data:refresh'));
+  // 刷新只读本地最新落盘数据，不再触发上游取数，故仅需 view 权限。
+  const refreshPerm = computed(() => 'view');
   const rangeLabel = computed(() => (rangeStart() === rangeEnd() ? rangeStart() : `${rangeStart()} ~ ${rangeEnd()}`));
 
   /* 筛选按钮摘要：不展开也能看到当前站点/日期；非默认值时按钮高亮。 */
@@ -500,7 +485,7 @@ export default function useServiceQualityData(props) {
     if (dateChanged) {
       dateRange.value = def; // 由 watch(dateRange) 统一重载，避免重复请求
     } else if (teamChanged) {
-      void load(false, false, false);
+      void load(false);
     }
   }
 
@@ -658,14 +643,18 @@ export default function useServiceQualityData(props) {
     });
   }
 
-  async function load(silent = false, fetch = false, manual = false) {
+  /**
+   * 只读本地最新落盘数据并重新计算（上游取数由后台固定周期同步统一负责）。
+   * 刷新按钮、页面加载、SSE 离线回退都走这里，绝不再触发上游取数。
+   */
+  async function load(silent = false) {
     beginLoad();
     // 每次加载先清掉上一次的「未落盘 / 出错」态，避免旧提示残留。
     hasError.value = false;
     errorMsg.value = '';
     noData.value = false;
     periodNote.value = '';
-    refreshNote.value = ''; // 上次刷新失败提示不得残留到换站点/换日期后的只读加载
+    refreshNote.value = '';
     const history = isHistory.value;
     const start = rangeStart();
     const end = rangeEnd();
@@ -680,59 +669,7 @@ export default function useServiceQualityData(props) {
       endLoad();
       return;
     }
-    let didRefresh = false;
     try {
-      // 取数触发条件（fetch）：手动刷新（manual=true）与自动轮询都要「取数 + 计算」；
-      // 仅页面加载（fetch=false）只读已落盘数据并重新计算，不触发取数。
-      // 历史模式为只读：绝不触发取数（fetch 被忽略），只按区间读历史库重算。
-      if (fetch && !history) {
-        refreshCycleActive = true; // SSE 事件先攒着，交给本次刷新的 waitForFresh 消费
-        // 统一刷新端点：一次请求完成违规 + 运单两路；后端单次冷却占用、单次缓存失效/SSE 广播，
-        // 根治「违规被冷却拦下但运单已刷新」的半刷新状态。manual=false 的自动轮询不受冷却限制。
-        const combined = await fetchAssessmentRefresh({ teams: ids, date: todayYmd(), manual }).catch((e) => {
-          if (!silent) ElMessage.warning('考核数据刷新失败：' + (e?.message || e));
-          // 请求超时/网络失败时后端可能仍在取数并随后写冷却：立即校准一次，
-          // 后端完成后 SSE updated 还会带最新 cooldown 再校准，读秒始终跟随后端。
-          void fetchRefreshCooldown().then(applyCooldownStatus).catch(() => {});
-          return null;
-        });
-        const cooldownPart = combined && combined.cooldown
-          ? { ok: false, cooldown: true, remaining_sec: combined.remaining_sec, error: combined.error }
-          : null;
-        const violationRes = cooldownPart || (combined && combined.violation) || null;
-        const deliveryRes = cooldownPart || (combined && combined.delivery) || null;
-        // 任一路失败都要常驻提示：否则成功那一路的新数据会和失败那一路的旧数据/空数据
-        // 混在一起展示，用户无从判断哪些数字是本次的、哪些是历史的。
-        // 冷却中（cooldown）不算失败 —— 那一路本次压根没发起取数，盘上数据就是最新有效数据。
-        // 请求本身抛错（超时/网络/5xx）时 catch 已把该路置为 null，同样算失败：
-        // 否则那一路的失败会被静默吞掉，看板一路刷新不出数却没有任何常驻提示。
-        const failed = (res) =>
-          res == null || (res.cooldown !== true && res.ok !== true);
-        const vFail = failed(violationRes);
-        const dFail = failed(deliveryRes);
-        const vErr = (violationRes && violationRes.error) || '';
-        const dErr = (deliveryRes && deliveryRes.error) || '';
-        if (vFail && dFail) {
-          refreshNote.value = `本次刷新两路取数都失败（违规${vErr ? '：' + vErr : ''}；运单${dErr ? '：' + dErr : ''}），看板无可展示数据，请稍后重试`;
-        } else if (vFail) {
-          refreshNote.value = `违规处罚明细本次拉取失败${vErr ? '：' + vErr : ''}，投诉/差评/索赔等违规指标显示「—」，订单类指标仍为上一次成功拉取的数据`;
-        } else if (dFail) {
-          refreshNote.value = `运单明细本次拉取失败${dErr ? '：' + dErr : ''}，订单类指标暂不展示（站点行不显示），违规类指标仍为上一次成功拉取的数据`;
-        } else {
-          refreshNote.value = '';
-        }
-        // 冷却权威状态由服务端放在统一刷新响应的【顶层】（manual=true 必定下发）：
-        // status 含 cooldown_until_ms / server_time_ms，冷却拒绝时还有 retry_after_sec。
-        // 以服务端绝对到期时刻为准，本次刷新成功即可立刻进入读秒，且不与后端漂移。
-        const cdStatus = combined && (combined.status || (combined.cooldown ? combined : null));
-        if (cdStatus) applyCooldownStatus(cdStatus);
-        else if (combined && combined.retry_after_sec != null) applyCooldownStatus(combined);
-        didRefresh = (violationRes && violationRes.ok) || (deliveryRes && deliveryRes.ok);
-      }
-      // 刷新端点返回时：两路已落盘 + 缓存已失效 + SSE 已发，单次读盘就是完整新数据。
-      // 不再走 waitForFresh 的 45s 循环 —— 它自己清掉时戳后，600ms 的 SSE 防抖定时器
-      // 仍会用 sinceMs=0 再起一个空循环，表现即「数据闪一下又转 10 多秒」。
-      // refreshCycleActive 在本函数 finally 前一直为真，期间到达的 SSE 只会攒着，随后统一清掉。
       const resp = await fetchAssessmentStation({ teams: ids, start, end, groupBy: props.groupBy }).catch((e) => {
         // 请求层异常（网络/超时/5xx）：显式进入错误态，不再静默吞成「空表」或误判「未落盘」。
         hasError.value = true;
@@ -741,17 +678,13 @@ export default function useServiceQualityData(props) {
       });
       if (resp) applyStationRows(resp, history);
       if (!history && resp && resp.ok && resp.fetched_at) lastUpdated.value = resp.fetched_at;
-      // 本次刷新已回读到新数据：连同未触发的 SSE 防抖定时器一起清掉，杜绝二次转圈。
-      if (manual && fetch && !history && didRefresh) clearSseReadback();
+      // 用户主动刷新已读完最新本地数据：清掉未触发的 SSE 防抖回读，避免二次转圈。
+      if (!silent) clearSseReadback();
     } catch (e) {
       if (!silent) ElMessage.error(e.message || '加载失败');
       if (!silent) rows.value = [];
     } finally {
-      // 动画按引用计数收尾：本函数自己 beginLoad 的那一份必定在这里归还，
-      // 与「是否有别的等待循环在跑」无关 —— 早先依赖 refreshing 判定，
-      // 一个无关的 SSE 回读循环就能让本次加载的动画永不熄灭。
       loaded.value = true;
-      refreshCycleActive = false;
       endLoad();
       // 不在 load 结束时重置 countdown：ETA 由服务端 next_fetch_at（或前端回退轮询时刻）驱动，
       // 任何本地读盘/刷新都不改变后端调度时钟。
@@ -775,7 +708,7 @@ export default function useServiceQualityData(props) {
       syncStatus(),
     ]);
     // 页面加载即读盘展示：fetch=false 只读盘重算，不触发取数；未落盘时由信息栏引导刷新或自动取数兜底。
-    await load(false, false, false);
+    await load(false);
     if (!isHistory.value) { initSse(); applyPoll(); }
     document.addEventListener('visibilitychange', onVisibilityChange);
   });
@@ -793,11 +726,11 @@ export default function useServiceQualityData(props) {
       applyPoll();
       void syncStatus();
     }
-    load(false, false, false);
+    load(false);
   });
 
   /* 历史 tab 切换：只改分组粒度，不重置站点/日期筛选，重新只读取数。 */
-  watch(() => props.groupBy, () => { void load(false, false, false); });
+  watch(() => props.groupBy, () => { void load(false); });
 
   onUnmounted(() => {
     if (es) { es.close(); es = null; }

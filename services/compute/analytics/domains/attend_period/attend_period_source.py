@@ -11,12 +11,26 @@
    以及「全天」行的 full_day_schedule（predict_num/actual_num）。站点数据是它的**纯投影**，
    不再单独打任何接口、不再单独维护缓存。
 
-2. 数据源结构（AttendPeriodDataset，进程内缓存一份）：
+2. **按需计算，不再有派生数据集**（2026-12-30 收敛）：
+   此前这里把「排班目标原始层 + 实时考勤快照」加工成一份**落盘的全量共享数据集**
+   （runtime/raw/attend_ds_v2/__all___<date>.json），各看板读同一份快照。该形态有三个
+   固有代价：
+     · 全量共享一份 → 受数据权限限制的用户会读到全量站点（实测 208 骑手 / 3 站）；
+     · 单站查询永远命中不了（磁盘上只有 __all__ 文件）→ 大屏每站时段列恒为 null；
+     · 快照落后于原始层时看板就一直显示旧值（fetched_at 是构建时刻，不是数据时刻）。
+   现在改为：**每次请求按数据权限裁剪站点 → 逐站读本地原始层现算**。
+   原始层只有一个来源（后台固定周期同步写 sched JSON + PG attendance_realtime），
+   计算全程只读本地，不触达上游。
+   代价是每次请求要重算 —— 实测全量 9 站约 0.22s，用进程内 memo 兜住：
+   analytics.core.cache.get_result/put_result 命中前校验 Nest 写的共享 generation 代号，
+   原始层一变即自动失效，跨 gunicorn worker 也一致。
+
+3. 数据源结构（AttendPeriodDataset）：
    {
      "team": "__all__" | 站点ID,
      "date": "YYYY-MM-DD",
-     "fetched_at": ISO 时间戳,
-     "source": "live" | "cache",
+     "fetched_at": 数据时刻（各源最近取数时间的最晚值，'YYYY-MM-DD HH:MM:SS'）,
+     "source": "cache" | "none",
      "periods": [ {time_code, time_name, start_time, end_time, orders_req,
                    online_req_h, weight, configured, actual_num, predict_num} ],  # 真实时段（不含 9999/2）
      "rider_rows": [ {rider_id, rider_name, team_id, team_name, cells:{tc:{...}},
@@ -25,15 +39,11 @@
      "station_rows": [ {team_id, team_name, metrics:{tc:{rate,target,scheduled,achieved,order,weight}, "9999":{...}}} ]
    }
 
-3. 读取 / 更新接口：
-   · 更新（唯一写路径）：get_dataset(team, date, refresh=True) —— 只算一次（__all__ 时逐站各算一次）、
-     写一份进程内缓存；受 server 频控约束（调用方先过 _rate_check）。
-   · 读取（投影，无重算）：to_rider_detail(ds) / to_station_data(ds) —— 两视图都是同一 ds 的投影。
-
-4. 自动同步机制：两视图均投影自同一份 ds 缓存对象。一次 refresh 原子重建缓存，
-   下次渲染两边同快照（fetched_at 完全一致）→ 天然数据一致。前端单一「查询」调用组合接口
-   /api/attend-period/dataset（team=__all__）一次性取回 {rider_detail, station_data}，
-   写入同一 localStorage，两 tab 均从它渲染。
+4. 对外接口：
+   · get_dataset(team, date, refresh=False, teams=None) —— 唯一入口。
+     teams 是**数据权限裁剪后的站点列表**，读路径与重算路径都必须传（不传会退化成全量）；
+     refresh=True 只表示「跳过进程内 memo 重算」，**不会**触达上游 —— 上游取数由
+     Nest 后台固定周期同步负责。
 
 数据口径（2026-09-13 与用户确认）：
   · 达标 = 单量达标 且 在线时长达标（阈值取 period_config 的 orders + effective_online_req_h），
@@ -43,18 +53,17 @@
   · 全天列（2026-11-10 起）：仅「时段有效达成率」一张表由前端按各时段值与
     「考核设置 → 时段设置」的权重加权平均（未结束/无目标按 100%，其余加权时封顶 100%）；
     另外三张表仍读后端 metrics['9999'] 原口径（full_day_* + full_day_schedule）；
-    其中「有效达成」在投影时按当月全天标准重算，使缓存快照也能即时反映标准变更。
+    其中「有效达成」在投影时按当月全天标准重算，使历史数据也能即时反映标准变更。
     各时段列展示原始达成率，不封顶。
 """
-import os
+import datetime
 
-from analytics.core.paths import ROOT, PY_HOME, _ROOT, dirs# noqa: E402,F401 <<<
+from analytics.core.paths import ROOT, PY_HOME, _ROOT  # noqa: E402,F401 <<<
 
 
 import sys
-import json
-import datetime
 from sources import TEAM_NAMES
+from analytics.core import cache as CACHE
 from analytics.core import period_config as PC
 from analytics.domains.attend_period import rider_period_detail as RPD
 
@@ -63,18 +72,10 @@ DAY_TIME_CODE = "9999"     # 全天汇总行（排班目标接口）
 REST_STATES = {2}          # 小休（暂离）
 OFFLINE_STATES = {3}       # 下线（未在线装备）
 
-# 进程内缓存：键 (team, date, schema版本) -> dataset dict。server 单进程串行处理请求，无需加锁。
-_DS_CACHE = {}
-# 2026-11-26：取消站点配置、只保留有应排人数站点后旧快照口径失效，换目录强制重建。
-_DS_VERSION = "v2_target_only"
-
-
-def _ds_key(team, date):
-    return (str(team), date, _DS_VERSION)
-
-
-# 落盘目录（与原始层同根 apps/api/runtime/raw，子目录隔离避免污染 latest_cache_time_all）。
-_DS_DIR = dirs.runtime("raw/attend_ds_v2")
+# 进程内 memo 的模块名：按「站点+日期」缓存单站骑手明细结果。
+# 走 analytics.core.cache 的结果缓存 —— 命中前校验 Nest 写的共享 generation 代号
+# （global + "<team>:<date>"），原始层一变即自动失效，跨 gunicorn worker 一致。
+_TEAM_MEMO_MODULE = "attend_period_team"
 
 
 def _log(msg):
@@ -83,7 +84,7 @@ def _log(msg):
 
 
 def _norm_int(v):
-    """整数；缺失/非法返回 None（与 attend_period_station 语义一致：目标为 0/None 时达成率记 None）。"""
+    """整数；缺失/非法返回 None（目标为 0/None 时达成率记 None）。"""
     try:
         if v is None or v == "":
             return None
@@ -312,11 +313,30 @@ def _station_periods(periods, date=None):
 
 
 # ----------------------- 构建唯一真相源 -----------------------
-def build_dataset(team, date, teams=None):
-    """构建统一数据集。team="__all__" 时逐站 compute 一次、合并 rider_rows 并逐站投影站点行。
+def _team_result(team_id, date, refresh=False):
+    """单站骑手明细结果（进程内 memo，按共享 generation 代号自动失效）。
+
+    memo 走 analytics.core.cache 的结果缓存：命中前校验 Nest 写入的共享代号
+    （global + "<team>:<date>"），原始层一变就自动重算，跨 gunicorn worker 也一致。
+    """
+    month = str(date)[:7]
+    if not refresh:
+        hit = CACHE.get_result(_TEAM_MEMO_MODULE, team_id, date, month, "cache")
+        if hit is not None and hit.get("result") is not None:
+            return hit["result"]
+    res = RPD.compute(team_id, date)
+    # 结果裹一层再入缓存：CACHE.get_result 会覆盖顶层 source 字段，
+    # 裹一层才能保留 compute 结果里自己的 source（none / cache）。
+    CACHE.put_result(_TEAM_MEMO_MODULE, team_id, date, month, "cache", {"result": res})
+    return res
+
+
+def build_dataset(team, date, teams=None, refresh=False):
+    """按需构建统一数据集（**只读本地原始层**，不触达上游）。
 
     teams: 显式站点 id 列表（服务端按用户数据权限裁剪）；不传时 team=="__all__"
            取全部已知站点（站点目录落盘文件），不再依赖任何「展示站点」配置。
+    refresh: True = 跳过进程内 memo 重算（数据仍来自本地原始层）。
     """
     team = str(team)
     if teams is not None:
@@ -330,12 +350,23 @@ def build_dataset(team, date, teams=None):
     fd_sched_tpl = None
     config_flags = []
     config_note = None
+    n_local = 0
+    latest_at = ""
     for tid in teams:
-        res = RPD.compute(tid, date)
+        res = _team_result(tid, date, refresh=refresh)
         # 未保存月份：RPD.compute 直接返回 not_configured 空结果，此处汇总为数据集级状态。
         config_flags.append(res.get("configured", True))
-        if res.get("data_note") and not config_note:
-            config_note = res["data_note"]
+        if res.get("data_status") != "no_local_data":
+            n_local += 1
+            # 只有「整月没配时段规则」这类真提示才上屏；
+            # 个别站点当天没有排班原始层（该站当天本就未开线 / 站点目录后来新增）
+            # 属于常态，不逐站刷屏。
+            if res.get("data_note") and not config_note:
+                config_note = res["data_note"]
+        # 数据时刻取各源最近取数时间（不是构建时刻）—— 看板要显示的是数据的新鲜度。
+        _at = str(res.get("fetched_at") or "")
+        if _at > latest_at:
+            latest_at = _at
         rows = res.get("rows") or []
         pers = res.get("periods") or []
         fds = res.get("full_day_schedule") or {}
@@ -358,76 +389,40 @@ def build_dataset(team, date, teams=None):
     # 站点/骑手看板的时段列以「考核设置 → 时段设置」为准（不回落排班默认），全天列另由投影补齐
     periods_tpl = _config_periods(periods_tpl, str(date)[:7])
     configured = all(config_flags) if config_flags else True
-    _log("统一数据集构建完成：%s，%d 名骑手，%d 站" % (team, len(rider_rows), len(station_rows)))
+    if not configured:
+        data_status = "not_configured"
+    elif teams and n_local == 0:
+        # 本地原始层（sched JSON / 考勤快照）都还没有这一天 → 提示等后台同步，不出假空表。
+        data_status = "no_local_data"
+        config_note = config_note or (
+            "本地原始层尚未同步到该日期的数据（%s），请等待后台定时同步" % str(date))
+    else:
+        data_status = "ok"
+    _log("统一数据集构建完成：%s，%d 名骑手，%d 站（%s）"
+         % (team, len(rider_rows), len(station_rows), data_status))
     return {
         "team": team,
         "date": date,
-        "fetched_at": datetime.datetime.now(BJ).isoformat(timespec="seconds"),
-        "source": "live" if configured else "none",
+        "fetched_at": latest_at,
+        "source": "cache" if configured else "none",
         "periods": periods_tpl,
         "rider_rows": rider_rows,
         "full_day_schedule": fd_sched_tpl or {"predict_num": None, "actual_num": None},
         "station_rows": station_rows,
         "configured": configured,
-        "data_status": "ok" if configured else "not_configured",
+        "data_status": data_status,
         "data_note": config_note,
     }
 
 
-def _ds_path(team, date):
-    return os.path.join(_DS_DIR, "%s_%s.json" % (str(team), date))
+def get_dataset(team, date, refresh=False, teams=None):
+    """单一入口：按需读取统一数据集（**只读本地原始层**，不触达上游）。
 
-
-def _save_ds_disk(team, date, ds):
-    """数据集落盘（独立于进程内缓存，使 Python 重启后仍能「读缓存、不重取」）。
-    失败仅告警，不影响内存缓存与本次返回。"""
-    try:
-        os.makedirs(_DS_DIR, exist_ok=True)
-        tmp = _ds_path(team, date) + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(ds, f, ensure_ascii=False)
-        os.replace(tmp, _ds_path(team, date))
-    except Exception as e:
-        _log("数据集落盘失败（不影响内存缓存）：%s" % e)
-
-
-def _load_ds_disk(team, date):
-    p = _ds_path(team, date)
-    if not os.path.exists(p):
-        return None
-    try:
-        with open(p, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return None
-
-
-def get_dataset(team, date, refresh, teams=None):
-    """单一入口：读取（refresh=False）或更新（refresh=True）统一数据集。
-
-    refresh=False：先查进程内缓存，未命中再读落盘文件；命中返回带 source="cache" 的 ds，
-                   均未命中返回 None（调用方返回 need_refresh 提示前端点刷新）。
-    refresh=True ：重建并写入「进程内缓存 + 落盘」，随后返回（频控由调用方负责）。
-
-    teams: 仅 refresh=True 且 team=="__all__" 时生效，用于数据权限裁剪。
+    teams: 数据权限裁剪后的站点 id 列表。**读路径也必须传** —— 不传会退化成全量站点，
+           受限用户就会读到别人的数据（这是此前落盘共享快照形态的固有漏洞）。
+    refresh: True = 跳过进程内 memo 重算；仍然只读本地，不发起任何上游请求。
     """
-    key = _ds_key(team, date)
-    if not refresh:
-        ds = _DS_CACHE.get(key)
-        if ds is None:
-            ds = _load_ds_disk(str(team), date)
-        if ds is not None:
-            ds = dict(ds)
-            ds["source"] = "cache"
-            return ds
-        return None
-    ds = build_dataset(team, date, teams=teams)
-    # 未配置月份不落缓存：避免「未配置」空快照被当成有效数据长期展示；
-    # 用户保存配置后点刷新即可重建。
-    if ds.get("data_status") != "not_configured":
-        _DS_CACHE[key] = ds
-        _save_ds_disk(str(team), date, ds)
-    return ds
+    return build_dataset(team, date, teams=teams, refresh=refresh)
 
 
 # ----------------------- 投影：两视图读取接口（无重算） -----------------------
@@ -467,9 +462,9 @@ def to_rider_detail(ds):
 def to_station_data(ds):
     """投影为「站点数据」接口返回结构（4 张卡片数据源）。
 
-    全天列「有效达成」按当月「时段设置」的全天标准判定：缓存快照可能生成于
-    全天标准配置之前（full_day_achieved 全为 None），这里用骑手明细的
-    full_day_orders / full_day_online_h 按当前标准重算，无需重新拉取实时数据。
+    全天列「有效达成」按当月「时段设置」的全天标准判定：数据是按需现算的，但
+    「时段设置」可能在这批数据之后被改过（full_day_achieved 按算的时候的标准得出），
+    这里用骑手明细的 full_day_orders / full_day_online_h 按当前标准重算，无需重算明细。
     只有「时段排班有效出勤率」用到该分子，另两张表用「有单人数」不受影响。
     """
     station_rows = ds.get("station_rows") or []
@@ -503,7 +498,8 @@ def to_station_data(ds):
         "periods": periods,
         "rows": station_rows,
         "missing_teams": None,
-        "need_refresh": False,
+        # 本地原始层还没同步到这一天 → 与顶层 need_refresh 同口径
+        "need_refresh": ds.get("data_status") == "no_local_data",
         "source": ds.get("source"),
         "fetched_at": ds.get("fetched_at"),
         "configured": ds.get("configured", True),
@@ -515,7 +511,7 @@ def to_station_data(ds):
 def to_time_period(ds):
     """投影为「时段出勤」返回结构（跨站点按时段合并）。
 
-    完全由 rider_rows + station_rows 派生，与 attend_period_all.valid_all 口径一致：
+    完全由 rider_rows + station_rows 派生，口径与旧的 attend_period_all.valid_all 一致：
     有效出勤 = 该时段 scheduled 骑手中 workStatus ∉ {2 小休, 3 下线}；
     时段目标/排班 = 各站 metrics 同 time_code 之和（periods 模板的 predict_num 仅首站，不可跨站直接取）；
     缺勤 = 目标 - 在线；达成率 = 在线 / 目标。不二次取数。
@@ -611,7 +607,8 @@ def to_time_period(ds):
         "rows": rows,
         "summary": summary,
         "missing_teams": None,
-        "need_refresh": False,
+        # 本地原始层还没同步到这一天 → 与顶层 need_refresh 同口径
+        "need_refresh": ds.get("data_status") == "no_local_data",
         "source": ds.get("source"),
         "fetched_at": ds.get("fetched_at"),
         "configured": ds.get("configured", True),

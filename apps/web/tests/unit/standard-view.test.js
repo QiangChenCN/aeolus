@@ -185,6 +185,30 @@ describe('实时监控 → 标准达成看板（重设计）', () => {
     w.unmount();
   });
 
+  it('骑手看板无数据且后端给出口径说明时，页面显式展示该说明', async () => {
+    mocks.fetchStandardRiders.mockResolvedValue({
+      ok: true, rows: [], data_status: 'no_data',
+      data_note: '该日期为历史回填数据，标准达成口径不可用；排班出勤看板可正常使用。',
+    });
+    const w = mountView();
+    await flushPromises();
+    await switchView(w, '骑手看板');
+    expect(w.find('.sd-rider-note').exists()).toBe(true);
+    expect(w.find('.sd-rider-note').text()).toContain('历史回填数据');
+    w.unmount();
+  });
+
+  it('骑手看板有数据时不展示口径说明（不刷屏）', async () => {
+    mocks.fetchStandardRiders.mockResolvedValue({
+      ok: true, rows: RIDERS, data_status: 'ok', data_note: '该日期为历史回填数据…',
+    });
+    const w = mountView();
+    await flushPromises();
+    await switchView(w, '骑手看板');
+    expect(w.find('.sd-rider-note').exists()).toBe(false);
+    w.unmount();
+  });
+
   it('HTTP 200 但业务失败时显式暴露站点报表错误与重试入口', async () => {
     mocks.fetchStandardStationReport.mockResolvedValue({
       ok: false, error: 'ValueError: 排班目标缺失', data_status: 'error',
@@ -215,44 +239,43 @@ describe('实时监控 → 标准达成看板（重设计）', () => {
     w.unmount();
   });
 
-  it('刷新启动失败显式提示并带重试入口', async () => {
+  it('刷新只读本地：不调用上游刷新端点，本地读取失败显式提示并带重试入口', async () => {
     mocks.refreshStandard.mockRejectedValue(new Error('ECONNRESET'));
     const w = mountView();
     await flushPromises();
+    mocks.fetchStandardStationReport.mockRejectedValueOnce(new Error('ECONNRESET'));
     await w.find('.sd-ctx-tools .el-button').trigger('click');
     await flushPromises();
-    expect(w.find('[role="alert"]').text()).toContain('刷新失败');
-    expect(w.find('[role="alert"]').text()).toContain('ECONNRESET');
+    expect(mocks.refreshStandard).not.toHaveBeenCalled();
+    const alerts = w.findAll('[role="alert"]').map((a) => a.text()).join('\n');
+    expect(alerts).toContain('站点看板读取失败');
+    expect(alerts).toContain('ECONNRESET');
     expect(w.find('[role="alert"] .sd-retry').exists()).toBe(true);
     w.unmount();
   });
 
-  it('轮询返回后端 status.error 时明确提示刷新失败，不误报成功', async () => {
+  it('后台刷新进度返回 status.error 时明确提示失败，不误报成功', async () => {
     vi.useFakeTimers();
     mocks.fetchRefreshStatus
-      .mockResolvedValueOnce({ ok: true, status: { running: false, cooldown_sec: 0 } })
       .mockResolvedValueOnce({ ok: true, status: { running: true, cooldown_sec: 0 } })
       .mockResolvedValue({ ok: true, status: { running: false, error: [{ error: '某站点取数失败' }] } });
     const w = mountView();
     await vi.advanceTimersByTimeAsync(0);
     await flushPromises();
-    await w.find('.sd-ctx-tools .el-button').trigger('click');
-    await flushPromises();
     await vi.advanceTimersByTimeAsync(4000);
     await flushPromises();
     expect(w.findAll('[role="alert"]').map((a) => a.text()).join('\n')).toContain('某站点取数失败');
+    expect(mocks.refreshStandard).not.toHaveBeenCalled();
     w.unmount();
   });
 
-  it('进度查询连续失败时停止等待并暴露原因，不静默忽略', async () => {
+  it('后台刷新进度查询连续失败时停止等待并暴露原因，不静默忽略', async () => {
     vi.useFakeTimers();
     mocks.fetchRefreshStatus
-      .mockResolvedValueOnce({ ok: true, status: { running: false, cooldown_sec: 0 } })
+      .mockResolvedValueOnce({ ok: true, status: { running: true, cooldown_sec: 0 } })
       .mockRejectedValue(new Error('status unavailable'));
     const w = mountView();
     await vi.advanceTimersByTimeAsync(0);
-    await flushPromises();
-    await w.find('.sd-ctx-tools .el-button').trigger('click');
     await flushPromises();
     await vi.advanceTimersByTimeAsync(6000);
     await flushPromises();

@@ -8,15 +8,10 @@ import { DeliveryTimeoutOrdersStoreService } from './delivery-timeout-orders-sto
 /**
  * 配送超时看板的**独立**刷新入口（不依赖标准达成的 `RefreshRunnerService` 编排）。
  *
- * 与标准达成共享的只剩**底层取数**：`DeliveryFetchService.fetchOrders`（风神运单，一次拉全站）。
- * 落盘却在 2026-10-21 彻底分家 —— 结果写本看板自己的 PG 表
- * `delivery_realtime`（实时运单明细），**不再写**
- * `apps/api/runtime/raw/orders_{team}_{date}.json`，也不再依赖考核看板的
- * `apps/api/runtime/运单明细-实时.json`。
- *
- * 为什么不再用文件：那一版会让标准达成与本看板（乃至考核看板）共用同一份运单文件，
- * 任何人改抓取/清洗口径都会同时改动多个看板，违背「看板独立」；改为各自的表后，
- * 「同一指标多套算法」才可能各自演进。
+ * 与标准达成共享的只剩**底层取数**：`DeliveryFetchService.fetchOrders`（风神运单，一次拉全站）
+ * 与唯一落点 PG `delivery_realtime`（经 `DeliveryRealtimeWriterService` 写入）。
+ * 原先的 `apps/api/runtime/raw/orders_*.json` 文件层已彻底删除，不再有 JSON 副本。
+ * 日常上游取数由后台固定周期同步负责，本入口仅作手动诊断/回填使用。
  *
  * 时间维度固定 trackingFinish（运单终态时间），口径与本看板 Python 计算侧一致。
  */

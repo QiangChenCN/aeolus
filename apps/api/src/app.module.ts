@@ -1,9 +1,9 @@
 import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
-import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
 import { RootConfigModule } from './config/root-config.module.js';
 import { AccessGuard } from './common/guards/access.guard.js';
+import { UpstreamFetchGateModule } from './common/upstream-fetch-gate.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { ComputeModule } from './modules/compute/compute.module.js';
 import { StreamingModule } from './modules/streaming/streaming.module.js';
@@ -40,12 +40,13 @@ import { AiWebProxyModule } from './modules/ai-web/ai-web-proxy.module.js';
 import { WecomModule } from './modules/wecom/wecom.module.js';
 import { WeatherForecastModule } from './modules/weather-forecast/weather-forecast.module.js';
 import { BiModule } from './modules/bi/bi.module.js';
+import { BackgroundSyncModule } from './modules/background-sync/background-sync.module.js';
 
 @Module({
   imports: [
     // 全局配置：启动时校验 env（与 worker 进程共用 RootConfigModule，勿再内联 forRoot）
     RootConfigModule,
-    ScheduleModule.forRoot(),
+    UpstreamFetchGateModule,
     // 频控（内存态；多实例需换 Redis 存储）
     ThrottlerModule.forRoot({ throttlers: [{ ttl: 60000, limit: 60 }] }),
     DingtalkIdModule,
@@ -83,6 +84,7 @@ import { BiModule } from './modules/bi/bi.module.js';
     WecomModule,
     WeatherForecastModule,
     BiModule,
+    BackgroundSyncModule,
   ],
   // 统一访问闸门：机器令牌闸门 + RBAC 会话鉴权（见 AccessGuard）
   providers: [{ provide: APP_GUARD, useClass: AccessGuard }],

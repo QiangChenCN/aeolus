@@ -30,10 +30,8 @@ export class DeliveryTimeoutController {
   /**
    * 原始层通用写端点（手动回填 / 外部触发用）。
    *
-   * 注（2026-10-21）：本看板的计算源已改为自有 PG 表 `delivery_realtime`
-   * （见 `DeliveryTimeoutRefreshService` + `DeliveryTimeoutOrdersStoreService`），
-   * 正常刷新**不再写** `apps/api/runtime/raw/orders_*`。这里保留该入口仅为诊断回填；
-   * `kind=att` 的回填会被路由到实时考勤专用表，不经过 RawCacheService。
+   * 运单 JSON 原始层已停用，运单明细唯一落点是 PG `delivery_realtime`；
+   * 本端点只剩 `sched`（排班原始层文件）与 `att`（考勤专用表）两个 kind，供手动回填。
    */
   @RequirePerm('view')
   @Post('raw')

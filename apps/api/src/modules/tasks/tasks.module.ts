@@ -7,6 +7,7 @@ import { MediaModule } from '../media/media.module.js';
 import { NotifyModule } from '../notify/notify.module.js';
 import { RenderModule } from '../render/render.module.js';
 import { JobsModule } from '../jobs/jobs.module.js';
+import { DeliveryModule } from '../delivery/delivery.module.js';
 import { TaskRunnerService } from './task-runner.service.js';
 import { TaskRegistryService } from './task-registry.service.js';
 import { TaskHandlersService } from './task-handlers.service.js';
@@ -31,6 +32,7 @@ import { StandardBroadcastPipeline } from './pipelines/standard-broadcast.pipeli
     NotifyModule,
     RenderModule,
     JobsModule,
+    DeliveryModule,
   ],
   controllers: [TasksController],
   providers: [
