@@ -1,10 +1,7 @@
 import { RequirePerm } from '../../common/decorators/require-perm.decorator.js';
-import { Body, Controller, Get, Logger, Post, Sse } from '@nestjs/common';
-import { MessageEvent } from '@nestjs/common';
+import { Body, Controller, Get, Logger, MessageEvent, Post, Sse } from '@nestjs/common';
 import { Observable } from 'rxjs';
 import { map } from 'rxjs/operators';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service.js';
 import { VisitFetchService } from './visit-fetch.service.js';
 import { AssessmentCooldownService } from './assessment-cooldown.service.js';
 import { AssessmentCacheService } from './assessment-cache.service.js';
@@ -30,8 +27,6 @@ import { AssessmentDetailStoreService } from './assessment-detail-store.service.
 export class AssessmentController {
   private readonly logger = new Logger(AssessmentController.name);
   constructor(
-    private readonly violationSvc: AssessmentViolationFetchService,
-    private readonly deliverySvc: AssessmentDeliveryFetchService,
     private readonly visitSvc: VisitFetchService,
     private readonly cooldownSvc: AssessmentCooldownService,
     private readonly cacheSvc: AssessmentCacheService,
@@ -82,11 +77,12 @@ export class AssessmentController {
       };
     }
     try {
-      const r = await this.violationSvc.fetchAndLand(teams, date);
+      // 违规明细是全站口径，取数忽略 teams 入参。
+      const r = await this.refresher.refreshViolation(date);
       // 取数落盘后必须递增共享 generation，否则 Python 一直命中进程内旧缓存，
       // 表现就是「刷新了但数字没变」。
       if (r.ok) {
-        // 违规明细是全站合并的全局单文件（fetchAndLand 忽略 teams 参数全站拉取），
+        // 违规明细是全站合并的全局单文件（refreshViolation 忽略 teams 参数全站拉取），
         // 取数成功后递增当天全部站点的 generation，与运单取数保持一致。
         await this.cacheSvc.invalidate(date);
         this.events.emitUpdated(date);
@@ -117,7 +113,7 @@ export class AssessmentController {
       (b.date || '').trim() ||
       new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
     try {
-      const r = await this.deliverySvc.fetchAndLand(date);
+      const r = await this.refresher.refreshDelivery(date);
       if (r.ok) {
         await this.cacheSvc.invalidate(date);
         // 取数落盘 + 缓存失效完成 → 通知所有前端「已更新」，由其回读（SSE 推送）。
@@ -178,7 +174,7 @@ export class AssessmentController {
    * 手动回补历史表（运单 delivery_history / 违规 violation）：与每日 04:00 定时回补同源。
    *   · 运单：调 DeliveryHistoryService.rollup（唯一写入者，整日覆盖写 delivery_history），
    *     成功后打回补水位（2026-12-12 起考核侧不再自写 delivery 表）；
-   *   · 违规：violationSvc.fetchAndLand(historyOnly=true) 幂等 UPSERT 写 violation。
+   *   · 违规：refresher.refreshViolation(historyOnly=true) 幂等 UPSERT 写 violation。
    * 用于定时任务未执行的场景：本地开发机 / 服务器停机跨 04:00、单日回补失败等。
    * 入参：dates（显式日期列表，YYYY-MM-DD）或 days（回补前 N 天 T-1~T-N，1~31，缺省 7）；
    *       两者都缺省时按 days=7 回补。
@@ -219,8 +215,8 @@ export class AssessmentController {
         delivery = { ok: false, error: (e as Error).message };
       }
       // 违规：串行取数，幂等 UPSERT 写历史表。
-      const violation = await this.violationSvc
-        .fetchAndLand([], ds, { historyOnly: true })
+      const violation = await this.refresher
+        .refreshViolation(ds, { historyOnly: true })
         .catch((e: unknown) => ({ ok: false, error: (e as Error).message }));
       results.push({ date: ds, delivery, violation });
       if (delivery.ok || violation.ok) {

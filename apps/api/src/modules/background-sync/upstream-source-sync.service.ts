@@ -9,7 +9,7 @@ import { ViolationSchedulerService } from '../../infra/fetch/runners/violation-s
 import { DailyBackfillStatusService } from '../../common/daily-backfill-status.service.js';
 import { DeliveryStoreService } from '../delivery/delivery-store.service.js';
 import { DeliveryHistoryService } from '../delivery/delivery-history.service.js';
-import { AssessmentViolationFetchService } from '../assessment/assessment-violation-fetch.service.js';
+import { AssessmentRefreshCoordinatorService } from '../assessment/assessment-refresh-coordinator.service.js';
 import { AssessmentViolationHistorySchedulerService } from '../assessment/assessment-violation-history-scheduler.service.js';
 import { AssessmentDeliveryHistorySchedulerService } from '../assessment/assessment-delivery-history-scheduler.service.js';
 import { VisitFetchService } from '../assessment/visit-fetch.service.js';
@@ -60,7 +60,7 @@ export class UpstreamSourceSyncService {
     private readonly generation: CacheGenerationService,
     private readonly refreshAll: RefreshAllService,
     private readonly teams: TeamsFetchService,
-    private readonly violation: AssessmentViolationFetchService,
+    private readonly refresher: AssessmentRefreshCoordinatorService,
     private readonly violationDaily: ViolationSchedulerService,
     private readonly assessmentViolationHistory: AssessmentViolationHistorySchedulerService,
     private readonly assessmentDeliveryHistory: AssessmentDeliveryHistorySchedulerService,
@@ -178,7 +178,7 @@ export class UpstreamSourceSyncService {
   /** 违规处罚明细：当天全站 CSV → 落 PG violation_realtime（服务质量 / 违规处罚看板共用）。 */
   private async syncViolation(): Promise<SourceSyncOutcome> {
     const date = todayYmd();
-    const r = await this.violation.fetchAndLand([], date);
+    const r = await this.refresher.refreshViolation(date);
     if (r.ok) await this.generation.bumpAll();
     return { ok: r.ok, message: r.msg, rows: null };
   }

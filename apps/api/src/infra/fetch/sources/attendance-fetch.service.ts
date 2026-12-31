@@ -6,9 +6,13 @@ import { AeolusCookieService } from '../creds/aeolus-cookie.service.js';
  *
  * POST xtop.fs.special.realtimeattendance.listAttendance/1.0
  * body: params.request = { teamId, timeCode, shiftedOffline: 0 }
+ * POST xtop.fs.special.realtimeattendance.queryAttendanceStatistics/1.0
+ * body: params.request = { teamId }
  */
 export const ATTENDANCE_API =
   'https://httpizza.ele.me/xtop/xtop.fs.special.realtimeattendance.listAttendance/1.0';
+export const ATTENDANCE_STATISTICS_API =
+  'https://httpizza.ele.me/xtop/xtop.fs.special.realtimeattendance.queryAttendanceStatistics/1.0';
 
 const STATIC_HEADERS: Record<string, string> = {
   accept: 'application/json, text/plain, */*',
@@ -72,18 +76,12 @@ export class AttendanceFetchService {
     }
   }
 
-  /** 单站点实时考勤 → 接口原始 JSON（含 result.data 骑手列表）。瞬态故障退避重试 2 次。 */
-  async fetchTeam(
-    teamId: number | string,
-    timeCode: string | number,
-    cookie?: string,
+  /** 瞬态故障退避重试 2 次；业务错误（401、异常信封）不重试。 */
+  private async withRetry(
+    url: string,
+    body: unknown,
+    ck: string,
   ): Promise<Record<string, any>> {
-    const ck = cookie || (await this.cookies.ensure());
-    const defaultBody = {
-      params: { request: { teamId, timeCode: String(timeCode), shiftedOffline: 0 } },
-    };
-    const url = ATTENDANCE_API;
-    const body = defaultBody;
     let lastErr: unknown;
     for (let attempt = 0; attempt <= RETRY_DELAY_MS.length; attempt++) {
       try {
@@ -95,5 +93,37 @@ export class AttendanceFetchService {
       }
     }
     throw lastErr;
+  }
+
+  /** 单站点实时考勤 → 接口原始 JSON（含 result.data 骑手列表）。瞬态故障退避重试 2 次。 */
+  async fetchTeam(
+    teamId: number | string,
+    timeCode: string | number,
+    cookie?: string,
+    shiftedOffline = 0,
+  ): Promise<Record<string, any>> {
+    const ck = cookie || (await this.cookies.ensure());
+    return this.withRetry(
+      ATTENDANCE_API,
+      {
+        params: {
+          request: { teamId, timeCode: String(timeCode), shiftedOffline },
+        },
+      },
+      ck,
+    );
+  }
+
+  /** 单站点实时考勤汇总指标（在线率、站点人数、排出勤人数等）。 */
+  async queryStatistics(
+    teamId: number | string,
+    cookie?: string,
+  ): Promise<Record<string, any>> {
+    const ck = cookie || (await this.cookies.ensure());
+    return this.withRetry(
+      ATTENDANCE_STATISTICS_API,
+      { params: { request: { teamId } } },
+      ck,
+    );
   }
 }

@@ -23,6 +23,11 @@ import { QuarkCredsService } from './creds/quark-creds.service.js';
 import { TeamsFetchService } from './sources/teams-fetch.service.js';
 import { ContactImFetchService } from './sources/contact-im-fetch.service.js';
 import { AttendanceFetchService } from './sources/attendance-fetch.service.js';
+import {
+  ExamineStatisticsQueryService,
+  ExamineStatisticsExportService,
+} from './sources/attendance-statistic-fetch.service.js';
+import { RealtimeAttendanceExportService } from './sources/realtime-attendance-export.service.js';
 import { AeolusCookieService } from './creds/aeolus-cookie.service.js';
 import { AeolusCredentialsService } from './creds/aeolus-credentials.service.js';
 import { ScheduleFetchService } from './sources/schedule-fetch.service.js';
@@ -44,6 +49,11 @@ import { decodeCsvBytes } from '../../common/csv.js';
 import { parseScheduleXlsx } from '../../common/schedule-xlsx-parse.js';
 import { parseContactImReport } from '../../common/quark-report-parse.js';
 
+/** YYYY-MM-DD 日期校验（上游出勤统计按日粒度）。 */
+function isYmd(s: unknown): s is string {
+  return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
+}
+
 /** 北京时间（UTC+8）某天的 [00:00:00.000, 23:59:59.999] 毫秒区间。 */
 function dayRangeMs(date: string): [number, number] {
   return [Date.parse(`${date}T00:00:00.000+08:00`), Date.parse(`${date}T23:59:59.999+08:00`)];
@@ -59,6 +69,9 @@ export class FetchController {
     private readonly quark: QuarkCredsService,
     private readonly teams: TeamsFetchService,
     private readonly attendance: AttendanceFetchService,
+    private readonly examineStatQuery: ExamineStatisticsQueryService,
+    private readonly examineStatExport: ExamineStatisticsExportService,
+    private readonly realtimeAttendanceExport: RealtimeAttendanceExportService,
     private readonly attStore: AttendanceRealtimeStoreService,
     private readonly raw: RawCacheService,
     private readonly aeolusCookie: AeolusCookieService,
@@ -633,6 +646,180 @@ export class FetchController {
         labels: view.labels,
         raw: view.raw,
       };
+    } catch (e) {
+      return this.fail(e);
+    }
+  }
+
+  /**
+   * 出勤统计查询（风神「出勤统计」页统计表，连接器只取数）：
+   * 单站 team_id + start_date / end_date（YYYY-MM-DD）→ 上游原始响应 raw 与 result.data。
+   * data = { knightStatisticList, updateTime }，不落盘、不做字段映射。
+   */
+  @RequirePerm('view')
+  @Post('attendance-statistic-query')
+  async attendanceStatisticQuery(
+    @Req() req: Request,
+    @Body()
+    b: {
+      team_id?: string | number;
+      start_date?: string;
+      end_date?: string;
+      cookie?: string;
+    },
+  ) {
+    if (b?.team_id == null || !isYmd(b?.start_date) || !isYmd(b?.end_date)) {
+      return { ok: false, error: 'team_id / start_date / end_date（YYYY-MM-DD）必填' };
+    }
+    if (b.start_date > b.end_date) {
+      return { ok: false, error: 'start_date 不能晚于 end_date' };
+    }
+    try {
+      const team = this.scopedTeam(b.team_id, req)!;
+      const raw = await this.examineStatQuery.query(team, b.start_date, b.end_date, b.cookie);
+      return {
+        ok: true,
+        team_id: team,
+        start_date: b.start_date,
+        end_date: b.end_date,
+        raw,
+        data: raw?.result?.data,
+      };
+    } catch (e) {
+      return this.fail(e);
+    }
+  }
+
+  /**
+   * 出勤统计导出（风神「出勤统计」页「导出统计数据」，连接器只取数）：
+   * team_ids（或 team_id）+ start_date / end_date → 触发上游异步导出，
+   * 默认返回 OSS 签名 xlsx 链接 `{ok, url, file_url}`；传 download=1 时直接返回 xlsx 原始字节。
+   */
+  @RequirePerm('view')
+  @Post('attendance-statistic-export')
+  async attendanceStatisticExport(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body()
+    b: {
+      team_ids?: Array<string | number>;
+      team_id?: string | number;
+      start_date?: string;
+      end_date?: string;
+      download?: boolean | string;
+      cookie?: string;
+    },
+  ) {
+    const ids = this.scopedTeams(
+      b?.team_ids?.length ? b.team_ids : b?.team_id != null ? [b.team_id] : [],
+      req,
+    );
+    if (!ids?.length || !isYmd(b?.start_date) || !isYmd(b?.end_date)) {
+      return { ok: false, error: 'team_ids（或 team_id）/ start_date / end_date（YYYY-MM-DD）必填' };
+    }
+    if (b.start_date > b.end_date) {
+      return { ok: false, error: 'start_date 不能晚于 end_date' };
+    }
+    const download = b.download === true || b.download === '1' || b.download === 'true';
+    try {
+      const url = await this.examineStatExport.trigger(ids, b.start_date, b.end_date, b.cookie);
+      if (!download) return { ok: true, url, file_url: url };
+      const buf = await this.examineStatExport.download(url);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader(
+        'Content-Disposition',
+        `attachment; filename="attendance_statistic_${b.start_date}_${b.end_date}.xlsx"`,
+      );
+      res.setHeader('Content-Length', String(buf.length));
+      res.setHeader('X-Download-Url', url);
+      res.end(buf);
+      return;
+    } catch (e) {
+      return this.fail(e);
+    }
+  }
+
+  /**
+   * 实时考勤查询（风神「实时考勤」页，连接器只取数）：
+   * 单站 team_id + time_code → 同时返回汇总指标 statistics（queryAttendanceStatistics）
+   * 与骑手实时考勤原始列表 raw / data（listAttendance），不落盘。
+   */
+  @RequirePerm('view')
+  @Post('attendance-query')
+  async attendanceQuery(
+    @Req() req: Request,
+    @Body()
+    b: {
+      team_id?: string | number;
+      time_code?: string | number;
+      shifted_offline?: number;
+      cookie?: string;
+    },
+  ) {
+    if (b?.team_id == null || b?.time_code == null) {
+      return { ok: false, error: 'team_id / time_code 必填' };
+    }
+    try {
+      const team = this.scopedTeam(b.team_id, req)!;
+      const [raw, stats] = await Promise.all([
+        this.attendance.fetchTeam(team, b.time_code, b.cookie, Number(b.shifted_offline || 0)),
+        this.attendance.queryStatistics(team, b.cookie),
+      ]);
+      return {
+        ok: true,
+        team_id: team,
+        time_code: String(b.time_code),
+        raw,
+        data: raw?.result?.data,
+        statistics: stats?.result?.data,
+      };
+    } catch (e) {
+      return this.fail(e);
+    }
+  }
+
+  /**
+   * 实时考勤导出（风神「实时考勤」页「导出考勤表」，连接器只取数）：
+   * team_ids（或 team_id）→ 触发上游异步导出，默认返回 OSS 签名 xlsx 链接
+   * `{ok, url, file_url}`；传 download=1 时直接返回 xlsx 原始字节。
+   */
+  @RequirePerm('view')
+  @Post('attendance-export')
+  async attendanceExport(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+    @Body()
+    b: {
+      team_ids?: Array<string | number>;
+      team_id?: string | number;
+      download?: boolean | string;
+      cookie?: string;
+    },
+  ) {
+    const ids = this.scopedTeams(
+      b?.team_ids?.length ? b.team_ids : b?.team_id != null ? [b.team_id] : [],
+      req,
+    );
+    if (!ids?.length) {
+      return { ok: false, error: 'team_ids（或 team_id）必填' };
+    }
+    const download = b.download === true || b.download === '1' || b.download === 'true';
+    try {
+      const url = await this.realtimeAttendanceExport.trigger(ids, b.cookie);
+      if (!download) return { ok: true, url, file_url: url };
+      const buf = await this.realtimeAttendanceExport.download(url);
+      res.setHeader(
+        'Content-Type',
+        'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      );
+      res.setHeader('Content-Disposition', 'attachment; filename="realtime_attendance.xlsx"');
+      res.setHeader('Content-Length', String(buf.length));
+      res.setHeader('X-Download-Url', url);
+      res.end(buf);
+      return;
     } catch (e) {
       return this.fail(e);
     }
