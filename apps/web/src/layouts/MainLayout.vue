@@ -32,16 +32,7 @@
           <span>Aeolus WorkBench</span>
           <span class="app-footer-sep">·</span>
           <span>© 2026 内部工具，仅供团队使用</span>
-          <span class="app-footer-sep">·</span>
-          <a class="app-footer-link" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
-            <img class="app-footer-beian-icon" src="/beian-icp.png?v=2" alt="ICP备案图标" />
-            <span>蜀ICP备2025175951号-1</span>
-          </a>
-          <span class="app-footer-sep">·</span>
-          <a class="app-footer-link" href="https://beian.mps.gov.cn/#/query/webSearch?code=51132302000165" target="_blank" rel="noopener noreferrer">
-            <img class="app-footer-beian-icon" src="/gongan.png" alt="公安备案图标" />
-            <span>川公网安备51132302000165号</span>
-          </a>
+          <BeianInfo />
         </el-footer>
       </el-container>
     </el-container>
@@ -53,6 +44,7 @@ import { ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import AppHeader from '../components/layout/AppHeader.vue';
 import AppSide from '../components/layout/AppSide.vue';
+import BeianInfo from '../components/layout/BeianInfo.vue';
 import { useAppStore } from '@shared/stores/app.js';
 import { useBreakpoint } from '@shared/composables/useBreakpoint.js';
 
@@ -99,7 +91,4 @@ watch(isCompact, (v) => { if (!v) drawerOpen.value = false; });
   border-top: 1px solid var(--el-border-color);
 }
 .app-footer-sep { opacity: 0.5; }
-.app-footer-link { display: inline-flex; align-items: center; gap: 4px; color: inherit; text-decoration: none; }
-.app-footer-link:hover { color: var(--el-color-primary); text-decoration: underline; }
-.app-footer-beian-icon { width: 18px; height: 18px; flex: none; }
 </style>
