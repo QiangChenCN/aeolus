@@ -234,12 +234,12 @@ export function fetchAssessmentRefresh({ teams = [], date, manual = false } = {}
   // 否则前端先 abort、后端随后写冷却，按钮读秒与后端冷却脱节。
   return request('/assessment-fetch/refresh', { ...j({ teams, date, manual }), timeout: 210000 });
 }
-/* 考核看板自有刷新：独立拉取违规处罚明细入库（与标准达成取数解耦，见 Nest AssessmentViolationFetchService） */
+/* 考核看板自有刷新：复用「违规处罚明细导出」连接器取数入库（与标准达成取数解耦，见 Nest AssessmentRefreshCoordinatorService） */
 export function refreshAssessment({ teams = [], date, manual = false } = {}) {
   return request('/assessment-fetch/violation', j({ teams, date, manual }));
 }
 /* 考核看板刷新时一并拉取运单明细（看板主指标推配送/完成/T8 依赖 PG 表 delivery_realtime，
-   由 Nest AssessmentDeliveryFetchService 入库）。 */
+   由考核刷新协调器复用「运单明细导出」连接器入库）。 */
 export function refreshAssessmentDelivery(body = {}) {
   // 风神导出运单较慢，放宽超时到 120s；manual 由调用方传入，不再强制写 true。
   return request('/assessment-fetch/delivery', { ...j(body), timeout: 120000 });

@@ -1,9 +1,7 @@
 import { Module } from '@nestjs/common';
 import { FetchModule } from '../../infra/fetch/fetch.module.js';
 import { DeliveryModule } from '../delivery/delivery.module.js';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
 import { AssessmentViolationHistorySchedulerService } from './assessment-violation-history-scheduler.service.js';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service.js';
 import { AssessmentDeliveryHistorySchedulerService } from './assessment-delivery-history-scheduler.service.js';
 import { AssessmentCooldownService } from './assessment-cooldown.service.js';
 import { AssessmentCacheService } from './assessment-cache.service.js';
@@ -30,9 +28,7 @@ import { AssessmentInternalController } from './assessment-internal.controller.j
   imports: [FetchModule, DeliveryModule],
   controllers: [AssessmentInternalController, AssessmentController],
   providers: [
-    AssessmentViolationFetchService,
     AssessmentViolationHistorySchedulerService,
-    AssessmentDeliveryFetchService,
     AssessmentDeliveryHistorySchedulerService,
     AssessmentCooldownService,
     AssessmentCacheService,
@@ -44,14 +40,13 @@ import { AssessmentInternalController } from './assessment-internal.controller.j
     VisitFetchService,
   ],
   exports: [
-    AssessmentViolationFetchService,
     AssessmentViolationHistorySchedulerService,
-    AssessmentDeliveryFetchService,
     AssessmentDeliveryHistorySchedulerService,
     AssessmentCooldownService,
     AssessmentCacheService,
     AssessmentEventBus,
     AssessmentAutoRefreshService,
+    AssessmentRefreshCoordinatorService,
     AssessmentHistoryStoreService,
     AssessmentDetailStoreService,
     VisitFetchService,

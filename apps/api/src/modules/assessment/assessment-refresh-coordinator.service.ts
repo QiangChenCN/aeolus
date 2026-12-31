@@ -1,6 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
-import { AssessmentDeliveryFetchService } from './assessment-delivery-fetch.service.js';
+import { ViolationFetchService } from '../../infra/fetch/sources/violation-fetch.service.js';
+import { DeliveryFetchService } from '../../infra/fetch/sources/delivery-fetch.service.js';
+import { parseXlsxBytes } from '../../common/delivery-xlsx-parse.js';
+import { decodeCsvBytes, csvToRecords } from '../../common/csv.js';
+import { AssessmentDetailStoreService } from './assessment-detail-store.service.js';
 import { AssessmentCacheService } from './assessment-cache.service.js';
 import { AssessmentEventBus } from './assessment-events.service.js';
 
@@ -26,14 +29,84 @@ export class AssessmentRefreshCoordinatorService {
   private readonly inFlight = new Map<string, Promise<AssessmentRefreshOutcome>>();
 
   constructor(
-    private readonly violationSvc: AssessmentViolationFetchService,
-    private readonly deliverySvc: AssessmentDeliveryFetchService,
+    private readonly violations: ViolationFetchService,
+    private readonly orders: DeliveryFetchService,
+    private readonly detail: AssessmentDetailStoreService,
     private readonly cacheSvc: AssessmentCacheService,
     private readonly events: AssessmentEventBus,
   ) {}
 
   isRefreshing(date: string): boolean {
     return this.inFlight.has(date);
+  }
+
+  /**
+   * 考核看板违规处罚明细：直接复用「违规处罚明细导出」连接器取 CSV 原始字节，
+   * 由本协调器解码/解析并写 PG（全站所有站点，与前端是否选中无关）。
+   *   · 默认（手动 / 自动刷新）：只写 `violation_realtime`（当天覆盖写，source='assessment'）；
+   *   · historyOnly=true（回补任务）：只写 `violation` 并打回补水位，不碰实时表。
+   * 失败时不写表并抛出真实错误，不隐藏上游原因。
+   */
+  async refreshViolation(
+    date: string,
+    opts?: { historyOnly?: boolean },
+  ): Promise<{ ok: boolean; msg: string }> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+      throw new Error(`考核违规取数日期格式错误：${date}（需 YYYY-MM-DD）`);
+    }
+    const startMs = Date.parse(`${date}T00:00:00.000+08:00`);
+    const endMs = Date.parse(`${date}T23:59:59.999+08:00`);
+    const historyOnly = opts?.historyOnly === true;
+
+    let rows: Record<string, string>[];
+    try {
+      const r = await this.violations.downloadCsv(startMs, endMs);
+      // 连接器只取数（CSV 原始字节）；GBK 解码与解析由调用方做。
+      rows = csvToRecords(decodeCsvBytes(r.buf));
+    } catch (e) {
+      const err = `违规取数失败：${(e as Error).message}`;
+      this.logger.warn(err);
+      throw new Error(err);
+    }
+
+    if (historyOnly) {
+      await this.detail.upsertViolationHistoryDay(date, rows);
+      await this.detail.markBackfill('violation', date, rows.length);
+    } else {
+      await this.detail.upsertViolationDay(date, rows);
+    }
+    const msg =
+      `违规 ${rows.length} 条` +
+      (historyOnly ? '（已写历史表 violation）' : '（已写实时表 violation_realtime）');
+    this.logger.log(`考核看板违规取数 ${date}：${msg}`);
+    return { ok: true, msg };
+  }
+
+  /**
+   * 考核看板运单明细：直接复用「运单明细导出」连接器取数、解析并写实时表 delivery_realtime。
+   * 时间窗：北京当日 00:00:00 ~ 当前（过去日为全天）；失败时不写表并抛出真实错误。
+   */
+  async refreshDelivery(date: string): Promise<{ ok: boolean; msg: string }> {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) {
+      throw new Error(`考核运单取数日期格式错误：${date}（需 YYYY-MM-DD）`);
+    }
+    const [y, mo, day] = date.split('-').map(Number);
+    const startMs = Date.UTC(y, mo - 1, day, -8, 0, 0); // 北京当日 00:00:00
+    const endOfDayMs = Date.UTC(y, mo - 1, day, 16, 0, 0) - 1; // 北京当日 23:59:59.999
+    const endMs = Math.min(Date.now() + 8 * 3600 * 1000, endOfDayMs); // 今日=现在;过去日=当日结束
+
+    let rows;
+    try {
+      rows = parseXlsxBytes(await this.orders.fetchOrders(startMs, endMs));
+    } catch (e) {
+      const err = `运单取数失败：${(e as Error).message}`;
+      this.logger.warn(err);
+      throw new Error(err);
+    }
+    await this.detail.replaceDeliveryDay(date, rows as unknown as Record<string, unknown>[]);
+    const msg = `运单 ${rows.length} 条（已写实时表 delivery_realtime）`;
+    this.logger.log(`考核看板运单取数 ${date}：${msg}`);
+    return { ok: true, msg };
   }
 
   refresh(date: string): Promise<AssessmentRefreshOutcome> {
@@ -49,11 +122,9 @@ export class AssessmentRefreshCoordinatorService {
       const startedFetch = Date.now();
       // 两路必须并行：违规 CSV 与运单异步导出互不依赖，串行会让刷新耗时直接翻倍。
       const [v, d] = await Promise.all([
-        this.violationSvc
-          .fetchAndLand([], date)
+        this.refreshViolation(date)
           .catch((e) => ({ ok: false, error: (e as Error).message })),
-        this.deliverySvc
-          .fetchAndLand(date)
+        this.refreshDelivery(date)
           .catch((e) => ({ ok: false, error: (e as Error).message })),
       ]);
       const violationMs = Date.now() - startedFetch;

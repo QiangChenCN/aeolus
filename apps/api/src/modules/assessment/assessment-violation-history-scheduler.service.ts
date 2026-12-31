@@ -1,5 +1,5 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import { AssessmentViolationFetchService } from './assessment-violation-fetch.service.js';
+import { AssessmentRefreshCoordinatorService } from './assessment-refresh-coordinator.service.js';
 import { backfillDates } from './assessment-date.util.js';
 import { UpstreamFetchGateService } from '../../common/upstream-fetch-gate.service.js';
 import { DailyBackfillStatusService } from '../../common/daily-backfill-status.service.js';
@@ -25,7 +25,7 @@ export class AssessmentViolationHistorySchedulerService implements OnModuleInit 
   private static readonly BACKFILL_DAYS = 7;
 
   constructor(
-    private readonly violation: AssessmentViolationFetchService,
+    private readonly refresher: AssessmentRefreshCoordinatorService,
     private readonly gate: UpstreamFetchGateService,
     private readonly dailyStatus: DailyBackfillStatusService,
   ) {}
@@ -43,8 +43,7 @@ export class AssessmentViolationHistorySchedulerService implements OnModuleInit 
       let ok = 0;
       for (const ds of backfillDates(days)) {
         try {
-          // 违规取数为全站口径，fetchAndLand 忽略 teams 入参，这里传空即可。
-          const r = await this.violation.fetchAndLand([], ds, { historyOnly: true });
+          const r = await this.refresher.refreshViolation(ds, { historyOnly: true });
           if (r.ok) {
             ok += 1;
             this.logger.log(`历史违规回补 ${ds}：${r.msg}`);

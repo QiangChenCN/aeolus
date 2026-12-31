@@ -23,6 +23,11 @@ import { ViolationStoreService } from './storage/violation-store.service.js';
 import { RealtimeStoreService } from './storage/realtime-store.service.js';
 import { ViolationSchedulerService } from './runners/violation-scheduler.service.js';
 import { AttendanceFetchService } from './sources/attendance-fetch.service.js';
+import {
+  ExamineStatisticsQueryService,
+  ExamineStatisticsExportService,
+} from './sources/attendance-statistic-fetch.service.js';
+import { RealtimeAttendanceExportService } from './sources/realtime-attendance-export.service.js';
 import { QuarkCredsService } from './creds/quark-creds.service.js';
 import { EquipmentFetchService } from './sources/equipment-fetch.service.js';
 import { ContactImFetchService } from './sources/contact-im-fetch.service.js';
@@ -76,6 +81,9 @@ import { UpstreamFetchGateModule } from '../../common/upstream-fetch-gate.module
     BoardFetchService,
     ViolationFetchService,
     AttendanceFetchService,
+    ExamineStatisticsQueryService,
+    ExamineStatisticsExportService,
+    RealtimeAttendanceExportService,
     QuarkCredsService,
     EquipmentFetchService,
     ContactImFetchService,
@@ -105,6 +113,9 @@ import { UpstreamFetchGateModule } from '../../common/upstream-fetch-gate.module
     BoardFetchService,
     ViolationFetchService,
     AttendanceFetchService,
+    ExamineStatisticsQueryService,
+    ExamineStatisticsExportService,
+    RealtimeAttendanceExportService,
     QuarkCredsService,
     EquipmentFetchService,
     ContactImFetchService,
