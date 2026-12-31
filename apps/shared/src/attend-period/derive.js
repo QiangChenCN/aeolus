@@ -356,6 +356,66 @@ export function buildRealtimeModel({ stationRows, riderRows, periods, date, nowM
   };
 }
 
+/* 实时在线率模拟（仅前端内存态）：把当前时段排班骑手调整到目标在线率。
+   底层按骑手改动 online_sec 与 work_status，并同步校正该时段 online_ok/achieved，
+   让在线率、未在线构成、有效在线时长与预估达成全部联动；不修改传入数据。 */
+export function applyOnlineRateMock(riderRows, p, targetRate, ctx = {}) {
+  const rate = Math.max(0, Math.min(100, Math.round(toNum(targetRate) * 10) / 10));
+  const tc = String(p?.time_code ?? '');
+  const rows = riderRows || [];
+  if (!tc || !rows.length) return rows;
+  const keyOf = (r) => `${r.team_id}|${r.rider_id}`;
+  const cellOf = (r) => (r.cells || {})[tc] || {};
+  const isOnline = (r) => cellOf(r).scheduled === true && cellOf(r).work_status !== 2 && cellOf(r).work_status !== 3;
+  const scheduled = rows.filter((r) => cellOf(r).scheduled === true);
+  if (!scheduled.length) return rows;
+  const targetOnline = Math.round(scheduled.length * rate / 100);
+  const curOnline = scheduled.filter(isOnline);
+  const info = timing(p, ctx);
+  const elapsedSec = Math.max(1, Math.round((info.span - info.remain) * 60));
+  const reqSec = Math.max(0, toNum(p?.online_req_h) || 0) * 3600;
+  const orderReq = toNum(p?.orders_req);
+
+  // 降率优先关掉在线时长最少的骑手，升率优先恢复已有在线时长的骑手，尽量少改时长
+  const turnOff = curOnline.slice()
+    .sort((a, b) => (toNum(cellOf(a).online_sec) - toNum(cellOf(b).online_sec))
+      || String(a.rider_id).localeCompare(String(b.rider_id)))
+    .slice(0, Math.max(0, curOnline.length - targetOnline));
+  const turnOn = scheduled.filter((r) => !isOnline(r)).slice()
+    .sort((a, b) => (toNum(cellOf(b).online_sec) - toNum(cellOf(a).online_sec))
+      || String(a.rider_id).localeCompare(String(b.rider_id)))
+    .slice(0, Math.max(0, targetOnline - curOnline.length));
+
+  const offKeys = new Set(turnOff.map(keyOf));
+  const onKeys = new Set(turnOn.map(keyOf));
+  return rows.map((r) => {
+    const k = keyOf(r);
+    const isOff = offKeys.has(k);
+    const isOn = onKeys.has(k);
+    if (!isOff && !isOn) return r;
+    const cell = cellOf(r);
+    const nextSec = isOff ? 0 : (toNum(cell.online_sec) > 0 ? toNum(cell.online_sec) : elapsedSec);
+    const nextStatus = isOff ? (toNum(cell.delivery_order) > 0 ? 3 : 2) : 1;
+    const onlineOk = reqSec <= 0 ? true : nextSec >= reqSec;
+    const orderOk = cell.order_ok === undefined
+      ? (cell.orders == null || toNum(cell.orders) >= orderReq)
+      : cell.order_ok !== false;
+    return {
+      ...r,
+      cells: {
+        ...r.cells,
+        [tc]: {
+          ...cell,
+          online_sec: nextSec,
+          work_status: nextStatus,
+          online_ok: onlineOk,
+          achieved: cell.achieved == null ? cell.achieved : Boolean(orderOk && onlineOk),
+        },
+      },
+    };
+  });
+}
+
 /* ── 站点看板四张率值表 ─────────────────────────────────────────────── */
 const SCORE_PASS_RATE = 95;
 

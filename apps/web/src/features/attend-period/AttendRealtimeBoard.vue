@@ -8,7 +8,32 @@
         <span class="rt-ctx-time num">{{ selected.start_time }} — {{ selected.end_time }}</span>
         <span v-if="selected.run === 'running'" class="rt-remain">剩余 {{ remainText(selected) }}</span>
       </div>
-      <el-segmented v-model="leftView" :options="leftViewOptions" size="small" class="rt-seg" />
+      <div class="rt-ctx-right">
+        <el-popover v-model:visible="mockOpen" placement="bottom-end" :width="264"
+                    trigger="click" @show="onMockShow">
+          <template #reference>
+            <button type="button" class="rt-mock-btn"
+                    :class="{ 'is-active': mockRate != null }"
+                    :title="mockRate == null ? '模拟实时在线率（调整骑手在线时长与状态）' : `当前模拟 ${mockRate}%，点击调整`">
+              {{ mockRate == null ? '模拟在线率' : `模拟 ${mockRate}%` }}
+            </button>
+          </template>
+          <div class="rt-mock-pop" @keydown.enter.prevent="applyMock">
+            <div class="rt-mock-pop-row">
+              <span class="rt-mock-label">目标在线率</span>
+              <el-input-number v-model="mockInput" :min="0" :max="100" :step="1" :precision="0"
+                               controls-position="right" size="small" class="rt-mock-input" />
+              <span class="rt-mock-pct">%</span>
+            </div>
+            <div class="rt-mock-pop-actions">
+              <el-button type="primary" size="small" @click="applyMock">应用</el-button>
+              <el-button v-if="mockRate != null" size="small" @click="clearMock">清除模拟</el-button>
+            </div>
+            <p class="rt-mock-tip">按骑手在线时长与状态模拟，刷新页面后恢复真实数据</p>
+          </div>
+        </el-popover>
+        <el-segmented v-model="leftView" :options="leftViewOptions" size="small" class="rt-seg" />
+      </div>
     </header>
 
     <!-- 首次/刷新且无进行中时段：骨架占位，与两栏尺寸一致 -->
@@ -37,7 +62,7 @@
 
           <div v-if="leftView === 'online' && onlineStats" class="rt-hero" :class="rateTone(onlineStats.rate)">
             <div class="rt-hero-top">
-              <span class="rt-hero-label">在线率</span>
+              <span class="rt-hero-label">在线率<em v-if="mockRate != null" class="rt-mock-tag">模拟</em></span>
               <span class="rt-hero-val num">{{ onlineStats.rate == null ? '—' : onlineStats.rate }}<small>%</small></span>
             </div>
             <div class="rt-bar rt-bar-lg">
@@ -56,6 +81,7 @@
             未在线构成：小休 {{ onlineStats.rest }} 人 · 下班 {{ onlineStats.offline }} 人
             <span v-if="onlineStats.offlineDeliv" class="rt-inline-tag">其中背单下班 {{ onlineStats.offlineDeliv }} 人</span>
           </div>
+
 
           <div v-if="leftView === 'achievement'" class="rt-hero">
             <div class="rt-dual">
@@ -311,7 +337,7 @@ import { useAttendPeriodStore } from './store.js';
 import {
   fmtDurSec as fmtH, workStatusInfo as sharedWorkStatusInfo,
   timing as sharedTiming, remainText as sharedRemainText,
-  buildRealtimeModel, buildRiderDetailRows,
+  buildRealtimeModel, buildRiderDetailRows, applyOnlineRateMock,
 } from '@shared/attend-period/derive.js';
 
 const store = useAttendPeriodStore();
@@ -319,6 +345,7 @@ const {
   riderRowsFiltered: riderRows, stationRowsFiltered: stationRows, riderPeriods: periods, date, needRefresh,
   keyword, statusFilter, schedFilter, wsFilter, delivFilter,
   page, pageSize, orderSort, loading, dataError,
+  mockOnlineRate: mockRate,
 } = storeToRefs(store);
 
 /* 左侧视图：实时在线 / 预估达成 二选一展示 */
@@ -357,15 +384,47 @@ function gapText(r) {
   const s = selected.value;
   return s ? `距时长达标还差 ${fmtH(gap)} · 本时段剩余 ${remainText(s)}` : `距时长达标还差 ${fmtH(gap)}`;
 }
-/* 所有派生指标统一走共享实现，移动端复用同一函数 */
-const model = computed(() => buildRealtimeModel({
+/* 所有派生指标统一走共享实现，移动端复用同一函数。
+   模拟在线率只覆盖本页骑手行，选中时段仍取真实数据，避免循环依赖。 */
+const rawModel = computed(() => buildRealtimeModel({
   stationRows: stationRows.value,
   riderRows: riderRows.value,
   periods: periods.value,
   date: date.value,
   nowMs: nowTick.value,
 }));
-const selected = computed(() => model.value.selected);
+const selected = computed(() => rawModel.value.selected);
+const mockOpen = ref(false);
+const mockInput = ref(0);
+const mockedRiderRows = computed(() => {
+  if (mockRate.value == null || !selected.value) return riderRows.value;
+  return applyOnlineRateMock(riderRows.value, selected.value, mockRate.value, {
+    nowMs: nowTick.value, date: date.value,
+  });
+});
+const model = computed(() => {
+  if (mockRate.value == null || !selected.value) return rawModel.value;
+  return buildRealtimeModel({
+    stationRows: stationRows.value,
+    riderRows: mockedRiderRows.value,
+    periods: periods.value,
+    date: date.value,
+    nowMs: nowTick.value,
+  });
+});
+function onMockShow() {
+  leftView.value = 'online';
+  mockInput.value = Math.round(onlineStats.value?.rate ?? 0);
+}
+function applyMock() {
+  const v = Number(mockInput.value);
+  mockRate.value = Number.isFinite(v) ? Math.max(0, Math.min(100, Math.round(v))) : 0;
+}
+function clearMock() {
+  mockRate.value = null;
+  mockOpen.value = false;
+}
+
 const overview = computed(() => model.value.overview);
 const stationCards = computed(() => model.value.stationCards);
 const stationOnlineCards = computed(() => model.value.stationOnlineCards);
@@ -426,7 +485,7 @@ const allRiderRows = computed(() => {
   const s = selected.value;
   if (!s) return [];
   const info = sharedTiming(s, { nowMs: nowTick.value, date: date.value });
-  return buildRiderDetailRows(riderRows.value, s, info, orderSort.value);
+  return buildRiderDetailRows(mockedRiderRows.value, s, info, orderSort.value);
 });
 
 /* 配送中单量筛选：选项去重自当前时段骑手明细的「配送中单量」列，数值升序。
@@ -486,6 +545,7 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter, drillTeamId], 
 .rt-ctx-period { font-size: var(--el-font-size-medium); font-weight: var(--fw-semibold); color: var(--el-text-color-primary); }
 .rt-ctx-time { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
 .rt-seg { flex: none; }
+.rt-ctx-right { display: flex; align-items: center; gap: var(--sp-10); flex: none; }
 .rt-live-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--el-text-color-placeholder); }
 .rt-live-dot.is-running { background: var(--el-color-success); box-shadow: 0 0 0 3px var(--el-color-success-light-9); animation: rt-pulse 2s ease-in-out infinite; }
 @keyframes rt-pulse { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--el-color-success) 12%, transparent); } }
@@ -500,6 +560,10 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter, drillTeamId], 
 .rt-panel-hd-sm { padding: var(--sp-10) var(--sp-16); }
 .rt-panel-title { margin: 0; font-size: var(--el-font-size-medium); font-weight: var(--fw-semibold); color: var(--el-text-color-primary); line-height: 1.35; }
 .rt-panel-note { font-size: 11px; color: var(--el-text-color-placeholder); white-space: nowrap; }
+.rt-mock-btn { flex: none; padding: 2px var(--sp-8); border: var(--bw) solid var(--el-border-color); border-radius: var(--r-pill); background: var(--el-bg-color); color: var(--el-text-color-regular); font-size: 11px; cursor: pointer; }
+.rt-mock-btn:hover { border-color: var(--c-brand); color: var(--c-brand); }
+.rt-mock-btn.is-active { border-color: var(--c-brand); background: var(--c-brand-soft); color: var(--c-brand-dark); font-weight: var(--fw-medium); }
+.rt-mock-tag { margin-left: var(--sp-6); padding: 1px var(--sp-6); border-radius: var(--r-pill); background: var(--c-brand-soft); color: var(--c-brand-dark); font-size: 10px; font-style: normal; font-weight: var(--fw-semibold); vertical-align: 1px; }
 
 /* ── 概览卡：主指标 + 进度条 + KV ── */
 .rt-overview { flex: none; }
@@ -535,6 +599,12 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter, drillTeamId], 
 .rt-kpi.is-bad b { color: var(--el-color-danger); }
 .rt-composition { margin: var(--sp-10) var(--sp-16) var(--sp-12); padding: var(--sp-8) var(--sp-10); border-radius: 8px; background: var(--el-fill-color-lighter); font-size: 11px; color: var(--el-text-color-secondary); line-height: var(--lh-normal); }
 .rt-inline-tag { display: inline-block; margin-left: var(--sp-6); padding: 1px var(--sp-8); border-radius: var(--r-pill); color: var(--el-color-danger); background: var(--el-color-danger-light-9); font-weight: var(--fw-medium); }
+.rt-mock-pop-row { display: flex; align-items: center; gap: var(--sp-8); }
+.rt-mock-label { font-size: 11px; font-weight: var(--fw-medium); color: var(--el-text-color-regular); white-space: nowrap; }
+.rt-mock-input { width: 96px; }
+.rt-mock-pct { font-size: 11px; color: var(--el-text-color-secondary); margin-left: calc(-1 * var(--sp-4)); }
+.rt-mock-pop-actions { display: flex; gap: var(--sp-8); margin-top: var(--sp-10); }
+.rt-mock-tip { margin: var(--sp-8) 0 0; font-size: 11px; color: var(--el-text-color-secondary); line-height: 1.4; }
 
 /* ── 三态分解 ── */
 .rt-breakdown { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); margin: var(--sp-10) var(--sp-16) var(--sp-12); }
