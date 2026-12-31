@@ -45,6 +45,8 @@ export const useAttendPeriodStore = defineStore('attendPeriod', {
     page: 1,
     pageSize: 25,
     orderSort: '',
+    // 实时看板「模拟在线率」：null=真实数据，数值=前端内存模拟的目标在线率（0~100）
+    mockOnlineRate: null,
 
     // 预排班独立取数
     preDates: [tomorrowStr(), tomorrowStr()],
@@ -145,6 +147,7 @@ export const useAttendPeriodStore = defineStore('attendPeriod', {
       if (!force && this.datasetKey === this.date && this.resp !== null) return;
       this.loading = true;
       this.dataError = '';
+      this.mockOnlineRate = null;
       try {
         const res = await fetchAttendDataset({ team: '__all__', date: this.date });
         if (res && res.need_refresh) this.resp = { need_refresh: true };
