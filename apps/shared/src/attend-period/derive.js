@@ -187,10 +187,15 @@ export function buildPeriodCards(stationRows, riderRows, periods, ctx) {
       const shown = info.run === 'running' ? achievedN + projectedN : achievedN;
       const scheduled = scheduledOf(stationRows, tc);
       const rate = pct(shown, scheduled);
+      const targetRate = pct(shown, target);
       return {
         ...p, run: info.run, remain: info.remain, span: info.span,
         target, scheduled, achievedN, projectedN, badN,
         shown, rate, rateShown: rate == null ? null : Math.min(100, rate),
+        // 双率口径：排班达成率 = shown / 排班，目标达成率 = shown / 目标；
+        // 原 rate / rateShown 保留为排班率别名，移动端与既有调用不受影响。
+        schedRate: rate, schedRateShown: rate == null ? null : Math.min(100, rate),
+        targetRate, targetRateShown: targetRate == null ? null : Math.min(100, targetRate),
       };
     });
 }
@@ -265,7 +270,13 @@ export function buildStationAchievementCards(stationRows, riderRows, p, info) {
   return [...byTeam.values()].map((g) => {
     const shown = info.run === 'running' ? g.achievedN + g.projectedN : g.achievedN;
     const rate = pct(shown, g.target || g.scheduled);
-    return { ...g, rate, rateShown: rate == null ? null : Math.min(100, rate) };
+    const schedRate = pct(shown, g.scheduled);
+    const targetRate = pct(shown, g.target);
+    return {
+      ...g, rate, rateShown: rate == null ? null : Math.min(100, rate),
+      schedRate, schedRateShown: schedRate == null ? null : Math.min(100, schedRate),
+      targetRate, targetRateShown: targetRate == null ? null : Math.min(100, targetRate),
+    };
   }).sort((a, b) => (a.rateShown ?? Infinity) - (b.rateShown ?? Infinity));
 }
 
@@ -317,7 +328,11 @@ export function buildRealtimeModel({ stationRows, riderRows, periods, date, nowM
   if (!selected) {
     return {
       periodCards, selected: null,
-      overview: { rate: null, rateShown: null, target: null, scheduled: null, achievedN: 0, projectedN: 0, badN: 0 },
+      overview: {
+        rate: null, rateShown: null, schedRate: null, schedRateShown: null,
+        targetRate: null, targetRateShown: null,
+        target: null, scheduled: null, achievedN: 0, projectedN: 0, badN: 0,
+      },
       onlineStats: null, stationOnlineCards: [], stationCards: [], riderDetailRows: [],
     };
   }
@@ -327,7 +342,10 @@ export function buildRealtimeModel({ stationRows, riderRows, periods, date, nowM
     periodCards,
     selected,
     overview: {
-      rate: selected.rate, rateShown: selected.rateShown, target: selected.target,
+      rate: selected.rate, rateShown: selected.rateShown,
+      schedRate: selected.schedRate, schedRateShown: selected.schedRateShown,
+      targetRate: selected.targetRate, targetRateShown: selected.targetRateShown,
+      target: selected.target,
       scheduled: selected.scheduled, achievedN: selected.achievedN,
       projectedN: selected.projectedN, badN: selected.badN,
     },

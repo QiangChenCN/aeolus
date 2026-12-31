@@ -178,3 +178,73 @@ describe('实时看板站点下钻', () => {
     wrapper.unmount();
   });
 });
+
+describe('预估达成双率值', () => {
+  const period = [{
+    time_code: 1000, time_name: '实时时段', start_time: '00:00', end_time: '23:59',
+    online_req_h: 1, orders_req: 1, is_full_day: false,
+  }];
+  const doneRider = (id, teamId, teamName) => ({
+    rider_id: id, rider_name: id, team_id: teamId, team_name: teamName,
+    cells: { 1000: { scheduled: true, work_status: 1, delivery_order: 0, orders: 2, online_sec: 7200, achieved: true } },
+  });
+
+  function makeStore() {
+    const pinia = createPinia();
+    const store = useAttendPeriodStore(pinia);
+    store.date = today();
+    store.resp = {
+      fetched_at: `${today()}T12:00:00+08:00`,
+      dataset: {
+        time_period: { rows: [], summary: {} },
+        station_data: {
+          rows: [
+            { team_id: 1, team_name: '站点A', metrics: { 1000: { target: 10, scheduled: 5 } } },
+            { team_id: 2, team_name: '站点B', metrics: { 1000: { target: 3, scheduled: 6 } } },
+            { team_id: 3, team_name: '站点C', metrics: { 1000: { target: 0, scheduled: 0 } } },
+          ],
+          periods: [],
+        },
+        rider_detail: {
+          rows: [doneRider('r1', 1, '站点A'), doneRider('r2', 1, '站点A'), doneRider('r3', 2, '站点B')],
+          periods: period,
+        },
+      },
+    };
+    return { pinia, store };
+  }
+
+  it('总览与站点分别按排班/目标分母派生，缺分母显示空值，保持既有 rate 字段不变', async () => {
+    const { pinia } = makeStore();
+    const wrapper = mount(AttendRealtimeBoard, { global: { plugins: [pinia] } });
+    await nextTick();
+
+    // 分子同为 3：排班 3/11=27.3%，目标 3/13=23.1%
+    expect(wrapper.vm.overview.schedRateShown).toBe(27.3);
+    expect(wrapper.vm.overview.targetRateShown).toBe(23.1);
+    expect(wrapper.vm.overview.rateShown).toBe(27.3);
+
+    // 站点 A 排班 2/5=40%、目标 2/10=20%；站点 B 排班 1/6=16.7%、目标 1/3=33.3%；站点 C 无分母 → null
+    const byId = Object.fromEntries(wrapper.vm.stationCards.map((s) => [s.team_id, s]));
+    expect(byId['1'].schedRateShown).toBe(40);
+    expect(byId['1'].targetRateShown).toBe(20);
+    expect(byId['2'].schedRateShown).toBe(16.7);
+    expect(byId['2'].targetRateShown).toBe(33.3);
+    expect(byId['3'].schedRateShown).toBeNull();
+    expect(byId['3'].targetRateShown).toBeNull();
+    // Web 侧按排班率低率优先，shared 模型原排序不变
+    expect(wrapper.vm.sortedStationCards.map((s) => s.team_id)).toEqual(['2', '1', '3']);
+    expect(wrapper.vm.stationCards.map((s) => s.team_id)).toEqual(['1', '2', '3']);
+
+    wrapper.vm.leftView = 'achievement';
+    await nextTick();
+    expect(wrapper.text()).toContain('预计排班达成率');
+    expect(wrapper.text()).toContain('预计目标达成率');
+    expect(wrapper.text()).toContain('27.3%');
+    expect(wrapper.text()).toContain('23.1%');
+    expect(wrapper.text()).toContain('排班 16.7%');
+    expect(wrapper.text()).toContain('目标33.3%');
+    expect(wrapper.text()).toContain('目标—');
+    wrapper.unmount();
+  });
+});
