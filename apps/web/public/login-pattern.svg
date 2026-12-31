@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 480 480" fill="none">
+  <defs>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" stroke="#fff" stroke-opacity="0.11" stroke-width="1.2"/>
+    </pattern>
+    <pattern id="cross" width="80" height="80" patternUnits="userSpaceOnUse">
+      <path d="M0 80L80 0M0 0L80 80" stroke="#fff" stroke-opacity="0.08" stroke-width="1.2"/>
+    </pattern>
+  </defs>
+  <rect width="480" height="480" fill="url(#grid)"/>
+  <rect width="480" height="480" fill="url(#cross)"/>
+
+  <!-- 交叉贯穿的任务流：跨区块连线与数据节点 -->
+  <g stroke="#fff" stroke-opacity="0.34" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M-16 132H116L176 192H312L372 132H496"/>
+    <path d="M148 -16V148L212 212V372L276 436V496"/>
+    <path d="M-16 388L92 388L156 324L264 324" stroke-opacity="0.24"/>
+    <circle cx="116" cy="132" r="5" fill="#fff" fill-opacity="0.38" stroke="none"/>
+    <circle cx="176" cy="192" r="5" fill="#fff" fill-opacity="0.38" stroke="none"/>
+    <circle cx="312" cy="192" r="5" fill="#fff" fill-opacity="0.38" stroke="none"/>
+    <circle cx="148" cy="148" r="5" fill="#fff" fill-opacity="0.38" stroke="none"/>
+    <circle cx="212" cy="212" r="5" fill="#fff" fill-opacity="0.38" stroke="none"/>
+    <circle cx="212" cy="372" r="5" fill="#fff" fill-opacity="0.38" stroke="none"/>
+  </g>
+
+  <!-- 任务编排：节点与有向连线 -->
+  <g stroke="#fff" stroke-opacity="0.36" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="28" y="40" width="68" height="32" rx="7"/>
+    <rect x="136" y="40" width="68" height="32" rx="7"/>
+    <rect x="136" y="116" width="68" height="32" rx="7"/>
+    <path d="M96 56H130M170 72V110M204 132H244"/>
+    <path d="M122 51l8 5-8 5M165 103l5 7 5-7M238 127l6 5-6 5"/>
+    <path d="M42 52h28M42 60h18M150 52h28M150 60h18M150 128h28M150 136h18" stroke-opacity="0.22"/>
+  </g>
+
+  <!-- 业务数据看板：柱图与趋势线交叉 -->
+  <g stroke="#fff" stroke-opacity="0.34" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="268" y="236" width="180" height="128" rx="10"/>
+    <path d="M284 260h48M284 346h148" stroke-opacity="0.22"/>
+    <rect x="290" y="304" width="16" height="42" rx="2"/>
+    <rect x="318" y="284" width="16" height="62" rx="2"/>
+    <rect x="346" y="296" width="16" height="50" rx="2"/>
+    <rect x="374" y="272" width="16" height="74" rx="2"/>
+    <rect x="402" y="288" width="16" height="58" rx="2"/>
+    <path d="M298 296L326 276L354 288L382 264L410 280" stroke-opacity="0.48" stroke-width="2.6"/>
+    <circle cx="382" cy="264" r="4" fill="#fff" fill-opacity="0.46" stroke="none"/>
+  </g>
+
+  <!-- 机器人接入：对话气泡与贯穿连线交叠 -->
+  <g stroke="#fff" stroke-opacity="0.34" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="36" y="268" width="48" height="40" rx="8"/>
+    <path d="M60 256v12M52 256h16"/>
+    <circle cx="50" cy="288" r="2.8" fill="#fff" fill-opacity="0.4" stroke="none"/>
+    <circle cx="60" cy="288" r="2.8" fill="#fff" fill-opacity="0.4" stroke="none"/>
+    <circle cx="70" cy="288" r="2.8" fill="#fff" fill-opacity="0.4" stroke="none"/>
+    <path d="M108 288h28"/>
+    <path d="M136 264h76a11 11 0 0 1 11 11v28a11 11 0 0 1-11 11h-46l-16 13v-13h-14a11 11 0 0 1-11-11v-28a11 11 0 0 1 11-11Z"/>
+    <path d="M154 288h46M154 302h30" stroke-opacity="0.22"/>
+  </g>
+
+  <!-- 数据汇聚：与看板边框交叉的同心环 -->
+  <g stroke="#fff" stroke-opacity="0.3" stroke-width="2.2">
+    <circle cx="392" cy="404" r="46" stroke-dasharray="5 7"/>
+    <circle cx="392" cy="404" r="24"/>
+    <circle cx="392" cy="404" r="6" fill="#fff" fill-opacity="0.36" stroke="none"/>
+    <path d="M392 358v-20M438 404h22M392 450v22M346 404h-20"/>
+  </g>
+
+  <!-- 装饰十字 -->
+  <g stroke="#fff" stroke-opacity="0.24" stroke-width="1.8" stroke-linecap="round">
+    <path d="M236 88v14M229 95h14M236 376v14M229 383h14M88 212v14M81 219h14M440 196v14M433 203h14"/>
+  </g>
+</svg>

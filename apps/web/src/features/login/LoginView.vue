@@ -1,23 +1,29 @@
 <template>
   <div class="login-page">
-    <div class="login-card">
-      <!-- 左侧品牌区 -->
-      <aside class="login-brand">
-        <img class="lb-logo" src="@shared-ui/assets/aeolus-workbench.svg" alt="Aeolus" />
-        <h1 class="lb-title">Aeolus WorkBench</h1>
-        <p class="lb-tag">一站式任务编排与数据看板</p>
-        <ul class="lb-feats">
-          <li><el-icon><List /></el-icon> 任务编排与运行记录</li>
-          <li><el-icon><DataLine /></el-icon> 实时数据看板</li>
-          <li><el-icon><ChatDotRound /></el-icon> 机器人接入与配置</li>
-        </ul>
-        <p class="lb-foot">登录即进入受保护的工作区</p>
-      </aside>
+    <div class="login-stage">
+      <div class="login-card">
+        <!-- 左侧品牌区 -->
+        <aside class="login-brand">
+          <div class="lb-inner">
+            <div class="lb-head">
+              <img class="lb-logo" src="@shared-ui/assets/aeolus-workbench.svg" alt="Aeolus" />
+              <div>
+                <h1 class="lb-title">Aeolus WorkBench</h1>
+                <p class="lb-tag">一站式任务编排与数据看板</p>
+              </div>
+            </div>
+            <ul class="lb-feats">
+              <li><el-icon><List /></el-icon> 任务编排与运行</li>
+              <li><el-icon><DataLine /></el-icon> 业务数据看板</li>
+              <li><el-icon><ChatDotRound /></el-icon> 机器人接入</li>
+            </ul>
+            <p class="lb-foot"><el-icon><Lock /></el-icon> 登录即进入受保护的工作区</p>
+          </div>
+        </aside>
 
-      <!-- 右侧表单区 -->
-      <section class="login-form">
-        <h1 class="lf-title">登录工作台</h1>
-        <p class="lf-sub">使用工作台账号登录以继续</p>
+        <!-- 右侧表单区 -->
+        <section class="login-form">
+          <h1 class="lf-title">登录</h1>
 
         <el-alert
           v-if="error"
@@ -129,7 +135,7 @@
           </template>
 
           <div class="lf-remember">
-            <el-checkbox v-model="remember">记住我（本次会话延长有效期，关闭浏览器需重新登录）</el-checkbox>
+            <el-checkbox v-model="remember">记住我</el-checkbox>
           </div>
           <div class="lf-actions">
             <el-button
@@ -161,10 +167,18 @@
         </el-form>
 
         <p class="lf-hint">
-          登录即代表您同意相关使用规范；如忘记密码或无法登录，请联系系统管理员。
+          登录即代表您同意相关使用规范。<br />
+          如忘记密码或无法登录，请联系系统管理员。
         </p>
-      </section>
+        </section>
+      </div>
     </div>
+    <footer class="login-footer">
+      <span>Aeolus WorkBench</span>
+      <span class="login-footer-sep">·</span>
+      <span>© 2026 内部工具，仅供团队使用</span>
+      <BeianInfo />
+    </footer>
   </div>
 </template>
 
@@ -176,6 +190,7 @@ import { User, Lock, List, DataLine, ChatDotRound } from '@element-plus/icons-vu
 import { useAuthStore } from '@shared/stores/auth.js';
 import { fetchCaptcha } from '@shared/api/auth.js';
 import { useDingtalkLogin } from '@shared/composables/useDingtalkLogin.js';
+import BeianInfo from '../../components/layout/BeianInfo.vue';
 
 const auth = useAuthStore();
 const route = useRoute();
@@ -299,65 +314,101 @@ async function afterLogin() {
   position: fixed;
   inset: 0;
   display: flex;
+  flex-direction: column;
+  overflow: auto;
+  background: radial-gradient(900px 480px at 12% 8%, var(--c-brand-soft), transparent 65%),
+              linear-gradient(rgba(255, 80, 0, 0.035) 1px, transparent 1px),
+              linear-gradient(90deg, rgba(255, 80, 0, 0.035) 1px, transparent 1px),
+              linear-gradient(135deg, #fff7f2 0%, var(--el-bg-color-page) 55%, #f5f7fa 100%);
+  background-size: auto, 40px 40px, 40px 40px, auto;
+}
+.login-stage {
+  flex: 1;
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--sp-24);
-  background: linear-gradient(135deg, #eef2ff 0%, #f7f9fc 100%);
+  padding: var(--sp-32) var(--sp-24);
 }
 .login-card {
-  width: min(880px, 100%);
+  width: min(960px, 100%);
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.05fr 1fr;
   background: var(--el-bg-color);
-  border: 1px solid var(--el-border-color);
-  border-radius: var(--el-border-radius-base);
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: var(--r-modal);
   overflow: hidden;
-  box-shadow: 0 18px 50px rgba(20, 30, 60, 0.12);
+  box-shadow: 0 24px 64px rgba(31, 35, 45, 0.1), 0 2px 8px rgba(31, 35, 45, 0.04);
 }
 .login-brand {
-  padding: var(--sp-40);
-  color: var(--el-bg-color);
-  background: linear-gradient(150deg, var(--el-color-primary) 0%, #4f6bff 100%);
-  display: flex;
-  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  padding: var(--sp-48) var(--sp-40);
+  color: #fff;
+  background: radial-gradient(circle at 82% 14%, rgba(255, 255, 255, 0.2), transparent 45%),
+              linear-gradient(155deg, #FF7A33 0%, var(--c-brand) 55%, #D93E00 100%);
 }
-.lb-logo { width: 64px; height: 64px; border-radius: 14px; box-shadow: 0 6px 18px rgba(0, 20, 60, 0.25); }
-.lb-title { margin: var(--sp-16) 0 var(--sp-8); font-size: 22px; font-weight: var(--fw-bold); }
-.lb-tag { margin: 0 0 var(--sp-32); font-size: var(--el-font-size-base); opacity: 0.92; }
+/* 底纹：任务编排流程、业务数据看板、机器人接入与数据汇聚的线稿，呼应工作台三大能力 */
+.login-brand::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('/login-pattern.svg') center / 480px 480px repeat;
+  opacity: 0.45;
+  pointer-events: none;
+}
+.login-brand::after {
+  content: '';
+  position: absolute;
+  width: 280px;
+  height: 280px;
+  right: -90px;
+  bottom: -90px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 50%;
+  pointer-events: none;
+}
+.lb-inner { position: relative; z-index: 1; display: flex; flex-direction: column; height: 100%; }
+.lb-head { display: flex; align-items: center; gap: var(--sp-16); }
+.lb-logo { width: 56px; height: 56px; flex: none; border-radius: 14px; box-shadow: 0 8px 20px rgba(120, 30, 0, 0.22); }
+.lb-title { margin: 0 0 var(--sp-4); font-size: 22px; font-weight: var(--fw-bold); }
+.lb-tag { margin: 0; font-size: 13px; opacity: 0.9; }
 .lb-feats {
   list-style: none;
-  margin: auto 0 var(--sp-24);
+  margin: auto 0 var(--sp-32);
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-14);
+  gap: var(--sp-12);
 }
 .lb-feats li {
   display: flex;
   align-items: center;
   gap: var(--sp-10);
+  padding: var(--sp-10) var(--sp-12);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
   font-size: var(--el-font-size-base);
 }
-.lb-foot { margin: 0; font-size: 12px; opacity: 0.8; }
+.lb-foot { margin: 0; font-size: 12px; opacity: 0.85; display: flex; align-items: center; gap: var(--sp-6); }
 
 .login-form {
-  padding: var(--sp-40);
+  padding: var(--sp-48) var(--sp-40);
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
-.lf-title { margin: 0; font-size: 22px; font-weight: var(--fw-bold); }
-.lf-sub { margin: var(--sp-8) 0 var(--sp-24); color: var(--el-text-color-secondary); }
+.lf-title { margin: 0 0 var(--sp-28); font-size: 24px; font-weight: var(--fw-bold); }
 .lf-alert { margin-bottom: var(--sp-16); }
 .lf-actions { display: flex; flex-direction: column; gap: var(--sp-12); margin-top: var(--sp-12); }
 .lf-actions .lf-btn { margin-left: 0; } /* 覆盖 Element Plus 的 .el-button + .el-button { margin-left: 12px } */
 .lf-btn { width: 100%; }
 /* 钉钉按钮作为次级操作：去掉默认描边带来的视觉错位感，与上方主按钮保持一致的盒模型 */
 .lf-btn--ding {
-  color: var(--el-color-primary);
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
+  color: var(--c-brand-dark);
+  border-color: var(--el-color-primary-light-7);
+  background: var(--c-brand-soft);
 }
+.lf-btn--ding:hover { border-color: var(--el-color-primary-light-5); background: var(--el-color-primary-light-8); }
 .lf-remember { margin: 0 0 var(--sp-4); }
 .lf-captcha { display: flex; align-items: center; gap: var(--sp-8); width: 100%; }
 .lf-captcha-img {
@@ -366,10 +417,32 @@ async function afterLogin() {
   background: #f7f8fa;
 }
 .lf-captcha-input { flex: 1; }
-.lf-hint { margin: var(--sp-20) 0 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); }
+.lf-hint { margin: var(--sp-20) 0 0; font-size: 12px; line-height: 1.6; color: var(--el-text-color-secondary); text-align: center; }
 
-@media (max-width: 720px) {
-  .login-card { grid-template-columns: 1fr; }
+.login-footer {
+  flex: none;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--sp-8);
+  padding: var(--sp-8) var(--sp-16);
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color);
+  border-top: 1px solid var(--el-border-color);
+}
+.login-footer-sep { opacity: 0.5; }
+
+@media (max-width: 860px) {
+  .login-card { grid-template-columns: 1fr; width: min(440px, 100%); }
   .login-brand { display: none; }
+  .login-form { padding: var(--sp-32) var(--sp-24); }
+}
+@media (max-width: 480px) {
+  .login-stage { padding: var(--sp-16); }
+  .login-form { padding: var(--sp-24) var(--sp-16); }
+  .login-footer { font-size: 11px; gap: var(--sp-6); }
 }
 </style>
