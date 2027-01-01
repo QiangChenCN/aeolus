@@ -485,6 +485,18 @@ export class FetchController {
    * `need_mfa=true` 与 `mfa_session_id`；管理员在弹窗输入验证码后调本接口，后端沿用同一
    * SSO 会话完成 MFA 与票据交接，成功后 cookie 落盘供取数复用。
    */
+  /** 发送/重发 MFA 验证码（上游需点击「获取验证码」POST send_mfa_sms_code.json 才发短信）。 */
+  @RequirePerm('admin:aeolus')
+  @Post('settings/aeolus/mfa/send-code')
+  async aeolusMfaSendCode(
+    @Body() b: { sessionId?: unknown; authnType?: unknown },
+  ) {
+    return this.aeolusCookie.sendMfaCode(
+      typeof b?.sessionId === 'string' ? b.sessionId.trim() : '',
+      b?.authnType,
+    );
+  }
+
   @RequirePerm('admin:aeolus')
   @Post('settings/aeolus/mfa/verify')
   async aeolusMfaVerify(

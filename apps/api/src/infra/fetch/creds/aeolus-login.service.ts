@@ -513,22 +513,18 @@ export class AeolusLoginService {
       }
       const mfaInfo = parseMfaPage(s.mfaPageHtml ?? '', mfaUrl);
       const sessionId = randomUUID();
+      const authnTypes = mfaInfo.authnTypes.length ? mfaInfo.authnTypes : ['SMS'];
+      const hint = mfaHint(mfaInfo);
       pendingMfa.set(sessionId, {
         session: s,
         csrf: mfaInfo.csrf || csrf,
         queryString: mfaInfo.queryString,
-        authnTypes: mfaInfo.authnTypes.length ? mfaInfo.authnTypes : ['SMS'],
-        hint: mfaHint(mfaInfo),
+        authnTypes,
+        hint,
         createdAt: Date.now(),
       });
-      this.logger.log(`风神登录触发 MFA 二次验证（session=${sessionId}, types=${mfaInfo.authnTypes.join(',')}）`);
-      const pending = pendingMfa.get(sessionId)!;
-      return {
-        status: 'mfa',
-        sessionId,
-        authnTypes: pending.authnTypes,
-        hint: pending.hint,
-      };
+      this.logger.log(`风神登录触发 MFA 二次验证（session=${sessionId}, types=${authnTypes.join(',')}）`);
+      return { status: 'mfa', sessionId, authnTypes, hint };
     }
 
     // [6] 访问 aeolus 拿 AEOLUS_MOZI_TOKEN
@@ -541,6 +537,55 @@ export class AeolusLoginService {
 
     const cookieStr = this.assertMoziToken(s, override);
     return { status: 'ok', cookie: cookieStr };
+  }
+
+  /**
+   * 触发上游发送 MFA 验证码（对应 mfa_login.js 的「获取验证码」按钮）：
+   * POST rpc/sms/send_mfa_sms_code.json 或 rpc/email/send_mfa_email_code.json，
+   * body 仅需 `_sso_csrftoken_`，成功标志为响应 `success === true`。
+   */
+  async sendMfaCode(
+    sessionId: string,
+    authnTypeInput?: unknown,
+  ): Promise<{ ok: boolean; message?: string }> {
+    prunePendingMfa();
+    const pending = pendingMfa.get(sessionId);
+    if (!pending) throw new Error('MFA 会话不存在或已过期，请重新点击「验证登录」');
+    const authnType = (
+      typeof authnTypeInput === 'string' && authnTypeInput.trim()
+        ? authnTypeInput.trim()
+        : pending.authnTypes[0] || 'SMS'
+    ).toUpperCase();
+    if (authnType === 'TOTP') return { ok: true, message: 'TOTP 动态口令无需发送验证码' };
+
+    const endpoint =
+      authnType === 'EMAIL'
+        ? 'https://mozi-login.alibaba-inc.com/rpc/email/send_mfa_email_code.json'
+        : 'https://mozi-login.alibaba-inc.com/rpc/sms/send_mfa_sms_code.json';
+    const body = `_sso_csrftoken_=${encodeURIComponent(pending.csrf)}`;
+    let txt: string;
+    try {
+      const res = await pending.session.open(endpoint, { method: 'POST', body });
+      txt = await res.text();
+      if (res.status >= 400) {
+        throw new Error(`发送验证码 HTTPError ${res.status}: ${txt.slice(0, 200)}`);
+      }
+    } catch (ex) {
+      const m = (ex as Error).message;
+      throw m.startsWith('发送验证码 HTTPError') ? ex : describeNetError('发送 MFA 验证码请求异常', ex);
+    }
+    let j: Record<string, any>;
+    try {
+      j = JSON.parse(txt);
+    } catch {
+      throw new Error('发送验证码响应解析失败: ' + txt.slice(0, 200));
+    }
+    if (j?.success !== true && j?.content?.success !== true) {
+      throw new Error(
+        `发送验证码失败: ${String(j?.errorMsg ?? j?.msg ?? j?.content?.msg ?? txt.slice(0, 200))}`,
+      );
+    }
+    return { ok: true };
   }
 
   /**

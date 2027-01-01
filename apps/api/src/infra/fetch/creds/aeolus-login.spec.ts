@@ -214,6 +214,9 @@ describe('MFA 二次验证分段登录', () => {
           `window.ssoConfig = { 'mfaAuthnTypes': ['SMS'], '_sso_csrftoken_': 'CS', 'phone': '13812345678' }`,
         );
       }
+      if (url.includes('send_mfa_sms_code.json')) {
+        return json({ success: true });
+      }
       if (url.includes('/rpc/mfa/doSecondAuthn.json')) {
         return json({
           content: {
@@ -243,6 +246,12 @@ describe('MFA 二次验证分段登录', () => {
       if (start.status !== 'mfa') throw new Error('unreachable');
       expect(start.authnTypes).toEqual(['SMS']);
       expect(start.hint).toContain('138****5678');
+
+      const sent = await svc.sendMfaCode(start.sessionId, 'SMS');
+      expect(sent.ok).toBe(true);
+      const sendCall = calls.find((c) => c.url.includes('send_mfa_sms_code.json'));
+      expect(sendCall?.method).toBe('POST');
+      expect(sendCall?.body).toBe('_sso_csrftoken_=CS');
 
       const cookie = await svc.finishMfa(start.sessionId, { verifyCode: '654321' });
       expect(cookie).toContain('AEOLUS_MOZI_TOKEN=tok123');

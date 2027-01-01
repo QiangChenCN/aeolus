@@ -200,6 +200,20 @@ export class AeolusCookieService {
     }
   }
 
+  /** 触发上游发送/重发 MFA 验证码；失败只报告，不冒泡成 500。 */
+  async sendMfaCode(
+    sessionId: string,
+    authnType?: unknown,
+  ): Promise<{ ok: boolean; error?: string; message?: string }> {
+    try {
+      return await this.sso.sendMfaCode(sessionId, authnType);
+    } catch (e) {
+      const err = e as Error;
+      this.logger.warn(`风神 MFA 验证码发送失败：${err?.message || String(e)}`);
+      return { ok: false, error: err?.message || String(e) };
+    }
+  }
+
   /** 验证弹窗提交的 MFA 验证码；成功后把新 cookie 落盘并更新进程内缓存。 */
   async verifyMfa(
     sessionId: string,
