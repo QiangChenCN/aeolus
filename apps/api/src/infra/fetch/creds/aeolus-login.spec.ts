@@ -1,4 +1,9 @@
-import { encodeURIComponentLoose, rsaEncryptJs } from './aeolus-login.service.js';
+import {
+  buildPreLoginBody,
+  encodeURIComponentLoose,
+  parseLoginPage,
+  rsaEncryptJs,
+} from './aeolus-login.service.js';
 
 /**
  * 风神 SSO 登录的**协议等价性**回归 —— 移植自 Python `aeolus_sdk/login.py`。
@@ -110,5 +115,47 @@ describe('风神 SSO 协议移植等价性', () => {
           'ccabaf6b5b625fff7b9bca701a8f317c0ada558907c5adac02ce6e4cebe74344',
       );
     });
+  });
+});
+
+describe('preLogin2.htm 预登录流程解析', () => {
+  it('预登录页只含表单 umidTokenId 与 csrf，不含 rsaPublicKey', () => {
+    const html = `
+      <form method="post" id="form" action="" >
+        <input type="hidden" name="action" value="PreLoginAction" />
+        <input type="hidden" name="umidTokenId" value="Ta0b345d934e0a793fa88612068eec5ea" >
+      </form>
+      window.ssoConfig = { '_sso_csrftoken_': 'Y3V4WXMxEJ11', 'intranet': 'false' }
+    `;
+    expect(parseLoginPage(html)).toEqual({
+      rsaPublicKey: undefined,
+      csrf: 'Y3V4WXMxEJ11',
+      umid: undefined,
+      preLoginUmid: 'Ta0b345d934e0a793fa88612068eec5ea',
+    });
+  });
+
+  it('ssoLogin.htm 含 rsaPublicKey，也能解析到表单外的 csrf/umid', () => {
+    const html = `
+      window.ssoConfig = {
+        'umidTokenId': 'Ta0b345d934e0a793fa88612068eec5ea',
+        'rsaPublicKey': 'b452837a55812f626d53c953513f59908ad9',
+        '_sso_csrftoken_': 'Y3V4WXMxEJ11'
+      }
+    `;
+    expect(parseLoginPage(html)).toEqual({
+      rsaPublicKey: 'b452837a55812f626d53c953513f59908ad9',
+      csrf: 'Y3V4WXMxEJ11',
+      umid: 'Ta0b345d934e0a793fa88612068eec5ea',
+      preLoginUmid: undefined,
+    });
+  });
+
+  it('PreLoginAction 表单字段与浏览器提交一致', () => {
+    expect(buildPreLoginBody('Ta0b345d934e0a793fa88612068eec5ea')).toBe(
+      'action=PreLoginAction&event_submit_do_PreLogin=false&deviceIp=&trustEnvToken=' +
+        '&trustEnvTokenErrorInfo=&caLoginKey=&umidTokenId=Ta0b345d934e0a793fa88612068eec5ea' +
+        '&disableCert=true&alipayFaceMetaInfo=&awscUmidToken=',
+    );
   });
 });
