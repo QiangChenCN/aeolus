@@ -263,4 +263,59 @@ describe('MFA 二次验证分段登录', () => {
       spy.mockRestore();
     }
   });
+
+  it('残留的挂起 MFA 会话不应让后台 login() 误报需要 MFA', async () => {
+    const M = 'c1ab'.repeat(128);
+    let forceMfa = true;
+    const spy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = String(init?.method || 'GET');
+      const json = (obj: unknown) =>
+        new Response(JSON.stringify(obj), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      if (method === 'GET' && (url.includes('mozi-login.alibaba-inc.com/?') || url.includes('ssoLogin.htm'))) {
+        return new Response(
+          `window.ssoConfig = { 'rsaPublicKey': '${M}', '_sso_csrftoken_': 'CS', 'umidTokenId': 'UM' }`,
+        );
+      }
+      if (url.includes('/rpc/login/doLogin.json')) {
+        return json({
+          content: {
+            type: 'redirect',
+            extInfo: {
+              redirectURL: forceMfa
+                ? '/mfa/mfaAuthn.htm?APP_NAME=LOGISTICS_COMPANY&mfaAuthnTypes=SMS'
+                : 'https://aeolus.ele.me/sendBucSSOToken.do?SSO_TOKEN=abc',
+            },
+          },
+        });
+      }
+      if (url.includes('/mfa/mfaAuthn.htm')) {
+        return new Response(`window.ssoConfig = { 'mfaAuthnTypes': ['SMS'], '_sso_csrftoken_': 'CS' }`);
+      }
+      if (url.includes('sendBucSSOToken.do')) {
+        return new Response('', {
+          status: 302,
+          headers: {
+            location: 'https://aeolus.ele.me',
+            'set-cookie': 'AEOLUS_MOZI_TOKEN=tok123; Domain=ele.me',
+          },
+        });
+      }
+      return new Response('ok');
+    });
+    try {
+      const svc = new AeolusLoginService(
+        { get: () => undefined } as never,
+        { read: () => ({ account: 'u', password: 'p' }) } as never,
+      );
+      expect((await svc.beginLogin()).status).toBe('mfa'); // 留下未完成的挂起会话
+      forceMfa = false;
+      await expect(svc.login()).resolves.toContain('AEOLUS_MOZI_TOKEN=tok123');
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });
