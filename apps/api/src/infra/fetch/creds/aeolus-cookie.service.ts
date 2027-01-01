@@ -42,6 +42,11 @@ export interface AeolusVerifyResult {
   saved?: boolean;
   /** 凭据来源：'file' = 已保存凭据，'input' = 本次传入的临时凭据。 */
   source?: 'file' | 'input';
+  /** 上游要求 MFA 二次验证：前端需弹窗让管理员输入验证码。 */
+  need_mfa?: boolean;
+  mfa_session_id?: string;
+  mfa_types?: string[];
+  mfa_hint?: string;
   elapsed_ms?: number;
   checked_at?: string;
 }
@@ -167,46 +172,21 @@ export class AeolusCookieService {
         : undefined;
     const t0 = Date.now();
     try {
-      const res = await this.withLock(async () => {
-        const cookie = await this.sso.login(override);
-        if (!cookie) throw new Error('登录未返回 cookie（SSO 流程未拿到任何 ele.me 票据）');
-        const valid = await this.sso.checkLogin(cookie);
-        return {
-          cookie,
-          valid,
-          has_mozi_token: /AEOLUS_MOZI_TOKEN=/.test(cookie),
-          cookie_len: cookie.length,
-        };
-      });
-      if (!res.valid) {
+      const start = await this.withLock(() => this.sso.beginLogin(override));
+      if (start.status === 'mfa') {
         return {
           ok: false,
-          error: 'SSO 登录已通过，但 validToken 探针判定会话无效（HTTP 非 200）',
-          cookie_len: res.cookie_len,
-          has_mozi_token: res.has_mozi_token,
-          probe: false,
+          need_mfa: true,
+          mfa_session_id: start.sessionId,
+          mfa_types: start.authnTypes,
+          mfa_hint: start.hint,
+          source: override ? 'input' : 'file',
           elapsed_ms: Date.now() - t0,
         };
       }
-      if (!override) {
-        // 与 loginLocked() 一致：落盘 + 更新缓存 + 记为刚探过（省掉取数链的一轮探针）。
-        this.saveCookie(res.cookie);
-        this.cached = res.cookie;
-        this.cachedProbedAt = Date.now();
-      }
-      this.logger.log(
-        `风神凭据验证通过（来源：${override ? '临时输入' : '已保存文件'}），cookie 长度 ${res.cookie_len}`,
-      );
-      return {
-        ok: true,
-        cookie_len: res.cookie_len,
-        has_mozi_token: res.has_mozi_token,
-        probe: true,
-        saved: !override,
-        source: override ? 'input' : 'file',
-        elapsed_ms: Date.now() - t0,
-        checked_at: new Date().toISOString(),
-      };
+      const cookie = start.cookie;
+      if (!cookie) throw new Error('登录未返回 cookie（SSO 流程未拿到任何 ele.me 票据）');
+      return await this.finishVerify(cookie, !override, t0);
     } catch (e) {
       // 验证是人工交互动作，失败只报告、不冒泡成 500：错误信息直接给 UI 展示。
       const err = e as Error;
@@ -218,6 +198,68 @@ export class AeolusCookieService {
         elapsed_ms: Date.now() - t0,
       };
     }
+  }
+
+  /** 验证弹窗提交的 MFA 验证码；成功后把新 cookie 落盘并更新进程内缓存。 */
+  async verifyMfa(
+    sessionId: string,
+    input: { verifyCode?: unknown; authnType?: unknown },
+  ): Promise<AeolusVerifyResult> {
+    const t0 = Date.now();
+    try {
+      const cookie = await this.sso.finishMfa(sessionId, input);
+      return await this.finishVerify(cookie, true, t0);
+    } catch (e) {
+      const err = e as Error;
+      this.logger.warn(`风神 MFA 验证失败：${err?.message || String(e)}`);
+      return {
+        ok: false,
+        error: err?.message || String(e),
+        source: 'file',
+        elapsed_ms: Date.now() - t0,
+      };
+    }
+  }
+
+  /** 探针 + 落盘 + 统一结果结构（verify 与 verifyMfa 共用）。 */
+  private async finishVerify(
+    cookie: string,
+    save: boolean,
+    t0: number,
+  ): Promise<AeolusVerifyResult> {
+    const valid = await this.sso.checkLogin(cookie);
+    const has_mozi_token = /AEOLUS_MOZI_TOKEN=/.test(cookie);
+    const cookie_len = cookie.length;
+    if (!valid) {
+      return {
+        ok: false,
+        error: 'SSO 登录已通过，但 validToken 探针判定会话无效（HTTP 非 200）',
+        cookie_len,
+        has_mozi_token,
+        probe: false,
+        source: save ? 'file' : 'input',
+        elapsed_ms: Date.now() - t0,
+      };
+    }
+    if (save) {
+      // 与 loginLocked() 一致：落盘 + 更新缓存 + 记为刚探过（省掉取数链的一轮探针）。
+      this.saveCookie(cookie);
+      this.cached = cookie;
+      this.cachedProbedAt = Date.now();
+    }
+    this.logger.log(
+      `风神凭据验证通过（来源：${save ? '已保存文件' : '临时输入'}），cookie 长度 ${cookie_len}`,
+    );
+    return {
+      ok: true,
+      cookie_len,
+      has_mozi_token,
+      probe: true,
+      saved: save,
+      source: save ? 'file' : 'input',
+      elapsed_ms: Date.now() - t0,
+      checked_at: new Date().toISOString(),
+    };
   }
 
   /**

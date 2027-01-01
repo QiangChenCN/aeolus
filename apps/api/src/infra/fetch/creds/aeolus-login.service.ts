@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AeolusCredentialsService } from './aeolus-credentials.service.js';
-import * as path from 'path';
+import { randomUUID } from 'crypto';
 import { describeNetError } from '../../../common/net-error.js';
 
 /**
@@ -17,7 +17,9 @@ import { describeNetError } from '../../../common/net-error.js';
  *   [2] RSA 加密账号密码：encodeURIComponent → UTF-8 字节 → 分块小端整数 → pow(m, 0x10001, n) → hex
  *   [3] POST doLogin.json → `content.type === 'redirect'` 才算成功
  *   [4] 跟随 redirectURL 完成 SSO 票据交接（同会话，状态码可能非 200）
- *   [5] 访问 aeolus.ele.me 取 `AEOLUS_MOZI_TOKEN`
+ *   [5] 若上游要求 MFA 二次验证（落到 /mfa/mfaAuthn.htm）：挂起同一 SsoSession，
+ *       由「风神设置」弹窗输入验证码后 POST rpc/mfa/doSecondAuthn.json 继续交接
+ *   [6] 访问 aeolus.ele.me 取 `AEOLUS_MOZI_TOKEN`
  *
  * 与 Python 的两处**有意不同**（都更严格）：
  *   · 凭据改为**惰性读取**。Python 在 import 期就 `_load_credentials()`，凭据缺失会让
@@ -65,6 +67,12 @@ const CHECK_HEADERS: Record<string, string> = {
 const REQ_TIMEOUT_MS = 30_000;
 const CHECK_TIMEOUT_MS = 20_000;
 const MAX_REDIRECT_HOPS = 10;
+/** 挂起的 MFA 会话有效期：管理员需在设置页弹窗里完成验证码输入。 */
+const MFA_SESSION_TTL_MS = 10 * 60_000;
+const MFA_PAGE_MARK = '/mfa/mfaAuthn.htm';
+const MFA_AUTHN_URL = 'https://mozi-login.alibaba-inc.com/rpc/mfa/doSecondAuthn.json';
+const MFA_REQUIRED_MSG =
+  '风神登录需要 MFA 二次验证，请到「系统设置 → 风神设置」点击「验证登录」并在弹窗中输入验证码';
 
 /** 等价于 JS `encodeURIComponent` / Python `quote(s, safe="!~*'()-._")`。 */
 export function encodeURIComponentLoose(s: string): string {
@@ -180,6 +188,74 @@ export function buildPreLoginBody(umid: string): string {
     .join('&');
 }
 
+export interface MfaPageInfo {
+  authnTypes: string[];
+  queryString: string;
+  csrf: string;
+  phone: string;
+  email: string;
+}
+
+/** 解析 mfaAuthn.htm 的 window.ssoConfig（与前端 mfa_login.js 的 doSecondAuthn 调用一致）。 */
+export function parseMfaPage(html: string, pageUrl = ''): MfaPageInfo {
+  let search = '';
+  try {
+    if (pageUrl.startsWith('http')) search = new URL(pageUrl).search.replace(/^\?/, '');
+  } catch {
+    /* 忽略非法 URL，回退从 HTML 取 */
+  }
+  const typesMatch = /['"]mfaAuthnTypes['"]\s*:\s*(\[[^\]]*\]|['"]([^'"]+)['"])/.exec(html);
+  let authnTypes: string[] = [];
+  if (typesMatch) {
+    authnTypes = typesMatch[1].startsWith('[')
+      ? Array.from(typesMatch[1].matchAll(/['"]([A-Za-z0-9_]+)['"]/g), (m) => m[1])
+      : [typesMatch[2]];
+  }
+  if (!authnTypes.length && search) {
+    authnTypes = new URLSearchParams(search).get('mfaAuthnTypes')?.split(',').filter(Boolean) ?? [];
+  }
+  const queryString =
+    search ||
+    (/['"]queryString['"]\s*:\s*['"]([^'"]+)['"]/.exec(html)?.[1] ?? '').replace(/&amp;/g, '&');
+  return {
+    authnTypes,
+    queryString,
+    csrf: /['"]_sso_csrftoken_['"]\s*:\s*['"]([0-9A-Za-z]+)['"]/.exec(html)?.[1] ?? '',
+    phone: /['"]phone['"]\s*:\s*['"]([^'"]+)['"]/.exec(html)?.[1] ?? '',
+    email: /['"]email['"]\s*:\s*['"]([^'"]+)['"]/.exec(html)?.[1] ?? '',
+  };
+}
+
+function mfaHint(info: MfaPageInfo): string {
+  const mask = (s: string) => (s.length > 7 ? `${s.slice(0, 3)}****${s.slice(-4)}` : '****');
+  if (info.phone) return `验证码已发送至绑定手机 ${mask(info.phone)}`;
+  if (info.email) return `验证码已发送至绑定邮箱 ${mask(info.email)}`;
+  return '请输入已发送至绑定手机/邮箱的验证码';
+}
+
+export type AeolusLoginStart =
+  | { status: 'ok'; cookie: string }
+  | { status: 'mfa'; sessionId: string; authnTypes: string[]; hint: string };
+
+interface PendingMfa {
+  session: SsoSession;
+  csrf: string;
+  queryString: string;
+  authnTypes: string[];
+  hint: string;
+  createdAt: number;
+}
+
+/** 进程内挂起的 MFA 会话（保留同一 SsoSession 的 cookie jar，验证码提交后继续交接）。 */
+const pendingMfa = new Map<string, PendingMfa>();
+
+function prunePendingMfa(): void {
+  const now = Date.now();
+  for (const [id, p] of pendingMfa) {
+    if (now - p.createdAt > MFA_SESSION_TTL_MS) pendingMfa.delete(id);
+  }
+}
+
 interface JarEntry {
   value: string;
   domain: string;
@@ -194,6 +270,10 @@ interface JarEntry {
  */
 class SsoSession {
   private jar = new Map<string, JarEntry>();
+  /** 已请求过的 URL（每跳），用于识别是否落到 MFA 二次验证页。 */
+  readonly hops: string[] = [];
+  /** MFA 页 HTML（若经过），供解析 window.ssoConfig。 */
+  mfaPageHtml: string | undefined;
 
   private absorb(res: Response): void {
     const raw = (res.headers as unknown as { getSetCookie?: () => string[] }).getSetCookie?.() ?? [];
@@ -234,6 +314,7 @@ class SsoSession {
     let method = init.method ?? 'GET';
     let body = init.body;
     for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
+      this.hops.push(current);
       const cookie = this.headerFor(current);
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), REQ_TIMEOUT_MS);
@@ -250,6 +331,9 @@ class SsoSession {
         clearTimeout(timer);
       }
       this.absorb(res);
+      if (current.includes(MFA_PAGE_MARK) && res.status === 200 && !this.mfaPageHtml) {
+        this.mfaPageHtml = await res.clone().text();
+      }
       const loc = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && loc) {
         current = new URL(loc, current).toString();
@@ -312,12 +396,29 @@ export class AeolusLoginService {
   }
 
   /**
-   * 完整 SSO 登录，返回 cookie 头字符串（如 `BucSsoJSESSIONID=...; AEOLUS_MOZI_TOKEN=...`）。
-   *
-   * `input` 是**临时凭据覆盖**，只有「系统设置 → 风神设置」的验证入口会用到：账号密码都传
-   * 则用它登录，否则仍走 `credentials()` 读已保存的凭据。这样验证不必先把试填的凭据落盘。
+   * 完整 SSO 登录，返回 cookie 头字符串；若上游要求 MFA 二次认证，则抛出明确提示，
+   * 由管理员在「系统设置 → 风神设置」的弹窗里完成验证（`beginLogin` + `finishMfa`）。
    */
-  async login(input?: { account?: string; password?: string }): Promise<string> {
+  async login(): Promise<string> {
+    // 已有待人工处理的 MFA 挑战时不再重复登录，避免后台定时重登反复触发上游短信验证码。
+    prunePendingMfa();
+    if (pendingMfa.size > 0) {
+      throw new Error(MFA_REQUIRED_MSG);
+    }
+    const r = await this.beginLogin();
+    if (r.status === 'mfa') {
+      throw new Error(MFA_REQUIRED_MSG);
+    }
+    return r.cookie;
+  }
+
+  /**
+   * 分段登录第一步：跑到票据交接或 MFA 挑战为止。
+   *
+   * `input` 是**临时凭据覆盖**（仅验证入口试登用）；账号密码都传则用它登录，否则读已保存凭据。
+   * 遇到 MFA 时保留同一 `SsoSession` 到 `pendingMfa`，供 `finishMfa()` 继续交接。
+   */
+  async beginLogin(input?: { account?: string; password?: string }): Promise<AeolusLoginStart> {
     const override =
       input?.account && input?.password
         ? { account: input.account, password: input.password }
@@ -402,7 +503,35 @@ export class AeolusLoginService {
       this.logger.warn(String(describeNetError('SSO 票据交接请求异常（已忽略）', ex).message));
     }
 
-    // [5] 访问 aeolus 拿 AEOLUS_MOZI_TOKEN
+    // [5] 上游要求 MFA：挂起会话，等管理员在设置页弹窗输入验证码
+    const mfaUrl = s.hops.find((u) => u.includes(MFA_PAGE_MARK));
+    if (mfaUrl) {
+      prunePendingMfa();
+      // 重新登录会顶号旧会话，旧的 MFA 挑战一并作废。
+      for (const [id, p] of pendingMfa) {
+        if (p.session === s || p.createdAt < Date.now() - MFA_SESSION_TTL_MS) pendingMfa.delete(id);
+      }
+      const mfaInfo = parseMfaPage(s.mfaPageHtml ?? '', mfaUrl);
+      const sessionId = randomUUID();
+      pendingMfa.set(sessionId, {
+        session: s,
+        csrf: mfaInfo.csrf || csrf,
+        queryString: mfaInfo.queryString,
+        authnTypes: mfaInfo.authnTypes.length ? mfaInfo.authnTypes : ['SMS'],
+        hint: mfaHint(mfaInfo),
+        createdAt: Date.now(),
+      });
+      this.logger.log(`风神登录触发 MFA 二次验证（session=${sessionId}, types=${mfaInfo.authnTypes.join(',')}）`);
+      const pending = pendingMfa.get(sessionId)!;
+      return {
+        status: 'mfa',
+        sessionId,
+        authnTypes: pending.authnTypes,
+        hint: pending.hint,
+      };
+    }
+
+    // [6] 访问 aeolus 拿 AEOLUS_MOZI_TOKEN
     try {
       await s.open(BACK_URL);
     } catch (ex) {
@@ -410,10 +539,85 @@ export class AeolusLoginService {
       this.logger.warn(String(describeNetError('取 AEOLUS_MOZI_TOKEN 请求异常（已忽略）', ex).message));
     }
 
+    const cookieStr = this.assertMoziToken(s, override);
+    return { status: 'ok', cookie: cookieStr };
+  }
+
+  /**
+   * 分段登录第二步：用管理员输入的验证码完成 MFA，并沿 redirectURL 继续票据交接。
+   * 协议与上游 `mfa_login.js` 的 `Cn()` 一致：POST rpc/mfa/doSecondAuthn.json?<queryString>
+   * body `_sso_csrftoken_=&authnType=&verifyCode=`。
+   */
+  async finishMfa(
+    sessionId: string,
+    input: { verifyCode?: unknown; authnType?: unknown },
+  ): Promise<string> {
+    prunePendingMfa();
+    const pending = pendingMfa.get(sessionId);
+    if (!pending) {
+      throw new Error('MFA 会话不存在或已过期，请重新点击「验证登录」');
+    }
+    const code = typeof input?.verifyCode === 'string' ? input.verifyCode.trim() : '';
+    if (!code) throw new Error('请输入验证码');
+    const authnType = (
+      typeof input?.authnType === 'string' && input.authnType.trim()
+        ? input.authnType.trim()
+        : pending.authnTypes[0] || 'SMS'
+    ).toUpperCase();
+
+    const mfaUrl = `${MFA_AUTHN_URL}${pending.queryString ? '?' + pending.queryString : ''}`;
+    const form =
+      `_sso_csrftoken_=${encodeURIComponent(pending.csrf)}` +
+      `&authnType=${encodeURIComponent(authnType)}` +
+      `&verifyCode=${encodeURIComponent(code)}`;
+    let txt: string;
+    try {
+      const res = await pending.session.open(mfaUrl, { method: 'POST', body: form });
+      txt = await res.text();
+      if (res.status >= 400) {
+        throw new Error(`MFA HTTPError ${res.status}: ${txt.slice(0, 200)}`);
+      }
+    } catch (ex) {
+      const m = (ex as Error).message;
+      throw m.startsWith('MFA HTTPError') ? ex : describeNetError('MFA 认证请求异常', ex);
+    }
+
+    let content: Record<string, any>;
+    try {
+      const j = JSON.parse(txt);
+      content = (j?.content ?? j ?? {}) as Record<string, any>;
+    } catch {
+      throw new Error('MFA 响应解析失败: ' + txt.slice(0, 200));
+    }
+    const rurl = content?.extInfo?.redirectURL;
+    if (content.type !== 'redirect' || !rurl) {
+      throw new Error('MFA 验证失败: ' + String(content.msg ?? txt.slice(0, 200)));
+    }
+    const rurlAbs = String(rurl).startsWith('http')
+      ? String(rurl)
+      : 'https://mozi-login.alibaba-inc.com' + String(rurl);
+    try {
+      await pending.session.open(rurlAbs);
+    } catch (ex) {
+      this.logger.warn(String(describeNetError('MFA 后票据交接请求异常（已忽略）', ex).message));
+    }
+    try {
+      await pending.session.open(BACK_URL);
+    } catch (ex) {
+      this.logger.warn(String(describeNetError('MFA 后取 AEOLUS_MOZI_TOKEN 请求异常（已忽略）', ex).message));
+    }
+    const cookie = this.assertMoziToken(pending.session, undefined);
+    pendingMfa.delete(sessionId);
+    return cookie;
+  }
+
+  /** 校验最终会话确实拿到 AEOLUS_MOZI_TOKEN，否则给出可定位的报错。 */
+  private assertMoziToken(s: SsoSession, override?: { account: string; password: string }): string {
     const cookieStr = s.finalCookieString();
     if (!s.hasCookie('AEOLUS_MOZI_TOKEN')) {
       throw new Error(
-        `登录完成但未拿到 AEOLUS_MOZI_TOKEN（cookie=${cookieStr.slice(0, 120)}）`,
+        `登录完成但未拿到 AEOLUS_MOZI_TOKEN（cookie=${cookieStr.slice(0, 120)}；` +
+          `hops=${s.hops.map((u) => new URL(u).pathname).join(' → ')}）`,
       );
     }
     this.logger.log(
