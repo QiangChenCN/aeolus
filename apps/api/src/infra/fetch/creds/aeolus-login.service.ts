@@ -400,11 +400,6 @@ export class AeolusLoginService {
    * 由管理员在「系统设置 → 风神设置」的弹窗里完成验证（`beginLogin` + `finishMfa`）。
    */
   async login(): Promise<string> {
-    // 已有待人工处理的 MFA 挑战时不再重复登录，避免后台定时重登反复触发上游短信验证码。
-    prunePendingMfa();
-    if (pendingMfa.size > 0) {
-      throw new Error(MFA_REQUIRED_MSG);
-    }
     const r = await this.beginLogin();
     if (r.status === 'mfa') {
       throw new Error(MFA_REQUIRED_MSG);
@@ -536,6 +531,8 @@ export class AeolusLoginService {
     }
 
     const cookieStr = this.assertMoziToken(s, override);
+    // 新会话已建立，任何残留的旧 MFA 挑战都作废，避免后台 login() 误报需要 MFA。
+    pendingMfa.clear();
     return { status: 'ok', cookie: cookieStr };
   }
 
@@ -652,7 +649,7 @@ export class AeolusLoginService {
       this.logger.warn(String(describeNetError('MFA 后取 AEOLUS_MOZI_TOKEN 请求异常（已忽略）', ex).message));
     }
     const cookie = this.assertMoziToken(pending.session, undefined);
-    pendingMfa.delete(sessionId);
+    pendingMfa.clear();
     return cookie;
   }
 
