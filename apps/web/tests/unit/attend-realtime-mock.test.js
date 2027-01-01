@@ -91,7 +91,7 @@ describe('实时看板模拟在线率', () => {
     expect(wrapper.vm.stationOnlineCards.reduce((n, s) => n + s.online, 0)).toBe(7);
     expect(wrapper.vm.allRiderRows.filter((r) => r.doneSec === 0)).toHaveLength(3);
     expect(wrapper.find('.rt-hero-val').text()).toContain('70');
-    expect(wrapper.find('.rt-mock-tag').text()).toBe('模拟');
+    expect(wrapper.find('.rt-mock-tag').exists()).toBe(false);
 
     wrapper.vm.clearMock();
     await nextTick();

@@ -62,7 +62,7 @@
 
           <div v-if="leftView === 'online' && onlineStats" class="rt-hero" :class="rateTone(onlineStats.rate)">
             <div class="rt-hero-top">
-              <span class="rt-hero-label">在线率<em v-if="mockRate != null" class="rt-mock-tag">模拟</em></span>
+              <span class="rt-hero-label">在线率</span>
               <span class="rt-hero-val num">{{ onlineStats.rate == null ? '—' : onlineStats.rate }}<small>%</small></span>
             </div>
             <div class="rt-bar rt-bar-lg">
@@ -563,7 +563,6 @@ watch([keyword, statusFilter, schedFilter, wsFilter, delivFilter, drillTeamId], 
 .rt-mock-btn { flex: none; padding: 2px var(--sp-8); border: var(--bw) solid var(--el-border-color); border-radius: var(--r-pill); background: var(--el-bg-color); color: var(--el-text-color-regular); font-size: 11px; cursor: pointer; }
 .rt-mock-btn:hover { border-color: var(--c-brand); color: var(--c-brand); }
 .rt-mock-btn.is-active { border-color: var(--c-brand); background: var(--c-brand-soft); color: var(--c-brand-dark); font-weight: var(--fw-medium); }
-.rt-mock-tag { margin-left: var(--sp-6); padding: 1px var(--sp-6); border-radius: var(--r-pill); background: var(--c-brand-soft); color: var(--c-brand-dark); font-size: 10px; font-style: normal; font-weight: var(--fw-semibold); vertical-align: 1px; }
 
 /* ── 概览卡：主指标 + 进度条 + KV ── */
 .rt-overview { flex: none; }
