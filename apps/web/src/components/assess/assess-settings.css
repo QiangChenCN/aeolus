@@ -1,0 +1,193 @@
+/* 考核设置统一视觉底座（实时监控 → 考核设置下 5 个页面共用）
+   配色全部走设计令牌（--c-brand / --el-color-* / --el-text-color-* / --el-fill-color-*），
+   不写死色值；布局骨架统一为「页头 + 自适应卡片区」，表格与控件尺寸同源。 */
+
+.as-page {
+  padding: var(--sp-20);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-12);
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.as-header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  padding-bottom: var(--sp-12);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.as-header__lead,
+.as-header__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-12);
+  flex-wrap: wrap;
+}
+.as-header__lead { min-width: 0; }
+.as-header__meta { margin-left: auto; }
+.as-header__mark {
+  width: 3px;
+  height: 20px;
+  border-radius: var(--r-pill);
+  background: var(--c-brand);
+  flex: none;
+}
+.as-header__title {
+  margin: 0;
+  font-size: var(--el-font-size-extra-large);
+  font-weight: var(--fw-bold);
+  color: var(--el-text-color-primary);
+  line-height: var(--lh-tight);
+}
+/* 月份选择器沿用 Element Plus 默认宽度（220px），不额外收敛 */
+.as-month { flex: 0 0 auto; }
+.as-header__hint {
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-text-color-secondary);
+}
+
+/* 状态提示：已保存 / 未配置 / 数据更新元信息 */
+.as-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: 2px var(--sp-8);
+  border-radius: var(--r-pill);
+  font-size: var(--el-font-size-extra-small);
+  font-weight: var(--fw-medium);
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.as-pill--saved {
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+}
+.as-pill--warn {
+  color: var(--el-color-warning);
+  background: var(--el-color-warning-light-9);
+}
+.as-pill--info {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+.as-pill--error {
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+}
+.as-meta {
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 卡片区块 */
+.as-card {
+  width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+}
+.as-card--fill { flex: 1 1 auto; min-height: 0; }
+.as-card .el-card__header {
+  flex: 0 0 auto;
+  padding: var(--sp-10) var(--sp-16);
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+.as-card .el-card__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-12) var(--sp-16);
+}
+.as-card__head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  flex-wrap: wrap;
+}
+.as-card__title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-8);
+  font-weight: var(--fw-semibold);
+  color: var(--el-text-color-primary);
+}
+.as-card__title::before {
+  content: '';
+  width: 3px;
+  height: 14px;
+  border-radius: var(--r-pill);
+  background: var(--c-brand);
+  flex: none;
+}
+.as-card__tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  flex-wrap: wrap;
+}
+.as-card__notice {
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-color-warning);
+}
+
+/* 通用表格：控件尺寸、表头底色、单元格不换行 */
+.as-table {
+  width: 100%;
+  --el-component-size: 32px;
+}
+.as-table--fill { flex: 1 1 auto; min-height: 0; }
+.as-table .cell { white-space: nowrap; }
+.as-table .el-table__header th {
+  padding: var(--sp-8) 0;
+  background: var(--el-fill-color-light);
+  color: var(--el-text-color-regular);
+  font-weight: var(--fw-semibold);
+}
+.as-table .el-table__cell { padding: var(--sp-8) 0; }
+.as-table .cell > .el-input-number { width: 100%; }
+.as-unit {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+  flex: none;
+}
+.as-pct-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-4);
+}
+.as-pct-cell .el-input-number { flex: 1 1 auto; min-width: 0; }
+.as-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.as-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-8);
+  flex-wrap: wrap;
+  padding-top: var(--sp-12);
+}
+.as-empty {
+  padding: var(--sp-12) 0;
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-text-color-secondary);
+  line-height: var(--lh-normal);
+}
+.as-empty strong { color: var(--el-text-color-primary); }
+.as-inline-warn {
+  font-size: var(--el-font-size-extra-small);
+  color: var(--el-color-warning);
+}
