@@ -12,7 +12,8 @@ import { describeNetError } from '../../../common/net-error.js';
  * 与「Python 只做大计算」的边界相冲突。
  *
  * 协议（与 mozi-login.alibaba-inc.com 登录页所用 JS RSA 库逐字对齐）：
- *   [1] GET 登录页 → 正则取 rsaPublicKey / _sso_csrftoken_ / umidTokenId（同一会话）
+ *   [1] GET 登录页 → 若落到 preLogin2.htm 预登录页，自动 POST PreLoginAction 表单换
+ *       preLoginKey 并跟随到 ssoLogin.htm → 正则取 rsaPublicKey / _sso_csrftoken_ / umidTokenId（同一会话）
  *   [2] RSA 加密账号密码：encodeURIComponent → UTF-8 字节 → 分块小端整数 → pow(m, 0x10001, n) → hex
  *   [3] POST doLogin.json → `content.type === 'redirect'` 才算成功
  *   [4] 跟随 redirectURL 完成 SSO 票据交接（同会话，状态码可能非 200）
@@ -131,6 +132,54 @@ export function rsaEncryptJs(
   return out.join('');
 }
 
+/** 从 <input ...> 标签中按 name 取 value（属性顺序不固定）。 */
+function parseInputValue(html: string, name: string): string | undefined {
+  const tags = html.match(/<input\b[^>]*>/gi) ?? [];
+  for (const tag of tags) {
+    if (!new RegExp(`\\bname=["']${name}["']`).test(tag)) continue;
+    const m = /\bvalue=["']([^"']+)["']/.exec(tag);
+    if (m?.[1]) return m[1];
+  }
+  return undefined;
+}
+
+export interface LoginPageInfo {
+  rsaPublicKey?: string;
+  csrf?: string;
+  umid?: string;
+  /** preLogin2.htm 表单里的 umidTokenId，预登录阶段用于提交 PreLoginAction。 */
+  preLoginUmid?: string;
+}
+
+/** 解析登录页（ssoLogin.htm）或预登录页（preLogin2.htm）里的协议参数。 */
+export function parseLoginPage(html: string): LoginPageInfo {
+  return {
+    rsaPublicKey: /'rsaPublicKey'\s*:\s*'([0-9a-fA-F]+)'/.exec(html)?.[1],
+    csrf: /'_sso_csrftoken_'\s*:\s*'([0-9A-Za-z]+)'/.exec(html)?.[1],
+    umid: /'umidTokenId'\s*:\s*'([0-9A-Za-z]+)'/.exec(html)?.[1],
+    preLoginUmid: parseInputValue(html, 'umidTokenId'),
+  };
+}
+
+/** 浏览器在 preLogin2.htm 自动提交的表单（action="" 即当前页）。 */
+export function buildPreLoginBody(umid: string): string {
+  const fields: Record<string, string> = {
+    action: 'PreLoginAction',
+    event_submit_do_PreLogin: 'false',
+    deviceIp: '',
+    trustEnvToken: '',
+    trustEnvTokenErrorInfo: '',
+    caLoginKey: '',
+    umidTokenId: umid,
+    disableCert: 'true',
+    alipayFaceMetaInfo: '',
+    awscUmidToken: '',
+  };
+  return Object.entries(fields)
+    .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
+    .join('&');
+}
+
 interface JarEntry {
   value: string;
   domain: string;
@@ -182,6 +231,8 @@ class SsoSession {
   /** 发一次请求并**手工跟随跳转**，每一跳都收 cookie。 */
   async open(url: string, init: { method?: string; body?: string } = {}): Promise<Response> {
     let current = url;
+    let method = init.method ?? 'GET';
+    let body = init.body;
     for (let hop = 0; hop < MAX_REDIRECT_HOPS; hop++) {
       const cookie = this.headerFor(current);
       const ctrl = new AbortController();
@@ -189,8 +240,8 @@ class SsoSession {
       let res: Response;
       try {
         res = await fetch(current, {
-          method: init.method ?? 'GET',
-          body: init.body,
+          method,
+          body,
           headers: { ...HEADERS, ...(cookie ? { cookie } : {}) },
           redirect: 'manual',
           signal: ctrl.signal,
@@ -202,6 +253,11 @@ class SsoSession {
       const loc = res.headers.get('location');
       if (res.status >= 300 && res.status < 400 && loc) {
         current = new URL(loc, current).toString();
+        // 301/302/303 按浏览器语义转 GET 并丢弃 body；否则预登录 POST 的跳转会带着旧表单打到 ssoLogin.htm
+        if ((res.status === 301 || res.status === 302 || res.status === 303) && method !== 'GET') {
+          method = 'GET';
+          body = undefined;
+        }
         continue;
       }
       return res;
@@ -209,9 +265,12 @@ class SsoSession {
     throw new Error(`跳转次数超过 ${MAX_REDIRECT_HOPS} 次（起始 ${url}）`);
   }
 
-  async text(url: string, init: { method?: string; body?: string } = {}): Promise<string> {
+  async page(
+    url: string,
+    init: { method?: string; body?: string } = {},
+  ): Promise<{ html: string; url: string; status: number }> {
     const res = await this.open(url, init);
-    return await res.text();
+    return { html: await res.text(), url: res.url || url, status: res.status };
   }
 
   /** 最终 cookie 头：只保留 ele.me / alibaba 域且有值的（与 Python 的过滤逐字一致）。 */
@@ -267,16 +326,36 @@ export class AeolusLoginService {
     const s = new SsoSession();
 
     // [1] 登录页（同一会话拿 rsaPublicKey + JSESSIONID）
-    let html: string;
+    // 上游新增 preLogin2.htm 预登录：入口 302 到预登录页，浏览器自动 POST PreLoginAction
+    // 表单拿到 preLoginKey 后再 302 到 ssoLogin.htm；rsaPublicKey 只在后者里。
+    let page: { html: string; url: string; status: number };
     try {
-      html = await s.text(PAGE_URL);
+      page = await s.page(PAGE_URL);
     } catch (ex) {
       throw describeNetError('登录页请求失败', ex);
     }
-    const pub = /'rsaPublicKey'\s*:\s*'([0-9a-fA-F]+)'/.exec(html)?.[1];
-    if (!pub) throw new Error('未从登录页解析到 rsaPublicKey');
-    const csrf = /'_sso_csrftoken_'\s*:\s*'([0-9A-Za-z]+)'/.exec(html)?.[1] ?? '';
-    const umid = /'umidTokenId'\s*:\s*'([0-9A-Za-z]+)'/.exec(html)?.[1] ?? '';
+    let info = parseLoginPage(page.html);
+    if (!info.rsaPublicKey && info.preLoginUmid) {
+      try {
+        // form action="" → 提交到预登录页自身；302 后自动转 GET 跟随到 ssoLogin.htm
+        page = await s.page(page.url, {
+          method: 'POST',
+          body: buildPreLoginBody(info.preLoginUmid),
+        });
+      } catch (ex) {
+        throw describeNetError('预登录请求失败', ex);
+      }
+      info = parseLoginPage(page.html);
+    }
+    const pub = info.rsaPublicKey;
+    if (!pub) {
+      throw new Error(
+        `未从登录页解析到 rsaPublicKey（url=${page.url}, status=${page.status}, ` +
+          `html=${page.html.slice(0, 200).replace(/\s+/g, ' ')}）`,
+      );
+    }
+    const csrf = info.csrf ?? '';
+    const umid = info.umid ?? '';
 
     // [2] RSA 加密账号 / 密码
     const ea = rsaEncryptJs(encodeURIComponentLoose(account), pub);
