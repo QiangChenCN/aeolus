@@ -78,13 +78,53 @@
         </div>
       </el-collapse-transition>
     </el-card>
+
+    <!-- 上游要求 MFA 二次验证时，弹窗输入验证码，由后端沿用挂起会话完成认证 -->
+    <el-dialog
+      v-model="mfa.visible"
+      title="风神 MFA 二次验证"
+      width="440px"
+      :close-on-click-modal="false"
+      @closed="resetMfa"
+    >
+      <div class="mfa-tip">{{ mfa.hint || '上游要求二次验证，请输入已发送至绑定手机/邮箱的验证码' }}</div>
+      <el-form label-width="80px" class="form" @submit.prevent="submitMfa">
+        <el-form-item v-if="mfa.authnTypes.length > 1" label="验证方式">
+          <el-select v-model="mfa.authnType" class="inp">
+            <el-option v-for="t in mfa.authnTypes" :key="t" :label="mfaTypeLabel(t)" :value="t" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="验证码">
+          <el-input
+            v-model="mfa.code"
+            placeholder="请输入验证码"
+            class="inp"
+            maxlength="12"
+            @keyup.enter="submitMfa"
+          />
+        </el-form-item>
+      </el-form>
+      <div v-if="mfa.error" class="mfa-err">{{ mfa.error }}</div>
+      <template #footer>
+        <el-button @click="mfa.visible = false">取消</el-button>
+        <el-button type="primary" :loading="mfa.submitting" @click="submitMfa">确认验证</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue';
-import { fetchAeolusCreds, saveAeolusCreds, logoutAeolus, testAeolusCreds } from '@shared/api/dashboards.js';
+import {
+  fetchAeolusCreds,
+  saveAeolusCreds,
+  logoutAeolus,
+  testAeolusCreds,
+  verifyAeolusMfa,
+} from '@shared/api/dashboards.js';
 
+const MFA_LABELS = { SMS: '短信验证码', EMAIL: '邮箱验证码', TOTP: '动态口令' };
+function mfaTypeLabel(t) { return MFA_LABELS[t] || t; }
 
 const masked = reactive({ ok: true, hasAccount: false, hasPassword: false, account: '', accountHint: undefined, source: 'none' });
 const form = reactive({ account: '', password: '' });
@@ -94,6 +134,10 @@ const editing = ref(false);
 const verifying = ref(false);
 // state: idle | running | ok | fail
 const verify = reactive({ state: 'idle', message: '', detail: '', checkedAt: '' });
+const mfa = reactive({
+  visible: false, sessionId: '', authnTypes: [], authnType: '', hint: '',
+  code: '', submitting: false, error: '',
+});
 
 const statusClass = computed(() => {
   if (masked.hasAccount && masked.hasPassword) return 'status--ok';
@@ -148,9 +192,19 @@ async function save() {
   }
 }
 
+function showVerifySuccess(d) {
+  verify.state = 'ok';
+  const sec = ((d.elapsed_ms || 0) / 1000).toFixed(1);
+  verify.message = `验证通过：已成功获取登录 cookie（长度 ${d.cookie_len ?? '-'}${
+    d.has_mozi_token ? '，含 MOZI_TOKEN' : ''
+  }，耗时 ${sec}s）`;
+  verify.detail = d.saved ? '新 cookie 已落盘，后续取数可直接复用。' : '';
+  verify.checkedAt = new Date().toLocaleString('zh-CN');
+}
+
 /**
  * 用已保存凭据跑一遍完整 SSO 登录 + cookie 探活，确认账号密码设置正确。
- * 后端验证通过会把新 cookie 落盘，取数链可直接复用，无需再登一次。
+ * 上游要求 MFA 时弹出验证码窗口，由后端沿用挂起会话完成认证并落盘 cookie。
  */
 async function runVerify() {
   if (verifying.value) return;
@@ -161,19 +215,25 @@ async function runVerify() {
   try {
     const r = await testAeolusCreds();
     const d = (r && r.data) || r || {};
+    if (d.need_mfa) {
+      mfa.visible = true;
+      mfa.sessionId = d.mfa_session_id || '';
+      mfa.authnTypes = Array.isArray(d.mfa_types) && d.mfa_types.length ? d.mfa_types : ['SMS'];
+      mfa.authnType = mfa.authnTypes[0];
+      mfa.hint = d.mfa_hint || '';
+      mfa.code = '';
+      mfa.error = '';
+      verify.state = 'idle';
+      return;
+    }
     if (d.ok) {
-      verify.state = 'ok';
-      const sec = ((d.elapsed_ms || 0) / 1000).toFixed(1);
-      verify.message = `验证通过：已成功获取登录 cookie（长度 ${d.cookie_len ?? '-'}${
-        d.has_mozi_token ? '，含 MOZI_TOKEN' : ''
-      }，耗时 ${sec}s）`;
-      verify.detail = d.saved ? '新 cookie 已落盘，后续取数可直接复用。' : '';
+      showVerifySuccess(d);
     } else {
       verify.state = 'fail';
       verify.message = `验证失败：${d.error || '未知错误'}`;
       verify.detail = '';
+      verify.checkedAt = new Date().toLocaleString('zh-CN');
     }
-    verify.checkedAt = new Date().toLocaleString('zh-CN');
   } catch (e) {
     verify.state = 'fail';
     verify.message = `验证失败：${e.message || '请求异常'}`;
@@ -181,6 +241,41 @@ async function runVerify() {
   } finally {
     verifying.value = false;
   }
+}
+
+async function submitMfa() {
+  if (mfa.submitting) return;
+  const code = mfa.code.trim();
+  if (!code) { mfa.error = '请输入验证码'; return; }
+  mfa.submitting = true;
+  mfa.error = '';
+  try {
+    const r = await verifyAeolusMfa({
+      sessionId: mfa.sessionId,
+      authnType: mfa.authnType,
+      verifyCode: code,
+    });
+    const d = (r && r.data) || r || {};
+    if (d.ok) {
+      mfa.visible = false;
+      showVerifySuccess(d);
+    } else {
+      mfa.error = d.error || '验证失败，请重试';
+    }
+  } catch (e) {
+    mfa.error = e.message || '请求异常';
+  } finally {
+    mfa.submitting = false;
+  }
+}
+
+function resetMfa() {
+  mfa.sessionId = '';
+  mfa.authnTypes = [];
+  mfa.authnType = '';
+  mfa.hint = '';
+  mfa.code = '';
+  mfa.error = '';
 }
 
 async function logout() {
@@ -242,4 +337,6 @@ onMounted(load);
 .form-wrap { margin-top: var(--sp-8); }
 .form { margin-top: var(--sp-8); }
 .inp { max-width: 360px; }
+.mfa-tip { margin-bottom: var(--sp-12); font-size: var(--el-font-size-small); color: var(--el-text-color-regular); }
+.mfa-err { margin-top: var(--sp-4); font-size: var(--el-font-size-small); color: var(--el-color-danger); }
 </style>

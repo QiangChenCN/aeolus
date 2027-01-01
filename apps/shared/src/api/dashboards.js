@@ -417,6 +417,10 @@ export function logoutAeolus() { return request('/fetch/settings/aeolus/logout',
 export function testAeolusCreds({ account, password } = {}) {
   return request('/fetch/settings/aeolus/test', j({ account, password }));
 }
+// MFA 二次验证：need_mfa 时弹窗输入验证码，后端沿用挂起的 SSO 会话完成交接。
+export function verifyAeolusMfa({ sessionId, authnType, verifyCode } = {}) {
+  return request('/fetch/settings/aeolus/mfa/verify', j({ sessionId, authnType, verifyCode }));
+}
 
 /* ============ MinIO 图床设置 ============ */
 export function fetchMinioConfig() { return request('/media/minio'); }

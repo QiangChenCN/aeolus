@@ -481,6 +481,22 @@ export class FetchController {
   }
 
   /**
+   * 风神 MFA 二次验证：上游对服务器出口要求验证码时，`settings/aeolus/test` 会返回
+   * `need_mfa=true` 与 `mfa_session_id`；管理员在弹窗输入验证码后调本接口，后端沿用同一
+   * SSO 会话完成 MFA 与票据交接，成功后 cookie 落盘供取数复用。
+   */
+  @RequirePerm('admin:aeolus')
+  @Post('settings/aeolus/mfa/verify')
+  async aeolusMfaVerify(
+    @Body() b: { sessionId?: unknown; authnType?: unknown; verifyCode?: unknown },
+  ) {
+    return this.aeolusCookie.verifyMfa(
+      typeof b?.sessionId === 'string' ? b.sessionId.trim() : '',
+      { authnType: b?.authnType, verifyCode: b?.verifyCode },
+    );
+  }
+
+  /**
    * 退出风神登录态（系统设置「账号设置」→ 退出登录）。只清除本地 SSO cookie 会话，
    * 不删除账号密码；下次取数会自动用已保存凭据重登。
    */

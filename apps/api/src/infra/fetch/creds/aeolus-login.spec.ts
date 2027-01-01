@@ -1,7 +1,9 @@
 import {
+  AeolusLoginService,
   buildPreLoginBody,
   encodeURIComponentLoose,
   parseLoginPage,
+  parseMfaPage,
   rsaEncryptJs,
 } from './aeolus-login.service.js';
 
@@ -157,5 +159,99 @@ describe('preLogin2.htm 预登录流程解析', () => {
         '&trustEnvTokenErrorInfo=&caLoginKey=&umidTokenId=Ta0b345d934e0a793fa88612068eec5ea' +
         '&disableCert=true&alipayFaceMetaInfo=&awscUmidToken=',
     );
+  });
+});
+
+describe('MFA 二次验证分段登录', () => {
+  it('parseMfaPage 解析 mfaAuthn.htm 的 ssoConfig 与 queryString', () => {
+    const html = `window.ssoConfig = {
+      'mfaAuthnTypes': ['SMS'],
+      '_sso_csrftoken_': 'CSRF123',
+      'phone': '13812345678',
+    }`;
+    expect(
+      parseMfaPage(
+        html,
+        'https://mozi-login.alibaba-inc.com/mfa/mfaAuthn.htm?APP_NAME=LOGISTICS_COMPANY&mfaAuthnTypes=SMS',
+      ),
+    ).toEqual({
+      authnTypes: ['SMS'],
+      queryString: 'APP_NAME=LOGISTICS_COMPANY&mfaAuthnTypes=SMS',
+      csrf: 'CSRF123',
+      phone: '13812345678',
+      email: '',
+    });
+  });
+
+  it('beginLogin 挂起 MFA 会话，finishMfa 提交验证码并完成票据交接', async () => {
+    const M = 'c1ab'.repeat(128);
+    const calls: Array<{ url: string; method: string; body?: string }> = [];
+    const spy = jest.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = String(init?.method || 'GET');
+      const body = typeof init?.body === 'string' ? init.body : undefined;
+      calls.push({ url, method, body });
+      const json = (obj: unknown) =>
+        new Response(JSON.stringify(obj), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        });
+      if (method === 'GET' && (url.includes('mozi-login.alibaba-inc.com/?') || url.includes('ssoLogin.htm'))) {
+        return new Response(
+          `window.ssoConfig = { 'rsaPublicKey': '${M}', '_sso_csrftoken_': 'CS', 'umidTokenId': 'UM' }`,
+        );
+      }
+      if (url.includes('/rpc/login/doLogin.json')) {
+        return json({
+          content: {
+            type: 'redirect',
+            extInfo: { redirectURL: '/mfa/mfaAuthn.htm?APP_NAME=LOGISTICS_COMPANY&mfaAuthnTypes=SMS' },
+          },
+        });
+      }
+      if (url.includes('/mfa/mfaAuthn.htm')) {
+        return new Response(
+          `window.ssoConfig = { 'mfaAuthnTypes': ['SMS'], '_sso_csrftoken_': 'CS', 'phone': '13812345678' }`,
+        );
+      }
+      if (url.includes('/rpc/mfa/doSecondAuthn.json')) {
+        return json({
+          content: {
+            type: 'redirect',
+            extInfo: { redirectURL: 'https://aeolus.ele.me/sendBucSSOToken.do?SSO_TOKEN=abc' },
+          },
+        });
+      }
+      if (url.includes('sendBucSSOToken.do')) {
+        return new Response('', {
+          status: 302,
+          headers: {
+            location: 'https://aeolus.ele.me',
+            'set-cookie': 'AEOLUS_MOZI_TOKEN=tok123; Domain=ele.me',
+          },
+        });
+      }
+      return new Response('ok');
+    });
+    try {
+      const svc = new AeolusLoginService(
+        { get: () => undefined } as never,
+        { read: () => ({ account: 'u', password: 'p' }) } as never,
+      );
+      const start = await svc.beginLogin();
+      expect(start.status).toBe('mfa');
+      if (start.status !== 'mfa') throw new Error('unreachable');
+      expect(start.authnTypes).toEqual(['SMS']);
+      expect(start.hint).toContain('138****5678');
+
+      const cookie = await svc.finishMfa(start.sessionId, { verifyCode: '654321' });
+      expect(cookie).toContain('AEOLUS_MOZI_TOKEN=tok123');
+      const mfaCall = calls.find((c) => c.url.includes('doSecondAuthn.json'));
+      expect(mfaCall?.method).toBe('POST');
+      expect(mfaCall?.url).toContain('?APP_NAME=LOGISTICS_COMPANY&mfaAuthnTypes=SMS');
+      expect(mfaCall?.body).toContain('_sso_csrftoken_=CS&authnType=SMS&verifyCode=654321');
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
