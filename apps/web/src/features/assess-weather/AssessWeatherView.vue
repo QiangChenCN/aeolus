@@ -1,153 +1,148 @@
 <template>
-  <div class="awv">
-    <div class="awv-bar">
-      <h1 class="v-title">天气设置</h1>
-      <el-date-picker
-        v-model="month" type="month" value-format="YYYY-MM"
-        placeholder="选择月份" class="awv-month" @change="onMonthChange"
-      />
-      <span class="sp" />
-      <span v-if="savedInfo" class="awv-saved">已保存</span>
-      <span v-if="updatedAt" class="awv-updated">最后更新：{{ updatedAt }}（{{ updatedBy || '—' }}）</span>
-      <el-button type="primary" :loading="saving" @click="save">保存设置</el-button>
-    </div>
-
-    <!-- ① 天气等级设置：独立的天气等级标签库，与下方两张卡片互不影响 -->
-    <el-card class="awv-card" shadow="never">
-      <template #header>
-        <div class="awv-head">
-          <span class="awv-card-h">天气等级设置</span>
-        </div>
+  <div class="as-page as-aw">
+    <AssessPageHeader
+      v-model:month="month"
+      title="天气设置"
+      :saving="saving"
+      :saved="savedInfo"
+      :updated-at="updatedAt"
+      :updated-by="updatedBy"
+      @month-change="onMonthChange"
+      @save="save"
+    >
+      <template #lead>
+        <span class="as-aw-flow">
+          <span class="as-aw-flow__step">1 等级库</span>
+          <span class="as-aw-flow__arrow">→</span>
+          <span class="as-aw-flow__step">2 标签映射</span>
+          <span class="as-aw-flow__arrow">→</span>
+          <span class="as-aw-flow__step">3 分层判定链</span>
+        </span>
       </template>
+    </AssessPageHeader>
 
-      <div class="awv-tags">
-        <template v-for="(t, i) in gradeTags" :key="t.__id">
-          <el-input
-            v-if="editingIdx === i" v-model="editVal"
-            maxlength="20" class="awv-tag-input" placeholder="等级名称"
-            @keyup.enter="commitEdit(i)" @blur="commitEdit(i)"
-          />
-          <el-tag
-            v-else :type="TAG_TYPE[i % TAG_TYPE.length]" effect="light"
-            class="awv-tag" closable @close="confirmRemove(i)" @click="startEdit(i)"
-          >{{ t.name }}</el-tag>
-        </template>
-        <el-input
-          v-if="inputVisible" ref="gradeAddEl" v-model="inputVal"
-          maxlength="20" class="awv-tag-input" placeholder="等级名称"
-          @keyup.enter="commitAdd" @blur="commitAdd"
-        />
-        <el-button v-else class="awv-tag-add" @click="showAdd">+ 新增等级</el-button>
-      </div>
-    </el-card>
-
-    <!-- ② 天气标签设置：独立维护的标签清单（手工标签 + 等级），与③互不影响 -->
-    <el-card class="awv-card" shadow="never">
-      <template #header>
-        <div class="awv-head">
-          <span class="awv-card-h">天气标签设置</span>
-          <span class="sp" />
-          <el-button type="primary" plain @click="addTag">+ 添加标签</el-button>
-        </div>
-      </template>
-
-      <el-empty v-if="tagRows.length === 0" description="尚未配置天气标签，请点击「+ 添加标签」" :image-size="72" />
-      <el-table v-else :data="tagRows" border row-key="__id" class="awv-table" style="width: 520px">
-        <el-table-column label="天气标签" min-width="240" align="center">
-          <template #default="{ row }">
-            <div class="awv-label-cell">
-              <el-input v-model="row.label" maxlength="20" placeholder="如 正常天" class="awv-center-input" />
-            </div>
+    <div class="as-aw-scroll">
+      <!-- ① 天气等级设置：独立的天气等级标签库 -->
+      <AssessSectionCard title="① 天气等级设置" :notice="`维护可用等级（${gradeTags.length} 个），供下一步标签映射引用`">
+        <div class="as-aw-tags">
+          <template v-for="(t, i) in gradeTags" :key="t.__id">
+            <el-input
+              v-if="editingIdx === i" v-model="editVal"
+              maxlength="20" class="as-aw-tag-input" placeholder="等级名称"
+              @keyup.enter="commitEdit(i)" @blur="commitEdit(i)"
+            />
+            <el-tag
+              v-else :type="TAG_TYPE[i % TAG_TYPE.length]" effect="light"
+              class="as-aw-tag" closable @close="confirmRemove(i)" @click="startEdit(i)"
+            >{{ t.name }}</el-tag>
           </template>
-        </el-table-column>
-        <el-table-column label="天气等级" min-width="200" align="center">
-          <template #default="{ row }">
+          <el-input
+            v-if="inputVisible" ref="gradeAddEl" v-model="inputVal"
+            maxlength="20" class="as-aw-tag-input" placeholder="等级名称"
+            @keyup.enter="commitAdd" @blur="commitAdd"
+          />
+          <el-button v-perm="'config:write'" v-else class="as-aw-tag-add" @click="showAdd">
+            + 新增等级
+          </el-button>
+        </div>
+      </AssessSectionCard>
+
+      <!-- ② 天气标签设置：把气象标签映射到等级 -->
+      <AssessSectionCard title="② 天气标签设置" :notice="`${tagRows.length} 条映射，判定条件中的标签取自此处`">
+        <template #actions>
+          <el-button v-perm="'config:write'" type="primary" plain @click="addTag">+ 添加标签</el-button>
+        </template>
+
+        <el-empty v-if="tagRows.length === 0" description="尚未配置天气标签，请点击「+ 添加标签」" :image-size="72" />
+        <div v-else class="as-aw-map">
+          <div v-for="(r, i) in tagRows" :key="r.__id" class="as-aw-map-row">
+            <span class="as-aw-map__idx as-mono">{{ i + 1 }}</span>
+            <el-input v-model="r.label" maxlength="20" placeholder="如 正常天" class="as-aw-map__label" @change="resetSaved" />
+            <span class="as-aw-map__arrow">映射到等级</span>
             <el-select
-              v-model="row.name" filterable
-              class="awv-full" placeholder="选择天气等级设置中的标签"
+              v-model="r.name" filterable placeholder="选择天气等级设置中的标签"
+              class="as-aw-map__grade" @change="resetSaved"
             >
               <el-option v-for="g in gradeTags" :key="g.__id" :label="g.name" :value="g.name" />
             </el-select>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="80" align="center">
-          <template #default="{ $index }">
-            <el-button link type="danger" @click="removeTag($index)">删除</el-button>
-          </template>
-        </el-table-column>
-      </el-table>
-    </el-card>
-
-    <!-- ③ 天气分层设置：独立维护判定链（等级 + 指标/判定符/阈值 + 顺序）→ 考核看板按此判定当天天气档位 -->
-    <el-card class="awv-card" shadow="never">
-      <template #header>
-        <div class="awv-head">
-          <span class="awv-card-h">天气分层设置</span>
-          <span v-if="!configured" class="awv-warn">{{ month }} 月份尚未保存判定链，看板天气等级将为空（评分按不区分天气处理），保存后生效</span>
-          <span class="sp" />
-          <el-button type="primary" plain @click="addTier">+ 添加分层</el-button>
+            <el-button v-perm="'config:write'" link type="danger" @click="removeTag(i)">删除</el-button>
+          </div>
         </div>
-      </template>
+      </AssessSectionCard>
 
-      <el-table v-if="tiers.length" :data="tiers" border row-key="__id" class="awv-table awv-tiers" style="width: 850px">
-        <el-table-column label="天气分层" width="140" align="center">
-          <template #default="{ row, $index }">
-            <div class="awv-label-cell">
-              <el-input v-model="row.name" maxlength="20" placeholder="如 正常天" class="awv-center-input" />
+      <!-- ③ 天气分层设置：按卡片顺序自上而下判定当天天气档位 -->
+      <AssessSectionCard
+        title="③ 天气分层设置"
+        :notice="!configured ? `${month} 月份尚未保存判定链，看板天气等级将为空（评分按不区分天气处理），保存后生效` : `按序号自上而下判定（${tiers.length} 层）`"
+      >
+        <template #actions>
+          <el-button v-perm="'config:write'" type="primary" plain @click="addTier">+ 添加分层</el-button>
+        </template>
+
+        <el-empty v-if="!tiers.length" description="尚未配置天气分层，请点击「+ 添加分层」；未配置时看板不判定天气分层" :image-size="72" />
+        <div v-else class="as-aw-tiers">
+          <div v-for="(t, i) in tiers" :key="t.__id" class="as-aw-tier">
+            <div class="as-aw-tier__head">
+              <span class="as-aw-tier__order">{{ i + 1 }}</span>
+              <el-input v-model="t.name" maxlength="20" placeholder="如 正常天" class="as-aw-tier__name" @change="resetSaved" />
+              <span class="as-meta">第 {{ i + 1 }} 顺位判定</span>
+              <div class="as-aw-tier__ops">
+                <el-button v-perm="'config:write'" link :disabled="i === 0" @click="move(i, -1)">上移</el-button>
+                <el-button v-perm="'config:write'" link :disabled="i === tiers.length - 1" @click="move(i, 1)">下移</el-button>
+                <el-button v-perm="'config:write'" link type="danger" @click="removeTier(i)">删除</el-button>
+              </div>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="判定条件" min-width="520" align="center">
-          <template #default="{ row }">
-            <div class="awv-conds">
-              <div v-for="(c, ci) in row.conditions" :key="c.__cid" class="awv-cond-row">
-                <span class="awv-join">{{ ci === 0 ? '当' : (row.logic === 'or' ? '或' : '且') }}</span>
+
+            <div class="as-aw-conds">
+              <div v-for="(c, ci) in t.conditions" :key="c.__cid" class="as-aw-cond">
+                <span class="as-aw-cond__join">{{ ci === 0 ? '当' : (t.logic === 'or' ? '或' : '且') }}</span>
                 <el-select
                   v-model="c.tags" multiple filterable collapse-tags collapse-tags-tooltip
-                  placeholder="勾选天气标签" class="awv-cond-grades"
+                  placeholder="勾选天气标签" class="as-aw-cond__tags" @change="resetSaved"
                 >
-                  <el-option v-for="t in tagOptions" :key="t.v" :label="t.l" :value="t.v" />
+                  <el-option v-for="tag in tagOptions" :key="tag.v" :label="tag.l" :value="tag.v" />
                 </el-select>
-                <span class="awv-cond-unit">占比</span>
-                <el-select v-model="c.cmp" placeholder="判定符" class="awv-cond-cmp">
+                <span class="as-unit">占比</span>
+                <el-select v-model="c.cmp" placeholder="判定符" class="as-aw-cond__cmp" @change="resetSaved">
                   <el-option v-for="x in CMPS" :key="x.v" :label="x.l" :value="x.v" />
                 </el-select>
                 <el-input-number
                   v-model="c.value" :min="0" :max="100" :precision="2"
-                  :controls="false" class="awv-cond-val" placeholder="阈值"
+                  :controls="false" class="as-aw-cond__val" placeholder="阈值" @change="resetSaved"
                 />
-                <span class="awv-cond-unit">%</span>
-                <el-button link type="danger" :disabled="row.conditions.length <= 1" @click="removeCond(row, ci)">删除</el-button>
-              </div>
-              <div class="awv-cond-ops">
-                <el-button link type="primary" :disabled="row.conditions.length >= 10" @click="addCond(row)">+ 添加条件</el-button>
-                <span v-if="!tagOptions.length" class="awv-warn">请先在上方「天气标签设置」添加天气标签</span>
-                <el-select v-if="row.conditions.length > 1" v-model="row.logic" class="awv-logic" size="small">
-                  <el-option label="满足全部条件（且）" value="and" />
-                  <el-option label="满足任一条件（或）" value="or" />
-                </el-select>
+                <span class="as-unit">%</span>
+                <el-button
+                  v-perm="'config:write'" link type="danger" :disabled="t.conditions.length <= 1"
+                  @click="removeCond(t, ci)"
+                >删除</el-button>
               </div>
             </div>
-          </template>
-        </el-table-column>
-        <el-table-column label="操作" width="150" align="center" fixed="right">
-          <template #default="{ $index }">
-            <div class="awv-ops">
-              <el-button link :disabled="$index === 0" @click="move($index, -1)">上移</el-button>
-              <el-button link :disabled="$index === tiers.length - 1" @click="move($index, 1)">下移</el-button>
-              <el-button link type="danger" @click="removeTier($index)">删除</el-button>
+
+            <div class="as-aw-tier__foot">
+              <el-button
+                v-perm="'config:write'" link type="primary" :disabled="t.conditions.length >= 10"
+                @click="addCond(t)"
+              >+ 添加条件</el-button>
+              <span v-if="!tagOptions.length" class="as-inline-warn">请先在上方「天气标签设置」添加天气标签</span>
+              <el-select v-if="t.conditions.length > 1" v-model="t.logic" class="as-aw-logic" size="small" @change="resetSaved">
+                <el-option label="满足全部条件（且）" value="and" />
+                <el-option label="满足任一条件（或）" value="or" />
+              </el-select>
             </div>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-empty v-else description="尚未配置天气分层，请点击「+ 添加分层」；未配置时看板不判定天气分层" :image-size="72" />
-    </el-card>
+          </div>
+        </div>
+      </AssessSectionCard>
+    </div>
   </div>
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
+
+import AssessPageHeader from '../../components/assess/AssessPageHeader.vue';
+import AssessSectionCard from '../../components/assess/AssessSectionCard.vue';
+import { useAssessMeta, fmtTime } from '../../components/assess/useAssessMeta.js';
 import { fetchWeatherLayering, saveWeatherLayering } from '@shared/api/dashboards.js';
 
 /* 天气标签配色（按严重度循环）：与考核看板 WEATHER_TAG 的四级配色一致 */
@@ -161,12 +156,8 @@ const CMPS = [
   { v: 'gt', l: '>' },
 ];
 
-const month = ref(currentMonth());
+const { month, saving, savedInfo, updatedAt, updatedBy, resetSaved, markSaved } = useAssessMeta();
 const configured = ref(false);
-const updatedAt = ref('');
-const updatedBy = ref('');
-const saving = ref(false);
-const savedInfo = ref(false);
 /* ① 天气等级设置：独立的等级标签库（只有名称，不影响下面两卡） */
 const gradeTags = ref([]);
 /* ② 天气标签设置：独立的标签行（手工标签 + 等级），不参与判定 */
@@ -193,19 +184,12 @@ const inputVisible = ref(false);
 const inputVal = ref('');
 const gradeAddEl = ref(null);
 
-function currentMonth() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}`;
-}
-
-
 /* —— ① 天气等级设置（独立标签库） —— */
 function startEdit(i) {
   editingIdx.value = i;
   editVal.value = gradeTags.value[i].name;
   nextTick(() => {
-    const el = document.querySelector('.awv-tag-input input');
+    const el = document.querySelector('.as-aw-tag-input input');
     if (el) el.focus();
   });
 }
@@ -216,6 +200,7 @@ function commitEdit(i) {
   if (v && !gradeTags.value.some((t, k) => k !== i && t.name === v)) gradeTags.value[i].name = v;
   editingIdx.value = -1;
   editVal.value = '';
+  resetSaved();
 }
 
 function showAdd() {
@@ -223,7 +208,7 @@ function showAdd() {
   nextTick(() => {
     if (gradeAddEl.value && gradeAddEl.value.focus) gradeAddEl.value.focus();
     else {
-      const el = document.querySelector('.awv-tags .awv-tag-input input');
+      const el = document.querySelector('.as-aw-tags .as-aw-tag-input input');
       if (el) el.focus();
     }
   });
@@ -237,6 +222,7 @@ function commitAdd() {
       ElMessage.warning(`天气等级「${v}」已存在`);
     } else {
       gradeTags.value.push({ __id: ++_rid, name: v });
+      resetSaved();
     }
   }
   inputVisible.value = false;
@@ -245,6 +231,7 @@ function commitAdd() {
 
 function removeGradeTag(i) {
   gradeTags.value.splice(i, 1);
+  resetSaved();
 }
 
 function confirmRemove(i) {
@@ -264,10 +251,12 @@ function addTag() {
   const used = new Set(tagRows.value.map((t) => t.name));
   const next = gradeTags.value.find((g) => !used.has(g.name));
   tagRows.value.push({ __id: ++_rid, label: '', name: next ? next.name : '' });
+  resetSaved();
 }
 
 function removeTag(i) {
   tagRows.value.splice(i, 1);
+  resetSaved();
 }
 
 /* —— ③ 天气分层设置（独立判定链，分层名称手工输入，每层可配多个条件） —— */
@@ -277,20 +266,24 @@ function newCond() {
 
 function addTier() {
   tiers.value.push({ __id: ++_rid, name: '', logic: 'and', conditions: [newCond()] });
+  resetSaved();
 }
 
 function removeTier(i) {
   tiers.value.splice(i, 1);
+  resetSaved();
 }
 
 function addCond(row) {
   if (row.conditions.length >= 10) return;
   row.conditions.push(newCond());
+  resetSaved();
 }
 
 function removeCond(row, i) {
   if (row.conditions.length <= 1) return;
   row.conditions.splice(i, 1);
+  resetSaved();
 }
 
 function move(i, d) {
@@ -298,11 +291,7 @@ function move(i, d) {
   if (j < 0 || j >= tiers.value.length) return;
   const arr = tiers.value;
   [arr[i], arr[j]] = [arr[j], arr[i]];
-}
-
-function fmtTime(v) {
-  if (!v) return '';
-  return String(v).replace('T', ' ').slice(0, 19);
+  resetSaved();
 }
 
 /* —— 未保存修改检测：加载/保存成功后的快照 vs 当前编辑态 —— */
@@ -379,7 +368,7 @@ async function load() {
     configured.value = !!(res && res.configured);
     updatedAt.value = fmtTime(res && res.updated_at);
     updatedBy.value = (res && res.updated_by) || '';
-    savedInfo.value = false;
+    resetSaved();
     editingIdx.value = -1;
     inputVisible.value = false;
     inputVal.value = '';
@@ -436,7 +425,7 @@ async function save() {
     if (!gradeNames.has(r.name)) { ElMessage.error(`天气标签第 ${i + 1} 行（${label}）：天气等级「${r.name}」已不在「天气等级设置」中，请重新选择`); return; }
   }
   saving.value = true;
-  savedInfo.value = false;
+  resetSaved();
   try {
     const res = await saveWeatherLayering(
       month.value,
@@ -451,8 +440,7 @@ async function save() {
       _savedTimer = setTimeout(() => { savedInfo.value = false; }, 3000);
       savedSnap.value = snap();
       configured.value = tiers.value.length > 0;
-      updatedAt.value = fmtTime(res.updated_at);
-      updatedBy.value = res.updated_by || '';
+      markSaved(res);
     } else if (res && res.error) {
       ElMessage.error(res.error);
     }
@@ -464,46 +452,50 @@ async function save() {
 }
 
 onMounted(load);
+onUnmounted(() => clearTimeout(_savedTimer));
 </script>
 
 <style scoped>
-.awv {
-  padding: var(--sp-20);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-12);
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
+.as-aw-flow { display: inline-flex; align-items: center; gap: var(--sp-6); font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
+.as-aw-flow__step { padding: 2px var(--sp-8); border-radius: var(--r-pill); background: var(--el-fill-color-light); }
+.as-aw-flow__arrow { color: var(--c-brand); }
+.as-aw-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-12); }
+.as-aw-tags { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.as-aw-tag { cursor: pointer; }
+.as-aw-tag-input { width: 140px; }
+.as-aw-tag-add { border-style: dashed; }
+.as-aw-map { display: flex; flex-direction: column; gap: var(--sp-8); }
+.as-aw-map-row {
+  display: flex; align-items: center; gap: var(--sp-10); flex-wrap: wrap;
+  padding: var(--sp-8) var(--sp-12); background: var(--el-fill-color-light);
+  border-radius: var(--el-border-radius-base);
 }
-.awv-bar { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
-.awv-bar .sp, .awv-head .sp { flex: 1; }
-.v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
-.awv-month { width: 150px; }
-.awv-card { width: 100%; box-sizing: border-box; }
-.awv-head { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
-.awv-card-h { font-weight: 600; }
-.awv-warn { font-size: var(--el-font-size-extra-small); color: var(--el-color-warning); }
-.awv-table { width: 100%; }
-.awv-label-cell { display: flex; align-items: center; gap: var(--sp-8); }
-.awv-conds { display: flex; flex-direction: column; gap: var(--sp-8); }
-.awv-cond-row { display: flex; align-items: center; gap: var(--sp-8); }
-.awv-join { flex: none; width: 24px; font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); text-align: center; }
-.awv-cond-grades { width: 176px; }
-.awv-cond-cmp { width: 110px; }
-.awv-cond-val { width: 72px; }
-.awv-cond-unit { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
-.awv-cond-ops { display: flex; align-items: center; gap: var(--sp-12); }
-.awv-ops { display: flex; align-items: center; justify-content: center; white-space: nowrap; }
-.awv-ops .el-button + .el-button { margin-left: 8px; }
-.awv-logic { width: 160px; }
-.awv-full :deep(.el-select__wrapper) { width: 100%; }
-.awv-full { width: 100%; }
-.awv-center-input :deep(.el-input__inner) { text-align: center; }
-.awv-tags { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
-.awv-tag { cursor: pointer; }
-.awv-tag-input { width: 140px; }
-.awv-tag-add { border-style: dashed; }
-.awv-saved { font-size: var(--el-font-size-extra-small); color: #1aac5a; }
-.awv-updated { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
+.as-aw-map__idx { width: 24px; flex: none; text-align: center; }
+.as-aw-map__label { width: 200px; }
+.as-aw-map__arrow { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); flex: none; }
+.as-aw-map__grade { width: 220px; }
+.as-aw-tiers { display: flex; flex-direction: column; gap: var(--sp-12); }
+.as-aw-tier {
+  border: 1px solid var(--el-border-color-lighter); border-radius: var(--el-border-radius-base);
+  padding: var(--sp-12); display: flex; flex-direction: column; gap: var(--sp-10);
+}
+.as-aw-tier__head { display: flex; align-items: center; gap: var(--sp-10); flex-wrap: wrap; }
+.as-aw-tier__order {
+  width: 24px; height: 24px; border-radius: 50%; flex: none;
+  background: var(--c-brand); color: var(--el-color-white); font-weight: var(--fw-semibold); font-size: var(--el-font-size-small);
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.as-aw-tier__name { width: 180px; }
+.as-aw-tier__ops { margin-left: auto; display: flex; gap: var(--sp-6); }
+.as-aw-conds { display: flex; flex-direction: column; gap: var(--sp-8); padding-left: var(--sp-12); }
+.as-aw-cond { display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
+.as-aw-cond__join {
+  width: 28px; flex: none; text-align: center; font-size: var(--el-font-size-extra-small);
+  color: var(--el-color-primary); font-weight: var(--fw-semibold);
+}
+.as-aw-cond__tags { width: 220px; }
+.as-aw-cond__cmp { width: 100px; }
+.as-aw-cond__val { width: 90px; }
+.as-aw-tier__foot { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; padding-left: var(--sp-12); }
+.as-aw-logic { width: 160px; margin-left: auto; }
 </style>

@@ -42,8 +42,10 @@ const activePath = computed({
 </script>
 
 <style scoped>
-.assess { display: flex; flex-direction: column; min-height: 100%; }
-.assess-bar { padding: var(--sp-12) var(--sp-20) 0; background: var(--el-bg-color); }
+.assess { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.assess-bar { padding: var(--sp-12) var(--sp-20) 0; background: var(--el-bg-color); flex: 0 0 auto; }
+/* 子页面根元素占满 tabs 以下空间，保证各页主从分区与内部滚动可用 */
+.assess > :not(.assess-bar) { flex: 1 1 auto; min-height: 0; }
 /* 内容区由 router-view 渲染，仅隐藏 tabs 自带内容区；标签栏走 Element Plus 默认样式 */
 .assess-tabs :deep(.el-tabs__content) { display: none; }
 </style>

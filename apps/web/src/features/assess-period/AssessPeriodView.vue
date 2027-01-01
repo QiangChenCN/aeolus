@@ -1,41 +1,76 @@
 <template>
-  <div class="apv">
-    <div class="apv-bar">
-      <h1 class="v-title">时段设置</h1>
-      <el-date-picker
-        v-model="month" type="month" value-format="YYYY-MM"
-        placeholder="选择月份" class="apv-month" @change="load"
-      />
-      <span class="sp" />
-      <span v-if="savedInfo" class="apv-saved">已保存</span>
-      <span v-if="updatedAt" class="apv-updated">最后更新：{{ updatedAt }}（{{ updatedBy || '—' }}）</span>
-      <el-button v-perm="'config:write'" type="primary" :loading="saving" :disabled="!editable" @click="save">保存设置</el-button>
-    </div>
+  <div class="as-page as-ap">
+    <AssessPageHeader
+      v-model:month="month"
+      title="时段设置"
+      :saving="saving"
+      :saved="savedInfo"
+      :updated-at="updatedAt"
+      :updated-by="updatedBy"
+      :save-disabled="!editable"
+      @month-change="load"
+      @save="save"
+    >
+      <template #meta>
+        <span v-if="rows.length" class="as-pill" :class="weightOk ? 'as-pill--info' : 'as-pill--warn'">
+          权重合计 {{ weightTotal }}%
+        </span>
+      </template>
+    </AssessPageHeader>
 
-    <el-card class="apv-card" shadow="never">
-      <template #header>
-        <span class="apv-card-h">考核时段（{{ rows.length }} 个）</span>
-        <span v-if="!configured" class="apv-warn">{{ month }} 月份尚未保存过配置，请添加时段或复制上月配置，保存后生效</span>
-        <span v-if="!editable" class="apv-warn">历史月份只读，不可修改</span>
-        <div class="apv-tools">
-          <el-button v-perm="'config:write'" type="primary" :disabled="!editable" @click="copyPrevMonth">复制上月配置</el-button>
-        </div>
+    <!-- 时间轴：直观看到当天时段划分、顺序与衔接 -->
+    <AssessSectionCard title="时段分布" :fill="false">
+      <template #notice>
+        <span v-if="!configured" class="as-pill as-pill--warn">
+          {{ month }} 月份尚未保存过配置，请添加时段或复制上月配置，保存后生效
+        </span>
+        <span v-if="!editable" class="as-pill as-pill--info">历史月份只读，不可修改</span>
+      </template>
+      <template #actions>
+        <el-button
+          v-perm="'config:write'" type="primary" plain
+          :disabled="!editable" @click="copyPrevMonth"
+        >复制上月配置</el-button>
       </template>
 
-      <el-table :data="rows" border height="100%" row-key="id" class="apv-table">
+      <div v-if="timeline.length" class="as-ap-timeline">
+        <div class="as-ap-track">
+          <div
+            v-for="seg in timeline" :key="seg.id"
+            class="as-ap-seg" :style="{ left: seg.left + '%', width: seg.width + '%' }"
+            :title="seg.tip"
+          >
+            <span class="as-ap-seg__name">{{ seg.name || '未命名' }}</span>
+            <span class="as-ap-seg__time">{{ seg.start }}–{{ seg.end }}{{ seg.nextDay ? '（次日）' : '' }}</span>
+          </div>
+        </div>
+        <div class="as-ap-scale">
+          <span>00:00</span><span>06:00</span><span>12:00</span><span>18:00</span><span>24:00</span>
+        </div>
+        <div v-if="gapHints.length" class="as-ap-hints">
+          <span v-for="(h, i) in gapHints" :key="i" class="as-inline-warn">{{ h }}</span>
+        </div>
+      </div>
+      <div v-else class="as-empty">暂无时段，点击下方「+ 添加时段」或「复制上月配置」开始设置</div>
+    </AssessSectionCard>
+
+    <!-- 时段明细：保留全部字段编辑、排序与删除 -->
+    <AssessSectionCard :title="`考核时段明细（${rows.length} 个）`" fill>
+      <el-table :data="rows" border height="100%" row-key="id" class="as-table as-table--fill">
         <el-table-column label="序号" width="64" align="center">
-          <template #default="{ $index }"><span class="apv-idx">{{ $index + 1 }}</span></template>
+          <template #default="{ $index }"><span class="as-mono">{{ $index + 1 }}</span></template>
         </el-table-column>
         <el-table-column label="时段名称" min-width="150">
           <template #default="{ row }">
-            <el-input v-model="row.name" :disabled="!editable" placeholder="如 午高峰" maxlength="20" />
+            <el-input v-model="row.name" :disabled="!editable" placeholder="如 午高峰" maxlength="20" @change="resetSaved" />
           </template>
         </el-table-column>
         <el-table-column label="开始时间" min-width="126" align="center">
           <template #default="{ row }">
             <el-time-picker
               v-model="row.start" format="HH:mm" value-format="HH:mm"
-              :clearable="false" :disabled="!editable" placeholder="HH:mm" class="apv-time"
+              :clearable="false" :disabled="!editable" placeholder="HH:mm" class="as-ap-time"
+              @change="resetSaved"
             />
           </template>
         </el-table-column>
@@ -43,18 +78,19 @@
           <template #default="{ row }">
             <el-time-picker
               v-model="row.end" format="HH:mm" value-format="HH:mm"
-              :clearable="false" :disabled="!editable" placeholder="HH:mm" class="apv-time"
+              :clearable="false" :disabled="!editable" placeholder="HH:mm" class="as-ap-time"
+              @change="resetSaved"
             />
           </template>
         </el-table-column>
         <el-table-column label="时段时长(h)" min-width="112" align="center">
-          <template #default="{ row }"><span class="apv-dur">{{ durationLabel(row) }}</span></template>
+          <template #default="{ row }"><span class="as-mono">{{ durationLabel(row) }}</span></template>
         </el-table-column>
         <el-table-column label="单量要求" min-width="110" align="center">
           <template #default="{ row }">
             <el-input-number
               v-model="row.orders" :min="0" :max="999" :precision="0"
-              :controls="false" :disabled="!editable"
+              :controls="false" :disabled="!editable" @change="resetSaved"
             />
           </template>
         </el-table-column>
@@ -62,18 +98,18 @@
           <template #default="{ row }">
             <el-input-number
               v-model="row.online" :min="0" :max="24" :step="0.5" :precision="2"
-              :controls="false" :disabled="!editable"
+              :controls="false" :disabled="!editable" @change="resetSaved"
             />
           </template>
         </el-table-column>
         <el-table-column label="时段权重" min-width="136" align="center">
           <template #default="{ row }">
-            <div class="apv-pct">
+            <div class="as-pct-cell">
               <el-input-number
                 v-model="row.weight" :min="0" :max="100" :precision="2"
-                :controls="false" :disabled="!editable"
+                :controls="false" :disabled="!editable" @change="resetSaved"
               />
-              <span class="apv-unit">%</span>
+              <span class="as-unit">%</span>
             </div>
           </template>
         </el-table-column>
@@ -81,7 +117,7 @@
           <template #default="{ row }">
             <el-input-number
               v-model="row.coefficient" :min="0" :max="10" :precision="2"
-              :controls="false" :disabled="!editable"
+              :controls="false" :disabled="!editable" @change="resetSaved"
             />
           </template>
         </el-table-column>
@@ -94,40 +130,69 @@
         </el-table-column>
       </el-table>
 
-      <div class="apv-actions">
-        <el-button v-perm="'config:write'" type="primary" :disabled="!editable" @click="addRow">+ 添加时段</el-button>
+      <div class="as-foot">
+        <el-button v-perm="'config:write'" type="primary" plain :disabled="!editable" @click="addRow">
+          + 添加时段
+        </el-button>
       </div>
-    </el-card>
+    </AssessSectionCard>
   </div>
 </template>
 
 <script setup>
-import { onMounted, ref } from 'vue';
-import { ElMessageBox } from 'element-plus';
+import { computed, onMounted, ref } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+
+import AssessPageHeader from '../../components/assess/AssessPageHeader.vue';
+import AssessSectionCard from '../../components/assess/AssessSectionCard.vue';
+import { useAssessMeta, fmtTime } from '../../components/assess/useAssessMeta.js';
 import {
   fetchPeriodConfig, savePeriodConfig,
 } from '@shared/api/dashboards.js';
 
-const month = ref(currentMonth());
+const { month, saving, savedInfo, updatedAt, updatedBy, resetSaved, markSaved } = useAssessMeta();
 const rows = ref([]);
 const configured = ref(false);
 const editable = ref(true);
-const updatedAt = ref('');
-const updatedBy = ref('');
-const saving = ref(false);
-const savedInfo = ref(false);
 let _rid = 0;
 
-function currentMonth() {
-  const d = new Date();
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}`;
-}
-
-function fmtTime(v) {
-  if (!v) return '';
-  return String(v).replace('T', ' ').slice(0, 19);
-}
+/** 时间轴分段：按行顺序与时段时长映射到 24h 刻度，仅作可视化，不改变数据 */
+const timeline = computed(() => {
+  let used = 0;
+  return rows.value.map((r) => {
+    const dur = durationValue(r.start, r.end);
+    const h = dur === null ? 0 : Math.min(dur, 24);
+    const left = Math.min(100, (used / 24) * 100);
+    const width = Math.max(0, Math.min(100 - left, (h / 24) * 100));
+    used += h;
+    return {
+      id: r.id,
+      name: r.name || '未命名',
+      start: r.start,
+      end: r.end,
+      nextDay: !!toMin(r.end) && !!toMin(r.start) && toMin(r.end) <= toMin(r.start),
+      left,
+      width,
+      tip: `${r.name || '未命名'} ${r.start}–${r.end} · ${dur === null ? '—' : dur.toFixed(2) + 'h'} · 单量 ${r.orders ?? '—'}`,
+    };
+  });
+});
+/** 相邻时段首尾衔接提示（仅提示，不自动改写用户配置） */
+const gapHints = computed(() => {
+  const out = [];
+  for (let i = 1; i < rows.value.length; i++) {
+    const prev = rows.value[i - 1];
+    const cur = rows.value[i];
+    if (prev.end && cur.start && prev.end !== cur.start) {
+      out.push(`第 ${i} 段结束 ${prev.end} 与第 ${i + 1} 段开始 ${cur.start} 不衔接`);
+    }
+  }
+  return out;
+});
+const weightTotal = computed(() =>
+  Math.round(rows.value.reduce((s, r) => s + numOr(r.weight, 0), 0) * 100) / 100,
+);
+const weightOk = computed(() => Math.abs(weightTotal.value - 100) <= 0.1);
 
 function numOr(v, fallback) {
   if (v === '' || v === null || v === undefined) return fallback;
@@ -179,11 +244,11 @@ function toRow(p = {}) {
 
 function fillRows(list) {
   rows.value = (list || []).map((p) => toRow(p));
-  savedInfo.value = false;
+  resetSaved();
 }
 
 async function load() {
-  savedInfo.value = false;
+  resetSaved();
   try {
     const res = await fetchPeriodConfig(month.value);
     configured.value = !!(res && res.configured);
@@ -227,7 +292,7 @@ async function save() {
     return;
   }
   saving.value = true;
-  savedInfo.value = false;
+  resetSaved();
   try {
     const periods = rows.value.map((r) => ({
       start: r.start,
@@ -241,10 +306,8 @@ async function save() {
     const res = await savePeriodConfig({ month: month.value, periods });
     if (res && res.ok) {
       ElMessage.success('时段设置已保存');
-      savedInfo.value = true;
       configured.value = true;
-      updatedAt.value = fmtTime(res.updated_at);
-      updatedBy.value = res.updated_by || '';
+      markSaved(res);
       fillRows(res.periods);
       savedInfo.value = true;
     } else {
@@ -305,7 +368,7 @@ function addRow() {
     coefficient: 1,
     effective_online_req_h: 2,
   }));
-  savedInfo.value = false;
+  resetSaved();
 }
 
 function move(i, delta) {
@@ -314,50 +377,34 @@ function move(i, delta) {
   const arr = rows.value.slice();
   [arr[i], arr[j]] = [arr[j], arr[i]];
   rows.value = arr;
-  savedInfo.value = false;
+  resetSaved();
 }
 
 function removeRow(i) {
   rows.value.splice(i, 1);
-  savedInfo.value = false;
+  resetSaved();
 }
 
 onMounted(load);
 </script>
 
 <style scoped>
-.apv {
-  padding: var(--sp-20);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-12);
-  height: 100%;
-  box-sizing: border-box;
-  overflow: hidden;
+.as-ap-timeline { display: flex; flex-direction: column; gap: var(--sp-8); }
+.as-ap-track {
+  position: relative; height: 52px; border-radius: var(--el-border-radius-base);
+  background: var(--el-fill-color-light); overflow: hidden;
 }
-.apv-bar { display: flex; align-items: center; gap: var(--sp-12); flex-wrap: wrap; }
-.apv-bar .sp { flex: 1; }
-.v-title { margin: 0; font-size: var(--el-font-size-extra-large); }
-.apv-month { width: 150px; }
-.apv-card { width: 100%; box-sizing: border-box; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.apv-card :deep(.el-card__header) { flex: 0 0 auto; display: flex; align-items: center; gap: var(--sp-8); flex-wrap: wrap; }
-.apv-card :deep(.el-card__body) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.apv-card-h { font-weight: 600; }
-.apv-warn { font-size: var(--el-font-size-extra-small); color: var(--el-color-warning); }
-.apv-tools { margin-left: auto; display: flex; align-items: center; gap: var(--sp-8); }
-.apv-table { flex: 1 1 auto; min-height: 0; --el-component-size: 32px; }
-.apv-table :deep(.cell) { white-space: nowrap; }
-.apv-table :deep(.el-table__cell) { padding: 8px 0; }
-.apv-table :deep(.el-table__header th) { padding: 8px 0; }
-.apv-table :deep(.cell) > .el-input-number { width: 100%; }
-.apv-time { width: 100% !important; }
-.apv-time :deep(.el-input__wrapper) { padding-left: 8px; padding-right: 8px; }
-.apv-pct { display: flex; align-items: center; justify-content: center; gap: 4px; }
-.apv-pct :deep(.el-input-number) { flex: 1 1 auto; min-width: 0; }
-.apv-unit { color: var(--el-text-color-secondary); font-size: 12px; }
-.apv-dur { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--el-text-color-secondary); }
-.apv-idx { color: var(--el-text-color-secondary); font-size: 12px; }
-.apv-actions { display: flex; align-items: center; gap: var(--sp-8); padding-top: var(--sp-12); }
-.apv-updated { font-size: var(--el-font-size-extra-small); color: var(--el-text-color-secondary); }
-.apv-saved { font-size: var(--el-font-size-extra-small); color: #1aac5a; }
+.as-ap-seg {
+  position: absolute; top: 0; bottom: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 2px; padding: 0 var(--sp-4);
+  background: var(--c-brand-soft); border-right: 2px solid var(--c-brand);
+  color: var(--el-text-color-primary); overflow: hidden;
+}
+.as-ap-seg:nth-child(even) { background: var(--el-color-primary-light-8); }
+.as-ap-seg__name { font-weight: var(--fw-semibold); font-size: var(--el-font-size-small); white-space: nowrap; }
+.as-ap-seg__time { font-size: 11px; color: var(--el-text-color-secondary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.as-ap-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--el-text-color-secondary); font-variant-numeric: tabular-nums; }
+.as-ap-hints { display: flex; gap: var(--sp-12); flex-wrap: wrap; }
+.as-ap-time { width: 100% !important; }
+.as-ap-time :deep(.el-input__wrapper) { padding-left: var(--sp-8); padding-right: var(--sp-8); }
 </style>
