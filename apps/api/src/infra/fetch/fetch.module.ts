@@ -11,6 +11,7 @@ import { AeolusCredentialsService } from './creds/aeolus-credentials.service.js'
 import { CredentialVaultService } from './creds/credential-vault.service.js';
 import { UserCredentialStoreService } from './creds/user-credential-store.service.js';
 import { DeliveryFetchService } from './sources/delivery-fetch.service.js';
+import { KpiPerfExportService } from './sources/kpi-perf-export.service.js';
 import { RefreshAllService } from './runners/refresh-all.service.js';
 import { FetchController } from './fetch.controller.js';
 import { SourceRegistryController } from './source-registry.controller.js';
@@ -75,6 +76,7 @@ import { UpstreamFetchGateModule } from '../../common/upstream-fetch-gate.module
     // 凭证/站点目录基座已下沉到 FetchInfraModule（经 imports 提供），此处不再重复声明，
     // 避免两个 cookie 缓存。exports 仍保留这些 token 供外部模块导入。
     DeliveryFetchService,
+    KpiPerfExportService,
     RefreshAllService,
     OrangeStormFetchService,
     RuledocFetchService,
@@ -107,6 +109,7 @@ import { UpstreamFetchGateModule } from '../../common/upstream-fetch-gate.module
     DeliveryQueryService,
     DeliveryExportService,
     DeliveryFetchService,
+    KpiPerfExportService,
     RefreshAllService,
     OrangeStormFetchService,
     RuledocFetchService,

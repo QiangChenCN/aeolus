@@ -17,6 +17,7 @@ import { AuthService } from '../../modules/auth/auth.service.js';
 import { DataPermService } from '../../modules/auth/data-perm.service.js';
 import { FetchCoordinatorService } from './coordinator/fetch-coordinator.service.js';
 import { DeliveryFetchService } from './sources/delivery-fetch.service.js';
+import { KPI_EXPORT_TABS, KpiPerfExportService } from './sources/kpi-perf-export.service.js';
 import { RefreshAllService } from './runners/refresh-all.service.js';
 import { TIME_FIELD, DeliveryQueryService } from './sources/delivery-query.service.js';
 import { QuarkCredsService } from './creds/quark-creds.service.js';
@@ -65,6 +66,7 @@ export class FetchController {
 
   constructor(
     private readonly orders: DeliveryFetchService,
+    private readonly kpiPerfExport: KpiPerfExportService,
     private readonly refreshAll: RefreshAllService,
     private readonly quark: QuarkCredsService,
     private readonly teams: TeamsFetchService,
@@ -192,6 +194,65 @@ export class FetchController {
     res.setHeader('Content-Disposition', `attachment; filename="orders_${d}.xlsx"`);
     res.setHeader('Content-Length', String(buf.length));
     res.end(buf);
+  }
+
+  /** 绩效考核明细三个 tab 的导出响应头（xlsx 原始字节，不做字段映射）。 */
+  private async sendKpiPerfExport(
+    res: Response,
+    tabCode: string,
+    filePrefix: string,
+    b: {
+      date?: string;
+      start_ms?: number | string;
+      end_ms?: number | string;
+      plan_type?: string;
+      query_param?: Record<string, unknown>;
+      cookie?: string;
+    } = {},
+  ): Promise<void> {
+    const out = await this.kpiPerfExport.exportTab({
+      date: b.date,
+      startMs: b.start_ms != null ? Number(b.start_ms) : undefined,
+      endMs: b.end_ms != null ? Number(b.end_ms) : undefined,
+      planType: b.plan_type,
+      tabCode,
+      queryParam: b.query_param,
+      cookie: b.cookie,
+    });
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader('Content-Disposition', `attachment; filename="${filePrefix}.${out.extension}"`);
+    res.setHeader('X-Export-File-Name', encodeURIComponent(`${out.fileName}.${out.extension}`));
+    res.setHeader('X-Export-Days', String(out.dayCount));
+    res.setHeader('X-Export-Dates', out.dates.join(','));
+    res.setHeader('Content-Length', String(out.buffer.length));
+    res.end(out.buffer);
+  }
+
+  /**
+   * 考核运单明细导出（UB考核运单明细 tab，纯取数）：直调上游同步 exportDetail，绕开后台整理。
+   * 默认窗为本月 1 号到 T-1（1 号当天退化为上月整月），按天切片、间隔 60s 后按原表头拼接。
+   */
+  @RequirePerm('view')
+  @Post('kpi-order-export')
+  async kpiOrderExport(@Res() res: Response, @Body() b: any = {}): Promise<void> {
+    await this.sendKpiPerfExport(res, KPI_EXPORT_TABS.ORDER, 'kpi_order_detail', b);
+  }
+
+  /** UB日指标达成导出（纯取数）：整月可一次同步导出，超限时自动减半切片。 */
+  @RequirePerm('view')
+  @Post('kpi-day-data-export')
+  async kpiDayDataExport(@Res() res: Response, @Body() b: any = {}): Promise<void> {
+    await this.sendKpiPerfExport(res, KPI_EXPORT_TABS.DAY_DATA, 'kpi_day_data', b);
+  }
+
+  /** UB骑手日明细导出（纯取数）：默认 7 天一片、间隔 60s，超限时自动减半切片。 */
+  @RequirePerm('view')
+  @Post('kpi-rider-day-export')
+  async kpiRiderDayExport(@Res() res: Response, @Body() b: any = {}): Promise<void> {
+    await this.sendKpiPerfExport(res, KPI_EXPORT_TABS.RIDER_DAY, 'kpi_rider_day', b);
   }
 
   /**

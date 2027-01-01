@@ -46,6 +46,20 @@ export interface SourceCatalogItem {
   notes?: string;
 }
 
+const KPI_EXPORT_PARAMS = [
+  'date：日期 YYYY-MM-DD（北京时间，指定则取该日全天；缺省用本月1号到T-1，今天为1号时退化为上月整月）',
+  'start_ms / end_ms：毫秒时间窗；给了就覆盖 date / 默认窗，按北京时间自然日切片',
+  'plan_type：方案类型（默认 UPLUS_AGENCY = UB商绩效）',
+  'query_param：其余上游 queryParam（如 agency_id 等筛选项）',
+  'cookie：可选，缺省使用 AeolusCookieService 共享登录态',
+];
+
+const KPI_EXPORT_NOTES =
+  '三个入口共用 KpiPerfExportService，直调上游 POST https://httpizza.ele.me/xtop/xtop.performance.fs.opp.perfDetail.exportDetail/1.0，body = {params:{request:{planType,tabCode,queryParam:{ds:[startMs,endMs]}}}}，返回 data.data（base64 xlsx）+ fileName/extension。\n' +
+  '页面原链路是 asyncExportDetail（返回 DATA_NOT_TOO_MUCH 才走 exportDetail；否则转后台整理）→ queryDownloadRecords 轮询 INIT/SUCCESS/FAILED → getDownloadUrl 下载；后台整理耗时数分钟且失败率高。\n' +
+  '实测安全切片：TRACK_UB 1 天（2 天超限，单日约 8300 行 / 2.5MB，6~7s）、DAY_DATA_UB 31 天（整月 33KB，1.4s）、RIDER_DAY_DATA_UB 7 天（10 天超限，7 天 960KB，4.2s）。切片间固定间隔 60s（10s 会撞 code=303「请求太频繁！」）；某片仍报「导出数据量大于同步导出最大限制」时自动减半切片重试，不吞错误。code=303 同时是限流码，两种语义靠 message 区分。\n' +
+  '单次最多 31 个自然日（与上游 DateRangePicker limitDays 对齐）；「请求太频繁！」按 60s/90s 退避重试；401/result is null 自动重登重试一次。多片按原表头拼接，不做字段映射。';
+
 export const SOURCE_CATALOG: SourceCatalogItem[] = [
   {
     id: 'delivery-fetch',
@@ -68,6 +82,54 @@ export const SOURCE_CATALOG: SourceCatalogItem[] = [
       'force=1：跳过结果缓存强制重取',
     ],
     notes: '完整取数由 DeliveryFetchService.fetchOrders 编排：先 cookie 探活（无效则登录取 cookie 再探活），再由 DeliveryExportService 做三段式异步导出（触发 → 轮询 → 取签名 URL → 下载 xlsx），失败或返回空时直接报出真实错误。\n出口是**上游 xlsx 原始字节**（Buffer），不解析、不做字段映射；xlsx → 行的解析由调用方调用 common/delivery-xlsx-parse.ts 的 parseXlsxBytes（字段映射口径收敛在 @aeolus/shared 公共字典 CN2EN）。',
+  },
+  {
+    id: 'kpi-order-export',
+    name: '考核运单明细导出',
+    tags: ['导出'],
+    desc: '按页面默认窗（本月1号到T-1）或指定区间导出「绩效考核明细 → UB考核运单明细」xlsx，直调上游同步 exportDetail，绕开后台异步整理与失败态。连接器只取数，出口是上游 xlsx（多片按原表头拼接）。',
+    service: 'KpiPerfExportService',
+    file: 'apps/api/src/infra/fetch/sources/kpi-perf-export.service.ts',
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/kpi-order-export', desc: '按日期/时间窗同步导出 UB考核运单明细，返回 xlsx 文件' },
+    ],
+    dependsOn: 'aeolus',
+    storage: [],
+    linked: [],
+    params: KPI_EXPORT_PARAMS,
+    notes: KPI_EXPORT_NOTES,
+  },
+  {
+    id: 'kpi-day-data-export',
+    name: 'UB日指标达成导出',
+    tags: ['导出'],
+    desc: '导出「绩效考核明细 → UB日指标达成」xlsx（DAY_DATA_UB），直调上游同步 exportDetail，整月可一次取回，绕开后台异步整理。',
+    service: 'KpiPerfExportService',
+    file: 'apps/api/src/infra/fetch/sources/kpi-perf-export.service.ts',
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/kpi-day-data-export', desc: '按日期/时间窗同步导出 UB日指标达成，返回 xlsx 文件' },
+    ],
+    dependsOn: 'aeolus',
+    storage: [],
+    linked: [],
+    params: KPI_EXPORT_PARAMS,
+    notes: KPI_EXPORT_NOTES,
+  },
+  {
+    id: 'kpi-rider-day-export',
+    name: 'UB骑手日明细导出',
+    tags: ['导出'],
+    desc: '导出「绩效考核明细 → UB骑手日明细」xlsx（RIDER_DAY_DATA_UB），直调上游同步 exportDetail，默认 7 天一片，绕开后台异步整理。',
+    service: 'KpiPerfExportService',
+    file: 'apps/api/src/infra/fetch/sources/kpi-perf-export.service.ts',
+    endpoints: [
+      { method: 'POST', path: '/api/fetch/kpi-rider-day-export', desc: '按日期/时间窗同步导出 UB骑手日明细，返回 xlsx 文件' },
+    ],
+    dependsOn: 'aeolus',
+    storage: [],
+    linked: [],
+    params: KPI_EXPORT_PARAMS,
+    notes: KPI_EXPORT_NOTES,
   },
   {
     id: 'delivery-query',
