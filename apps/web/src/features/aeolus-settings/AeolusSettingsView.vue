@@ -87,10 +87,10 @@
       :close-on-click-modal="false"
       @closed="resetMfa"
     >
-      <div class="mfa-tip">{{ mfa.hint || '上游要求二次验证，请输入已发送至绑定手机/邮箱的验证码' }}</div>
+      <div class="mfa-tip">{{ mfa.hint || '上游要求二次验证，请先点击「获取验证码」再输入收到的验证码' }}</div>
       <el-form label-width="80px" class="form" @submit.prevent="submitMfa">
         <el-form-item v-if="mfa.authnTypes.length > 1" label="验证方式">
-          <el-select v-model="mfa.authnType" class="inp">
+          <el-select v-model="mfa.authnType" class="inp" @change="resetMfaCountdown">
             <el-option v-for="t in mfa.authnTypes" :key="t" :label="mfaTypeLabel(t)" :value="t" />
           </el-select>
         </el-form-item>
@@ -101,9 +101,16 @@
             class="inp"
             maxlength="12"
             @keyup.enter="submitMfa"
-          />
+          >
+            <template v-if="mfa.authnType !== 'TOTP'" #append>
+              <el-button :loading="mfa.sending" :disabled="mfa.countdown > 0" @click="sendMfaCode">
+                {{ mfa.countdown > 0 ? `${mfa.countdown}s 后重发` : '获取验证码' }}
+              </el-button>
+            </template>
+          </el-input>
         </el-form-item>
       </el-form>
+      <div v-if="mfa.info" class="mfa-info">{{ mfa.info }}</div>
       <div v-if="mfa.error" class="mfa-err">{{ mfa.error }}</div>
       <template #footer>
         <el-button @click="mfa.visible = false">取消</el-button>
@@ -114,12 +121,13 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import {
   fetchAeolusCreds,
   saveAeolusCreds,
   logoutAeolus,
   testAeolusCreds,
+  sendAeolusMfaCode,
   verifyAeolusMfa,
 } from '@shared/api/dashboards.js';
 
@@ -136,8 +144,9 @@ const verifying = ref(false);
 const verify = reactive({ state: 'idle', message: '', detail: '', checkedAt: '' });
 const mfa = reactive({
   visible: false, sessionId: '', authnTypes: [], authnType: '', hint: '',
-  code: '', submitting: false, error: '',
+  code: '', submitting: false, sending: false, countdown: 0, info: '', error: '',
 });
+let mfaTimer = null;
 
 const statusClass = computed(() => {
   if (masked.hasAccount && masked.hasPassword) return 'status--ok';
@@ -220,9 +229,11 @@ async function runVerify() {
       mfa.sessionId = d.mfa_session_id || '';
       mfa.authnTypes = Array.isArray(d.mfa_types) && d.mfa_types.length ? d.mfa_types : ['SMS'];
       mfa.authnType = mfa.authnTypes[0];
-      mfa.hint = d.mfa_hint || '';
+      mfa.hint = d.mfa_hint || '上游要求二次验证，请先点击「获取验证码」再输入收到的验证码';
       mfa.code = '';
+      mfa.info = '';
       mfa.error = '';
+      resetMfaCountdown();
       verify.state = 'idle';
       return;
     }
@@ -240,6 +251,37 @@ async function runVerify() {
     verify.checkedAt = new Date().toLocaleString('zh-CN');
   } finally {
     verifying.value = false;
+  }
+}
+
+function resetMfaCountdown() {
+  if (mfaTimer) { clearInterval(mfaTimer); mfaTimer = null; }
+  mfa.countdown = 0;
+}
+
+async function sendMfaCode() {
+  if (mfa.sending || mfa.countdown > 0) return;
+  mfa.sending = true;
+  mfa.error = '';
+  mfa.info = '';
+  try {
+    const r = await sendAeolusMfaCode({ sessionId: mfa.sessionId, authnType: mfa.authnType });
+    const d = (r && r.data) || r || {};
+    if (d.ok) {
+      mfa.info = d.message || '验证码已发送，请查收短信/邮件';
+      resetMfaCountdown();
+      mfa.countdown = 60;
+      mfaTimer = setInterval(() => {
+        mfa.countdown -= 1;
+        if (mfa.countdown <= 0) resetMfaCountdown();
+      }, 1000);
+    } else {
+      mfa.error = d.error || '发送失败，请稍后重试';
+    }
+  } catch (e) {
+    mfa.error = e.message || '请求异常';
+  } finally {
+    mfa.sending = false;
   }
 }
 
@@ -270,12 +312,15 @@ async function submitMfa() {
 }
 
 function resetMfa() {
+  resetMfaCountdown();
   mfa.sessionId = '';
   mfa.authnTypes = [];
   mfa.authnType = '';
   mfa.hint = '';
   mfa.code = '';
+  mfa.info = '';
   mfa.error = '';
+  mfa.sending = false;
 }
 
 async function logout() {
@@ -303,6 +348,7 @@ function switchAccount() {
 }
 
 onMounted(load);
+onUnmounted(resetMfaCountdown);
 </script>
 
 <style scoped>
@@ -338,5 +384,6 @@ onMounted(load);
 .form { margin-top: var(--sp-8); }
 .inp { max-width: 360px; }
 .mfa-tip { margin-bottom: var(--sp-12); font-size: var(--el-font-size-small); color: var(--el-text-color-regular); }
+.mfa-info { margin-top: var(--sp-4); font-size: var(--el-font-size-small); color: var(--el-color-success); }
 .mfa-err { margin-top: var(--sp-4); font-size: var(--el-font-size-small); color: var(--el-color-danger); }
 </style>

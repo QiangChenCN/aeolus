@@ -417,7 +417,10 @@ export function logoutAeolus() { return request('/fetch/settings/aeolus/logout',
 export function testAeolusCreds({ account, password } = {}) {
   return request('/fetch/settings/aeolus/test', j({ account, password }));
 }
-// MFA 二次验证：need_mfa 时弹窗输入验证码，后端沿用挂起的 SSO 会话完成交接。
+// MFA 二次验证：need_mfa 时弹窗点「获取验证码」发送短信，再输入验证码由后端完成交接。
+export function sendAeolusMfaCode({ sessionId, authnType } = {}) {
+  return request('/fetch/settings/aeolus/mfa/send-code', j({ sessionId, authnType }));
+}
 export function verifyAeolusMfa({ sessionId, authnType, verifyCode } = {}) {
   return request('/fetch/settings/aeolus/mfa/verify', j({ sessionId, authnType, verifyCode }));
 }
